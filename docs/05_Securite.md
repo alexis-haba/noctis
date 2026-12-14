@@ -1,0 +1,90 @@
+# NOCTIS — Politique de sécurité du développement
+
+Version 1.0 · 14/12/2026 · Étape 0.3. Référentiel : **OWASP ASVS 5.0, niveau 2**. Priorités (D24) : séparation des établissements, contraintes financières, traçabilité, sécurité.
+
+## 1. Ce que l'on protège
+
+| Bien | Pourquoi |
+|---|---|
+| Argent et stock de chaque club | Fraude interne, erreurs, litiges entre employés |
+| Séparation des clubs | Concurrence directe entre établissements clients |
+| Données personnelles | Téléphones, salaires, dettes du personnel, clients VIP |
+| Comptes et sessions | Un téléphone personnel peut être prêté, perdu ou volé |
+| Traçabilité | Preuve en cas d'écart, de litige ou de contrôle |
+| Plateforme NOCTIS | Facturation, accès du support |
+
+## 2. Modèle de menaces
+
+| # | Menace | Scénario | Parades (étape) |
+|---|---|---|---|
+| M1 | **Club voisin** | Un utilisateur du club A tente de lire ou d'écrire des données du club B (identifiant deviné, requête modifiée) | RLS forcée et clés composites (0.5) ; contexte club fixé côté serveur à partir de la session, jamais depuis la requête (0.9) ; réponse « introuvable » ; suite d'isolation générée |
+| M2 | **Employé malveillant** | Un serveur modifie un prix, efface une vente, s'attribue une remise d'argent, annule la ligne d'un collègue | Droits vérifiés côté serveur (0.10) ; prix figés et immuabilité en base (0.6) ; registre en append-only ; transfert en deux temps (D6) ; journal d'audit |
+| M3 | **Téléphone prêté** | Un collègue ouvre l'application sur le téléphone d'un autre | Base locale isolée par (utilisateur, club), chiffrée ; PIN à 6 chiffres ; changement de compte sans fuite (0.12) |
+| M4 | **Téléphone perdu ou volé** | Accès aux données locales ou à la session | Chiffrement local (WebCrypto, clé dérivée du PIN et d'un secret serveur) ; révocation de l'appareil ; jetons courts ; verrouillage après 5 PIN erronés (0.9) |
+| M5 | **Rejeu et falsification** | Renvoi d'une opération, modification du contenu, QR forgé | Idempotence avec empreinte du contenu (0.6, prouvée en 0.3) ; QR signé (0.12) ; séquence par appareil |
+| M6 | **Employé révoqué** | Il continue à saisir hors ligne après son départ | Révocation constatée à la reconnexion ; opérations tardives mises en **quarantaine**, jamais appliquées sans examen, jamais supprimées (D21) |
+| M7 | **Agent de support** | Il consulte des ventes ou des salaires sans raison | Données techniques seulement ; accès métier sur **autorisation du patron**, borné en périmètre et en durée, journalisé (D19) |
+| M8 | **Vol de compte** | Mot de passe deviné ou réutilisé | argon2id ; limitation des tentatives ; 2FA obligatoire pour la plateforme ; session unique (0.9) |
+| M9 | **Attaques web classiques** | Injection SQL, XSS, CSRF, téléversement malveillant | Requêtes paramétrées uniquement ; CSP stricte ; pas de `innerHTML` avec des données ; jetons dans l'en-tête Authorization (pas de cookie de session pour l'API) ; validation zod |
+| M10 | **Fuite par les journaux** | Mot de passe, PIN, jeton ou téléphone dans les journaux | Journalisation structurée avec masquage automatique, testée (0.9) |
+| M11 | **Chaîne de dépendances** | Paquet compromis ou vulnérable | Versions exactes, fichier de verrouillage, audit dans `pnpm verify`, dépendances minimales |
+| M12 | **Secrets dans le dépôt** | Clé ou mot de passe commité | Hook de pré-commit et contrôle global (0.2) ; `.local/` et `.env` ignorés |
+| M13 | **Perte de données** | Panne, erreur de migration, restauration ratée | Sauvegardes, restauration par club (Lot 4) ; migrations immuables ; pas de suppression physique |
+
+## 3. Règles
+
+### Authentification et sessions
+- **Mots de passe** : argon2id (paramètres OWASP), au moins 10 caractères, vérification contre une liste de mots de passe courants.
+- **PIN** : 6 chiffres. Il déverrouille **l'appareil enregistré**, il ne remplace pas le mot de passe. 5 erreurs → mot de passe exigé.
+- **Jetons** :
+  - jeton d'accès court (≤ 15 min) ;
+  - jeton de rafraîchissement lié à l'appareil, à rotation, avec détection de réutilisation ;
+  - **une seule session active par compte** : la nouvelle révoque l'ancienne.
+- **Comptes de la plateforme** : nominatifs, avec 2FA TOTP obligatoire (D19).
+
+### Contrôle d'accès
+- Un **seul point de décision** côté serveur, qui calcule les droits effectifs : rôle + missions + ajustements (D14), puis formule.
+- Il est utilisé par l'API **et** par l'application des opérations synchronisées.
+- Le club actif est déterminé par la session et posé dans `app.club_id` **au début de chaque transaction**, puis réinitialisé.
+
+### Données
+- **Chiffrement** :
+  - TLS partout, y compris en développement sur le réseau local ;
+  - chiffrement au repos à la charge de l'hébergeur (D13) ;
+  - chiffrement applicatif des données locales du téléphone.
+- **Données personnelles** :
+  - minimisation : on ne collecte que l'utile ;
+  - visibilité limitée : un salaire n'est visible que par la personne concernée et par ceux que le patron habilite ;
+  - suppression des données personnelles sur demande, sans toucher aux écritures financières (pseudonymisation).
+
+### Journalisation et audit
+- **Journal d'audit métier** (append-only, en base) : qui, quoi, quand, appareil, club, valeur avant/après, motif.
+- **Journaux techniques** : sans données personnelles ni secrets.
+
+### Développement
+- Aucune donnée réelle en développement : uniquement le *seed* fictif (D20).
+- L'autorité de certification de développement est restreinte aux adresses privées. Sa clé ne quitte pas `.local/`.
+
+## 4. Correspondance entre les règles de CLAUDE.md et leurs contrôles
+
+| # | Règle | Contrôle automatique | Étape |
+|---|---|---|---|
+| 1 | Montants en FG entiers, volumes en ml | Type `Fg` + tests par propriétés ; colonnes `bigint`/`integer` + CHECK | 0.7, 0.5 |
+| 2 | Isolation entre clubs | Suite d'isolation générée pour **chaque** table (RLS + API) ; test « aucune table métier sans RLS » | 0.5, 0.9 |
+| 3 | UUIDv7 dès la saisie, idempotence | Test de rejeu et de conflit (prouvé en labo 0.3) ; contrainte d'unicité et empreinte en base | 0.6, 0.12 |
+| 4 | Registre append-only | Triggers refusant UPDATE/DELETE ; test d'écriture déséquilibrée | 0.6 |
+| 5 | Aucune purge d'opération non synchronisée | Tests Playwright : expiration, révocation, déconnexion, mise à jour | 0.12 |
+| 6 | Droits côté serveur | Cas de contrôle de la matrice Permissions v1 rejoués par l'API et la synchronisation | 0.10 |
+| 7 | Entitlements | Test « action Pro refusée en Standard » sur l'API et la synchronisation | 0.10 |
+| 8 | Soirée ouverte jamais interrompue | Test d'expiration pendant une soirée | Lot 5 |
+| 9 | Fuseau et date métier | Tests du passage de minuit (`domain`) | 0.7 |
+| 10 | Calculs dans `domain` uniquement | Règle de lint interdisant certains imports + revue | 0.7 |
+| 11 | Prix et coûts figés | Trigger d'immuabilité testé | 0.6, Lot 1 |
+| 12 | Transfert d'argent en deux temps | Test « déclaré ≠ compté → écart conservé » | 0.6 |
+| 13 | Stock : réservation puis sortie | Test S65 (88/12/76) | Lot 2 |
+| 14 | Décisions sensibles validées par une personne | Tests : retenue, dérogation et accès du support impossibles sans validation | Lots 5, 6, 7 |
+| 15 | Pas de données personnelles dans les journaux | Test de masquage | 0.9 |
+
+## 5. Signaler un problème de sécurité
+
+Pendant le développement, une faille découverte est notée immédiatement dans `docs/tests/securite.md` (date, gravité, correction) et corrigée avant la suite du lot. Une faille critique interrompt le lot.
