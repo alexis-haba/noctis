@@ -49,6 +49,8 @@ export interface FxClub {
   headManager: string;
   managers: string[];
   waiters: string[];
+  /** Serveur en mission « magasin » permanente (S60). */
+  storekeeper: string;
   areas: { id: string; name: string; vip: boolean }[];
   vipSectionId: string;
   tables: { id: string; label: string; areaId: string; vip: boolean }[];
@@ -317,6 +319,7 @@ export function buildFixtures(): Fixtures {
       headManager,
       managers,
       waiters,
+      storekeeper: waiters[1] ?? headManager,
       areas,
       vipSectionId: detId(`vip:${key}`),
       tables,

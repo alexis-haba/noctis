@@ -57,3 +57,12 @@ export function appUrl(instance: Instance, db?: string): string {
 export function instancePort(instance: Instance): string {
   return target(instance).port;
 }
+
+/** Binaire PostgreSQL 18 local (pg_dump, pg_restore…), propre à NOCTIS (D30). */
+export function pgBin(name: string): string {
+  const dir =
+    process.env['NOCTIS_PG_BIN'] ??
+    readEnv()['NOCTIS_PG_BIN'] ??
+    'C:/Program Files/PostgreSQL/18/bin';
+  return join(dir, process.platform === 'win32' ? `${name}.exe` : name);
+}

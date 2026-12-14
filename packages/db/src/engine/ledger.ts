@@ -126,7 +126,7 @@ export class Ledger {
 
   async balance(account: string): Promise<{ qty: number; valueFg: number }> {
     const r = await this.c.query<{ balance: number; value_fg: number }>(
-      'SELECT balance, value_fg FROM club.ledger_balance WHERE club_id = $1 AND account_id = $2',
+      'SELECT balance, value_fg FROM club.account_balance WHERE club_id = $1 AND account_id = $2',
       [this.clubId, account],
     );
     return { qty: r.rows[0]?.balance ?? 0, valueFg: r.rows[0]?.value_fg ?? 0 };

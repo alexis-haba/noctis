@@ -59,6 +59,12 @@ async function insertClub(c: pg.ClientBase, club: FxClub): Promise<void> {
       );
     }
   }
+  // Mission magasin (S60) confiée à un serveur, désignée par le gérant principal.
+  await c.query(
+    `INSERT INTO club.mission (club_id, id, member_id, kind, valid, designated_by, reason)
+     VALUES ($1, $2, $3, 'storeroom', tstzrange($4, NULL), $5, 'Magasinier (seed D31)')`,
+    [club.id, detId(`mission:${club.key}:storeroom`), club.storekeeper, SINCE, club.headManager],
+  );
   for (const [i, a] of club.areas.entries())
     await c.query('INSERT INTO club.area (club_id, id, name, sort) VALUES ($1, $2, $3, $4)', [
       club.id,

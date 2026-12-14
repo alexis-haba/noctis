@@ -81,7 +81,7 @@ describe('double paiement', () => {
     // Le dû de la facture est soldé exactement : ni créance, ni trop-perçu.
     const [rec] = await sql<{ b: number }>(
       admin,
-      `SELECT coalesce(sum(b.balance), 0)::bigint AS b FROM club.ledger_balance b JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id WHERE a.kind = 'tab_receivable' AND a.dim_key = $1`,
+      `SELECT coalesce(sum(b.balance), 0)::bigint AS b FROM club.account_balance b JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id WHERE a.kind = 'tab_receivable' AND a.dim_key = $1`,
       [`ref=${o.tabId}`],
     );
     expect(rec?.b).toBe(0);

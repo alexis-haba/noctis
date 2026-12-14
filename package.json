@@ -37,7 +37,8 @@
     "certs": "node scripts/certs.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "lab:offline": "pnpm --filter @noctis/lab-offline-proof start",
-    "test:e2e": "pnpm --filter @noctis/lab-offline-proof build && pnpm --filter @noctis/lab-offline-proof test:e2e"
+    "test:e2e": "pnpm --filter @noctis/lab-offline-proof build && pnpm --filter @noctis/lab-offline-proof test:e2e",
+    "sim:night": "node packages/db/sim/night.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

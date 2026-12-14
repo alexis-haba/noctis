@@ -8,6 +8,8 @@ const steps = [
   ['Formatage', 'pnpm', ['-s', 'format:check']],
   ['Lint', 'pnpm', ['-s', 'lint']],
   ['Typage', 'pnpm', ['-s', 'typecheck']],
+  // Les tests d'intégration utilisent la vraie instance PostgreSQL de test (port 55433), démarrée au besoin.
+  ['Bases de données (démarrage)', 'pnpm', ['-s', 'db:up', 'test']],
   ['Tests', 'pnpm', ['-s', 'test']],
   ['Dépendances (vulnérabilités critiques)', 'pnpm', ['-s', 'audit:deps']],
 ];

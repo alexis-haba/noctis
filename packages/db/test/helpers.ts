@@ -153,7 +153,7 @@ export async function balanceOf(
   const conds = Object.entries(where).map(([k], i) => `a.${k} = $${i + 3}`);
   const r = await sql<{ s: number }>(
     admin,
-    `SELECT coalesce(sum(b.balance), 0)::bigint AS s FROM club.ledger_balance b
+    `SELECT coalesce(sum(b.balance), 0)::bigint AS s FROM club.account_balance b
        JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
       WHERE b.club_id = $1 AND a.kind = $2 ${conds.length ? 'AND ' + conds.join(' AND ') : ''}`,
     [clubId, kind, ...Object.values(where)],
