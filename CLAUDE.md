@@ -81,4 +81,12 @@ Ouverture, billetterie et magasin sont des **missions** temporaires, pas des rô
 
 ## Commandes
 
-À compléter au Lot 0 (installation, développement, tests, migrations, seed des clubs fictifs).
+Toujours via `pnpm` (Node 24 local au projet ; le Node global reste en 20).
+
+- `pnpm install` puis `pnpm env:check` : installation et contrôle de l'environnement (ports réservés d'EduGUI et FleetVue refusés).
+- `pnpm db:up` / `pnpm db:down` / `pnpm db:status` : instances PostgreSQL 18 NOCTIS (dev 55432, test 55433), dans `.local/pg/`.
+- `pnpm db:migrate` / `pnpm db:seed` : base de développement migrée et remplie (D31). Variantes `:test`. `pnpm db:reset` recrée la base de test vide.
+- `pnpm verify` : vérification complète (secrets, formatage, lint, typage, tests dont l'intégration PostgreSQL, vulnérabilités).
+- `pnpm sim:night` : simulation d'une soirée complète des trois clubs (`SIM_ORDERS`, `SIM_PAUSE_MS`, `SIM_NAME`) ; résultats dans `.local/sim/`.
+- `pnpm lab:offline` / `pnpm test:e2e` : labo de preuve hors ligne (étape 0.3).
+- Écriture métier : **uniquement** par `applyOperation` (`packages/db/src/engine`). Nouvelle table club : `club.secure_table()` dans une nouvelle migration.

@@ -120,12 +120,12 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - RLS sur toutes les tables des clubs ; rôles PostgreSQL `noctis_app` (sans BYPASSRLS), `noctis_migrator` et `noctis_readonly` ;
   - migrations versionnées.
 - **Critères :**
-  - [ ] Les migrations s'appliquent sur une base vide et sont rejouables en test.
-  - [ ] **Suite d'isolation** : connecté en `noctis_app` avec `app.club_id = A`, toute lecture, insertion, modification ou suppression visant le club B échoue ou ne renvoie rien. Le test couvre chaque table, et il est généré automatiquement pour que les tables futures soient couvertes.
-  - [ ] Sans `app.club_id` défini, aucune ligne métier n'est visible.
-  - [ ] Une clé étrangère ne peut pas relier deux clubs différents (clés composites).
-  - [ ] Une seule soirée en exploitation par club (D28) ; une seconde peut s'ouvrir quand la première est en clôture provisoire ; un ajustement de droit au-delà du plafond du rôle est refusé (D14).
-  - [ ] Une ligne d'audit ne peut être ni modifiée ni supprimée.
+  - [x] Les migrations s'appliquent sur une base vide et sont rejouables en test. *(10 migrations, 0,4 s ; somme de contrôle)*
+  - [x] **Suite d'isolation** : connecté en `noctis_app` avec `app.club_id = A`, toute lecture, insertion, modification ou suppression visant le club B échoue ou ne renvoie rien. Le test couvre chaque table, et il est généré automatiquement pour que les tables futures soient couvertes.
+  - [x] Sans `app.club_id` défini, aucune ligne métier n'est visible.
+  - [x] Une clé étrangère ne peut pas relier deux clubs différents (clés composites).
+  - [x] Une seule soirée en exploitation par club (D28) ; une seconde peut s'ouvrir quand la première est en clôture provisoire ; un ajustement de droit au-delà du plafond du rôle est refusé (D14).
+  - [x] Une ligne d'audit ne peut être ni modifiée ni supprimée.
 
 ### 0.6 — Registre et journal d'opérations
 - **Contenu :**
@@ -135,13 +135,13 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - journal d'opérations (`operation_id` UUIDv7, appareil, séquence, empreinte du contenu, résultat) ;
   - fonction d'application transactionnelle.
 - **Critères :**
-  - [ ] Une écriture déséquilibrée est refusée par la base.
-  - [ ] Une écriture confirmée ne peut être ni modifiée ni supprimée ; une contre-passation la neutralise et reste liée.
-  - [ ] Même `operation_id` et même contenu, envoyés 3 fois (dont 2 en parallèle) → 1 seul effet, et 3 réponses identiques.
-  - [ ] Même `operation_id` avec un contenu différent → refus explicite, sans aucun effet.
-  - [ ] Une sortie de stock supérieure au disponible est refusée.
-  - [ ] Un transfert d'argent reste « en transit » au nom de l'émetteur jusqu'à la confirmation, et un écart déclaré/compté est conservé (D6).
-  - [ ] Un test aléatoire de 10 000 opérations conserve les invariants : la somme des comptes est égale aux flux, et aucun solde négatif n'est interdit.
+  - [x] Une écriture déséquilibrée est refusée par la base.
+  - [x] Une écriture confirmée ne peut être ni modifiée ni supprimée ; une contre-passation la neutralise et reste liée.
+  - [x] Même `operation_id` et même contenu, envoyés 3 fois (dont 2 en parallèle) → 1 seul effet, et 3 réponses identiques.
+  - [x] Même `operation_id` avec un contenu différent → refus explicite, sans aucun effet.
+  - [x] Une sortie de stock supérieure au disponible est refusée. *(en ligne ; hors ligne : acceptée avec écart à examiner, D21)*
+  - [x] Un transfert d'argent reste « en transit » au nom de l'émetteur jusqu'à la confirmation, et un écart déclaré/compté est conservé (D6).
+  - [x] Un test aléatoire de 10 000 opérations conserve les invariants : la somme des comptes est égale aux flux, et aucun solde négatif n'est interdit.
 
 ### 0.7 — Package `domain`
 - **Contenu :**
@@ -152,17 +152,17 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - formules C1 (stock attendu) et C2 (caisse attendue) ;
   - schémas zod des opérations.
 - **Critères :**
-  - [ ] Tests par propriétés : une répartition de N FG en k parts donne exactement N ; aucune part n'est négative.
-  - [ ] Exemples C1 (29 / 6 / 23) et C2 (380 000) vérifiés ; FIN-02 (−10 000) et S21 (600 ml) vérifiés.
-  - [ ] Une vente à 1 h 30 est rattachée à la soirée ouverte la veille.
-  - [ ] Le même package tourne à l'identique dans le navigateur et sur le serveur.
+  - [x] Tests par propriétés : une répartition de N FG en k parts donne exactement N ; aucune part n'est négative.
+  - [x] Exemples C1 (29 / 6 / 23) et C2 (380 000) vérifiés ; FIN-02 (−10 000) et S21 (600 ml) vérifiés.
+  - [x] Une vente à 1 h 30 est rattachée à la soirée ouverte la veille.
+  - [ ] Le même package tourne à l'identique dans le navigateur et sur le serveur. *(sans dépendance Node ; essai navigateur à l'étape 0.11)*
 
 ### 0.8 — Données fictives (*seed*)
-- **Contenu :** Le Baobab, Prestige Club et Club Horizon selon D20 : un patron commun à Prestige et Horizon, un serveur présent dans deux clubs, des catalogues, des espaces et des comptoirs ; marquage « démonstration » (S80).
+- **Contenu :** Le Baobab, Prestige Club et Club Horizon selon D31 (remplace D20) : un patron commun à Prestige et Horizon, un serveur présent dans deux clubs, des catalogues, des espaces et des comptoirs ; marquage « démonstration » (S80).
 - **Critères :**
-  - [ ] Le *seed* est déterministe : deux exécutions donnent les mêmes identifiants.
-  - [ ] `pnpm db:seed` recrée l'ensemble en moins d'une minute.
-  - [ ] La suite d'isolation passe sur les données du *seed*.
+  - [x] Le *seed* est déterministe : deux exécutions donnent les mêmes identifiants.
+  - [x] `pnpm db:seed` recrée l'ensemble en moins d'une minute. *(0,6 s)*
+  - [x] La suite d'isolation passe sur les données du *seed*.
 
 ### 0.9 — API : socle et identité
 - **Contenu :**

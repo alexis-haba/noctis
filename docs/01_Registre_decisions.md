@@ -43,6 +43,9 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D29 | Plafond légal des retenues sur salaire | ⏸ (avant Lot 6) | — |
 | D30 | Environnement de développement local isolé | ✅ | 2026-12-14 |
 | D31 | Établissements fictifs v2 (volumes de test du point B) | ✅ | 2026-12-14 |
+| D32 | Clôture de la soirée en l'absence du gérant principal | 🟡 | 2026-12-14 |
+| D33 | Espèces reçues par un serveur : confirmées à son nom, remises en deux temps | 🟡 | 2026-12-14 |
+| D34 | Forme de l'accord nominatif (crédit, remise, dérogation) | 🟡 | 2026-12-14 |
 
 ---
 
@@ -305,4 +308,20 @@ Aucune page web publiée et aucun déploiement sans accord explicite et écrit.
 - Le même patron possède Prestige Club et Club Horizon.
 - Un serveur travaille à la fois au Baobab et au Prestige Club.
 - Le Prestige Club passe de Pro à **Standard**. Le multi-clubs du patron reste donc testé entre une boîte Standard et une boîte Pro.
+
+---
+
+## Décisions recommandées, en attente de validation (point B)
+
+### D32 · Clôture de la soirée en l'absence du gérant principal 🟡
+*Constat du point B.* La matrice v1 ne donne « consolider et verrouiller la soirée » (S41) qu'au **gérant principal**. Le patron a « Non », et cette case n'est pas accordable (« Sur accord » absent). Si le gérant principal est absent, aucune clôture n'est possible.
+**Recommandation :** une **mission « remplacement du gérant principal »**, désignée par le patron, nominative et limitée à la soirée, couvre la fin de service et les clôtures. Le patron, lui, ne clôture pas, pour séparer contrôle et exécution, conformément à la matrice. Le moteur applique aujourd'hui la matrice telle quelle.
+
+### D33 · Espèces reçues par un serveur 🟡
+*Interprétation appliquée au point B (D6, S14).* Des espèces remises par un client à un serveur sont **confirmées immédiatement à son nom** : elles sont dans sa main, et il en répond. Elles sont ensuite remises au comptoir **en deux temps** (déclarée puis comptée), avec l'écart éventuel au nom de l'émetteur. Le mobile money, la carte et le virement restent **« En attente »** jusqu'à la confirmation d'un tiers habilité : rien n'est imputé sur la facture avant.
+**Recommandation :** valider cette règle.
+
+### D34 · Forme de l'accord nominatif 🟡
+*Limite du point B.* Pour un crédit (S25), une remise (S35) ou une dérogation, le serveur vérifie que la personne nommée **a le droit** d'accorder, mais pas encore qu'elle **a effectivement donné** son accord.
+**Recommandation :** l'accord est une **opération distincte**, saisie sur l'appareil de la personne qui accorde (en ligne, ou par QR hors ligne), ou bien confirmée par la saisie de **son PIN** sur l'appareil du serveur. Elle est journalisée avec l'identifiant de l'opération qu'elle autorise. À mettre en œuvre aux étapes 0.9 (PIN) et 0.12 (QR).
 

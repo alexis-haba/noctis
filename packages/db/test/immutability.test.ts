@@ -160,6 +160,43 @@ describe('écritures confirmées non modifiables', () => {
   });
 });
 
+describe('structure', () => {
+  it('une clé étrangère ne peut pas relier deux établissements (clés composites)', async () => {
+    const other = fx.clubs.prestige;
+    await expect(
+      sql(
+        admin,
+        'INSERT INTO club.sale_format (club_id, product_id, label, kind, units_out) VALUES ($1, $2, $3, $4, 1)',
+        [club.id, other.products[0]!.id, 'Format croisé', 'unit'],
+      ),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+
+  it('D14 : un ajustement au-delà du plafond du rôle est refusé ; une case « Sur accord » est accordable', async () => {
+    const insert = (member: string, key: string) =>
+      sql(
+        admin,
+        `INSERT INTO club.permission_adjustment (club_id, member_id, permission_key, effect, valid, author_member_id, reason)
+         VALUES ($1, $2, $3, 'grant', tstzrange(now(), NULL), $4, 'Test plafond')`,
+        [club.id, member, key, club.owner],
+      );
+    await expect(insert(club.waiters[0]!, 's34.modifier_les_prix_par_espace')).rejects.toThrow(
+      /NOCTIS_RIGHT_CEILING/,
+    );
+    await expect(insert(club.waiters[0]!, 's24.saisir_une_depense')).resolves.toBeDefined();
+  });
+
+  it('une ligne d’audit ne peut être ni modifiée ni supprimée', async () => {
+    const [a] = await sql<{ id: string }>(
+      admin,
+      "INSERT INTO club.audit_event (club_id, action, entity) VALUES ($1, 'test', 'test') RETURNING id",
+      [club.id],
+    );
+    await refused(sql(admin, "UPDATE club.audit_event SET action = 'x' WHERE id = $1", [a!.id]));
+    await refused(sql(admin, 'DELETE FROM club.audit_event WHERE id = $1', [a!.id]));
+  });
+});
+
 describe('migrations', () => {
   it('une migration déjà appliquée dont le contenu change est refusée', async () => {
     const c = new pg.Client({ connectionString: adminUrl('test') });

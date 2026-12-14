@@ -9,3 +9,4 @@
 | [0005](0005-isolation-rls.md) | Isolation par `club_id`, clés composites et RLS forcée | Acceptée |
 | [0006](0006-registre-journal.md) | Registre en écritures équilibrées et journal d'opérations idempotent | Acceptée |
 | [0007](0007-https-local.md) | HTTPS local par une autorité de développement restreinte | Acceptée |
+| [0008](0008-migrations-sql-moteur.md) | Migrations SQL d'abord, moteur d'opérations sur le pilote `pg` | Acceptée |
