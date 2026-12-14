@@ -43,9 +43,12 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D29 | Plafond légal des retenues sur salaire | ⏸ (avant Lot 6) | — |
 | D30 | Environnement de développement local isolé | ✅ | 2026-12-14 |
 | D31 | Établissements fictifs v2 (volumes de test du point B) | ✅ | 2026-12-14 |
-| D32 | Clôture de la soirée en l'absence du gérant principal | 🟡 | 2026-12-14 |
-| D33 | Espèces reçues par un serveur : confirmées à son nom, remises en deux temps | 🟡 | 2026-12-14 |
-| D34 | Forme de l'accord nominatif (crédit, remise, dérogation) | 🟡 | 2026-12-14 |
+| D32 | Clôture de la soirée en l'absence du gérant principal | ✅ | 2026-12-14 |
+| D33 | Espèces reçues par un serveur : confirmées à son nom, remises en deux temps | ✅ | 2026-12-14 |
+| D34 | Forme de l'accord nominatif (crédit, remise, dérogation) | ✅ | 2026-12-14 |
+| D35 | Durées et seuils de sécurité des comptes | 🟡 | 2026-12-14 |
+| D36 | Qui consulte le diagnostic des droits | 🟡 | 2026-12-14 |
+| D37 | Emplacements de stock du gérant principal | 🟡 | 2026-12-14 |
 
 ---
 
@@ -311,17 +314,53 @@ Aucune page web publiée et aucun déploiement sans accord explicite et écrit.
 
 ---
 
-## Décisions recommandées, en attente de validation (point B)
+## Décisions validées au point B
 
-### D32 · Clôture de la soirée en l'absence du gérant principal 🟡
-*Constat du point B.* La matrice v1 ne donne « consolider et verrouiller la soirée » (S41) qu'au **gérant principal**. Le patron a « Non », et cette case n'est pas accordable (« Sur accord » absent). Si le gérant principal est absent, aucune clôture n'est possible.
-**Recommandation :** une **mission « remplacement du gérant principal »**, désignée par le patron, nominative et limitée à la soirée, couvre la fin de service et les clôtures. Le patron, lui, ne clôture pas, pour séparer contrôle et exécution, conformément à la matrice. Le moteur applique aujourd'hui la matrice telle quelle.
+### D32 · Clôture de la soirée en l'absence du gérant principal ✅
+*Validée le 14/12/2026.* La matrice v1 ne donne « consolider et verrouiller la soirée » (S41) qu'au **gérant principal**, et le patron a « Non ».
+- **Mission « remplacement du gérant principal »** (`head_manager_replacement`) : attribuée par le patron à un **gérant existant** du club, nominative, **limitée à une soirée**, entièrement journalisée (attribution, usage, fin). Elle couvre la fin de service et les clôtures de cette soirée seulement.
+- **Clôture exceptionnelle par le patron** : seulement si **aucun responsable habilité** n'est disponible (ni gérant principal, ni remplaçant désigné). **Justification écrite obligatoire**, journalisée et signalée dans le rapport de clôture. Ce n'est pas un droit courant du patron : la séparation entre contrôle et exécution reste la règle.
 
-### D33 · Espèces reçues par un serveur 🟡
-*Interprétation appliquée au point B (D6, S14).* Des espèces remises par un client à un serveur sont **confirmées immédiatement à son nom** : elles sont dans sa main, et il en répond. Elles sont ensuite remises au comptoir **en deux temps** (déclarée puis comptée), avec l'écart éventuel au nom de l'émetteur. Le mobile money, la carte et le virement restent **« En attente »** jusqu'à la confirmation d'un tiers habilité : rien n'est imputé sur la facture avant.
-**Recommandation :** valider cette règle.
+### D33 · Espèces reçues par un serveur ✅
+*Validée le 14/12/2026.*
+- Dès que le serveur **confirme avoir reçu les espèces**, le client est considéré comme **ayant payé** (la facture est soldée d'autant).
+- L'argent reste sous la **responsabilité du serveur** jusqu'à ce que le gérant confirme la réception (remise en deux temps, D6).
+- Chaque serveur connaît **à tout moment** le montant qu'il détient et ce qu'il doit remettre **à chaque comptoir** (calcul serveur, dans `packages/domain`/registre).
+- Un **écart de remise** est examiné au nom du serveur ; il ne rétablit **jamais automatiquement** une dette du client.
+- Mobile money, carte, virement : **confirmation indépendante** par un tiers habilité, rien n'est imputé avant.
 
-### D34 · Forme de l'accord nominatif 🟡
-*Limite du point B.* Pour un crédit (S25), une remise (S35) ou une dérogation, le serveur vérifie que la personne nommée **a le droit** d'accorder, mais pas encore qu'elle **a effectivement donné** son accord.
-**Recommandation :** l'accord est une **opération distincte**, saisie sur l'appareil de la personne qui accorde (en ligne, ou par QR hors ligne), ou bien confirmée par la saisie de **son PIN** sur l'appareil du serveur. Elle est journalisée avec l'identifiant de l'opération qu'elle autorise. À mettre en œuvre aux étapes 0.9 (PIN) et 0.12 (QR).
+### D34 · Forme de l'accord nominatif ✅
+*Validée le 14/12/2026.* Pour un crédit (S25), une remise (S35) ou une dérogation :
+- l'accord est une **confirmation personnelle** du responsable, depuis **son propre téléphone ou son comptoir** (opération distincte, journalisée, liée à l'opération autorisée) ;
+- variante : un **code temporaire à usage unique**, émis par le responsable depuis son appareil, **lié à l'opération** concernée (non réutilisable pour une autre opération, expirant) ;
+- **jamais** de saisie du PIN permanent d'un responsable sur le téléphone d'un autre employé ;
+- on distingue un **crédit accordé sous sa propre responsabilité** (le responsable est lui-même l'auteur) d'une **autorisation accordée au nom d'une autre personne** (le serveur est l'auteur, le responsable autorise) : les deux sont visibles dans le journal et le rapport.
 
+---
+
+## Questions soumises au point C
+
+### D35 · Durées et seuils de sécurité des comptes 🟡
+*Recommandée le 14/12/2026.* Valeurs appliquées par défaut à l'étape 0.9. Elles sont toutes des **paramètres** et ne sont pas codées en dur dans les règles :
+- invitation valable **72 h**, à usage unique ;
+- jeton d'accès de **15 min**, renouvelé automatiquement ; session de **30 jours** au plus, puis nouvelle connexion par mot de passe ;
+- mot de passe d'au moins **10 caractères**, avec les mots de passe courants refusés ;
+- PIN à **6 chiffres**, propre à chaque téléphone ; **5 erreurs** verrouillent le PIN, que seul le mot de passe débloque ;
+- **5 échecs en 15 min** bloquent le numéro pendant **15 min** ;
+- code d'accord D34 valable **10 à 20 min** ; confirmation personnelle D34 valable **30 min** par défaut, réglable par le responsable.
+
+*Recommandation :* garder ces valeurs, et les rendre versionnables par le Super Admin au Lot 9 (D23).
+
+### D36 · Qui consulte le diagnostic des droits 🟡
+*Recommandée le 14/12/2026.* Le diagnostic montre, pour une personne, chaque droit effectif et son origine : rôle, mission, ajustement, formule.
+
+Aujourd'hui, chacun voit le sien et **seul le patron** voit celui des autres. Restent à trancher :
+- les **associés** : lecture seule recommandée, comme pour les rapports ;
+- le **gérant principal**, pour les serveurs et gérants de son équipe : recommandé, en lecture seule, sans voir les ajustements accordés par le patron à d'autres responsables.
+
+### D37 · Emplacements de stock du gérant principal 🟡
+*Recommandée le 14/12/2026.* Depuis le point C, un gérant n'agit que sur les emplacements de stock qui lui sont **affectés**. Faut-il en faire autant pour le gérant principal, ou lui donner d'office accès à tout le stock ?
+
+Aujourd'hui, le gérant principal reçoit des affectations explicites sur tous les emplacements. Il peut ainsi en être retiré, par exemple pour un magasin tenu par le patron seul.
+
+*Recommandation :* conserver les affectations explicites, en les créant automatiquement à la nomination du gérant principal, sans les rendre implicites.

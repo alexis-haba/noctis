@@ -81,6 +81,17 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Gérant | Barman, caissier | `manager` |
 | Serveur | Serveuse, commercial | `waiter` |
 | Mission | Délégation, rôle temporaire | `mission` |
+| Remplacement du gérant principal (mission d'une soirée, D32) | Intérim, GP par intérim | `mission` de type `head_manager_replacement` |
+| Clôture exceptionnelle (par le patron, D32) | Fermeture forcée | `exceptional_close` |
+| Ajustement de droit (accord ou restriction du patron, D14) | Permission spéciale | `permission_adjustment` |
+| Droits effectifs (diagnostic) | Permissions, habilitations | `rights` (`rightsReport`) |
+| Accord nominatif (crédit, remise, dérogation, D34) | Autorisation, validation, visa | `approval` (`own`, `confirmation`, `code`) |
+| Code d'accord (usage unique, lié à une opération) | Code de validation, OTP | `approval_code` |
+| Affectation d'emplacement (gérant ↔ emplacement de stock) | Habilitation stock | `stock_assignment` |
+| Position du serveur (détenu, en transit, à remettre par comptoir, D33) | Caisse du serveur | `waiter_position` |
+| Invitation | Lien d'inscription, parrainage | `invitation` |
+| Appareil, code d'appareil (D12) | Téléphone, terminal | `device`, `short_code` |
+| Session (une seule par compte) | Connexion | `session` |
 | Soirée | Nuit, journée, service | `night` |
 | Espace | Zone | `area` |
 | Section VIP | Carré VIP | `vip_section` |

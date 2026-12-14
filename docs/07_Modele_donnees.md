@@ -140,6 +140,14 @@ Les droits et modules d'une soirée sont **figés à son ouverture** (`night.ent
 
 ---
 
+### 3.5 Ajouts de l'étape 0.9–0.10 (migration 0011)
+- `session` : jeton d'accès et jeton de rafraîchissement hachés, portée (`full`, `mfa_setup`), club actif. `session_refresh_used` : jetons déjà tournés (détection de réutilisation).
+- `device_binding` : PIN (argon2id), blocage après 5 erreurs, clé d'accord D34 chiffrée.
+- `invitation` : nom affiché, annulation. `platform_staff.totp_last_step` : un code TOTP ne sert qu'une fois.
+- `auth_throttle` : limitation des tentatives, avec des clés hachées.
+- Fonctions `invitation_find` et `account_memberships` (`SECURITY DEFINER`, étroites).
+- Club : `stock_assignment` (affectation d'emplacement), `approval` (accord nominatif lié à une opération, usage unique), mission `head_manager_replacement`, clôture exceptionnelle sur `night`, mode d'accord sur `customer_credit`, motif de révocation sur `device_registration`.
+
 ## 4. Schéma `club` — équipe, lieux, catalogue
 
 ### 4.1 Équipe et droits (S02, S03, S05, D14, matrice Permissions v1)

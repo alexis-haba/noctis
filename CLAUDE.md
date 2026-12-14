@@ -89,4 +89,5 @@ Toujours via `pnpm` (Node 24 local au projet ; le Node global reste en 20).
 - `pnpm verify` : vérification complète (secrets, formatage, lint, typage, tests dont l'intégration PostgreSQL, vulnérabilités).
 - `pnpm sim:night` : simulation d'une soirée complète des trois clubs (`SIM_ORDERS`, `SIM_PAUSE_MS`, `SIM_NAME`) ; résultats dans `.local/sim/`.
 - `pnpm lab:offline` / `pnpm test:e2e` : labo de preuve hors ligne (étape 0.3).
+- `pnpm api:start` : API locale (https://127.0.0.1:3180, base de développement) ; `pnpm api:build` compile seulement.
 - Écriture métier : **uniquement** par `applyOperation` (`packages/db/src/engine`). Nouvelle table club : `club.secure_table()` dans une nouvelle migration.

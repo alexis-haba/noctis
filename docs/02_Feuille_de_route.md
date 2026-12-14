@@ -174,23 +174,25 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - comptes de plateforme **nominatifs** avec 2FA (TOTP) obligatoire (D19) ;
   - limitation des tentatives.
 - **Critères :**
-  - [ ] Une seconde connexion révoque la première ; l'ancien jeton est refusé à l'appel suivant.
-  - [ ] 5 PIN erronés verrouillent l'appareil ; le déblocage exige le mot de passe.
-  - [ ] Un compte de plateforme sans 2FA ne peut rien faire d'autre que configurer sa 2FA.
-  - [ ] Une invitation est à usage unique et expire ; un rejeu est refusé.
-  - [ ] Un appel API vers un identifiant du club B, avec un jeton du club A, renvoie « introuvable », jamais « interdit » (pas de fuite d'existence).
-  - [ ] Aucun mot de passe, PIN, jeton ou numéro de téléphone n'apparaît dans les journaux (test automatique).
+  - [x] Une seconde connexion révoque la première ; l'ancien jeton est refusé à l'appel suivant.
+  - [x] 5 PIN erronés verrouillent l'appareil ; le déblocage exige le mot de passe.
+  - [x] Un compte de plateforme sans 2FA ne peut rien faire d'autre que configurer sa 2FA.
+  - [x] Une invitation est à usage unique et expire ; un rejeu est refusé.
+  - [x] Un appel API vers un identifiant du club B, avec un jeton du club A, renvoie « introuvable », jamais « interdit » (pas de fuite d'existence).
+  - [x] Aucun mot de passe, PIN, jeton ou numéro de téléphone n'apparaît dans les journaux (test automatique).
 
 ### 0.10 — Droits effectifs et entitlements
 - **Contenu :**
   - calcul des droits : rôle (matrice Permissions v1 importée) + missions datées + ajustements bornés (D14) ;
   - contrôle unique côté serveur, réutilisé par l'API et par la synchronisation ;
-  - entitlements par formule.
+  - entitlements par formule ;
+  - **compléments du point B** : mission de remplacement du gérant principal et clôture exceptionnelle du patron avec justification (D32) ; accord nominatif par confirmation personnelle ou code temporaire à usage unique lié à l'opération (D34) ; montant détenu par chaque serveur et à remettre à chaque comptoir (D33) ; **affectations de stock** : chaque gérant n'agit que sur les emplacements qui lui sont affectés ;
+  - la simulation de soirée (0.8) est conservée comme **test de non-régression** dans `pnpm verify`.
 - **Critères :**
-  - [ ] Les cas de l'onglet « Contrôles » de la matrice Permissions v1 sont tous des tests, et ils passent.
-  - [ ] Une mission expirée ne laisse aucun droit résiduel.
-  - [ ] Une action Pro appelée par un club Standard est refusée, y compris par la synchronisation.
-  - [ ] Un écran de diagnostic montre au patron les droits effectifs d'une personne et leur origine.
+  - [x] Les cas de l'onglet « Contrôles » de la matrice Permissions v1 sont tous des tests, et ils passent. *(18/18 ; certains vérifient la décision seule, la fonction métier venant dans un lot ultérieur : voir docs/tests/Lot0_C_resultats.md)*
+  - [x] Une mission expirée ne laisse aucun droit résiduel.
+  - [x] Une action Pro appelée par un club Standard est refusée, y compris par la synchronisation.
+  - [x] Un écran de diagnostic montre au patron les droits effectifs d'une personne et leur origine. *(API `GET /club/rights/:memberId` ; l'écran viendra avec la PWA, 0.11)*
 
 ### 0.11 — PWA et design system
 - **Contenu :**
@@ -225,7 +227,7 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - [ ] Révocation pendant une coupure : les nouvelles saisies sont bloquées à la reconnexion ; les opérations en attente sont transmises puis mises en quarantaine, **jamais supprimées** (D21).
   - [ ] Au-delà de la durée hors ligne : passage en lecture seule et envoi, avec un message clair.
   - [ ] Une mise à jour de la PWA n'est pas appliquée tant que la boîte d'envoi n'est pas vide, ou elle migre son contenu sans perte.
-  - [ ] Ces essais sont réalisés sur un Android d'entrée de gamme et sur un iPhone avec la PWA installée, sur le **réseau local** (aucune publication).
+  - [ ] **Obligatoire pour valider le point D** : ces essais sont réalisés sur un Android d'entrée de gamme et sur un iPhone réels avec la PWA installée, sur le **réseau local** (aucune publication). Un essai en émulateur ne suffit pas.
 
 **Démonstration de sortie du Lot 0 :**
 - les trois clubs fictifs ;

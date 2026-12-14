@@ -85,6 +85,27 @@ Version 1.0 · 14/12/2026 · Étape 0.3. Référentiel : **OWASP ASVS 5.0, nivea
 | 14 | Décisions sensibles validées par une personne | Tests : retenue, dérogation et accès du support impossibles sans validation | Lots 5, 6, 7 |
 | 15 | Pas de données personnelles dans les journaux | Test de masquage | 0.9 |
 
-## 5. Signaler un problème de sécurité
+## 5. Limites des protections (demandé au point B)
+
+Les protections décrites ici visent les **utilisateurs de l'application**. Elles n'arrêtent pas tout le monde : voici, sans complaisance, ce qu'elles ne couvrent pas.
+
+### 5.1 Super Admin applicatif (comptes de la plateforme)
+- **Ce qui le contient** : il se connecte par le schéma `platform` et n'a **aucun rôle dans un club** (colonne `super_admin` = « Non » partout dans la matrice). L'API ne pose `app.club_id` pour lui que dans le cadre d'un **accès du support autorisé par le patron** (D19, Lot 7), borné en durée et en périmètre, journalisé dans `platform_audit`. Sa 2FA est obligatoire ; tant qu'elle n'est pas configurée, il ne peut rien faire d'autre.
+- **Ce qui ne le contient pas** : le Super Admin règle les **paramètres versionnés** (tarifs, limites, durées, plafonds de droits). Un réglage malveillant ou erroné agit sur tous les clubs. Parade : chaque changement est versionné et journalisé ; les plafonds de droits sont contrôlés par un trigger (un ajustement ne dépasse jamais la matrice) ; mais **la justesse du paramètre relève de la gouvernance**, pas du code.
+- Un Super Admin **ne peut pas** écrire dans le registre d'un club, ni modifier une opération confirmée : il n'a pas d'autre chemin que l'API, qui passe par `applyOperation` et les droits du club.
+
+### 5.2 Superutilisateur PostgreSQL et administrateur du serveur
+- **Aucune protection applicative ne résiste au superutilisateur** (`postgres`, propriétaire des tables, ou toute personne ayant la main sur le serveur ou les sauvegardes) : il peut désactiver la RLS, les triggers d'immuabilité (`session_replication_role = replica`), réécrire le journal et le registre, lire toutes les données.
+- **Ce qui réduit le risque** :
+  - l'application se connecte avec `noctis_app` : **NOBYPASSRLS**, sans `DELETE`, sans propriété des tables, sans droit de modifier le schéma ;
+  - les migrations sont appliquées par un compte distinct, et leur **somme SHA-256** est vérifiée (une migration modifiée après coup est détectée) ;
+  - chaque club peut être **exporté avec une empreinte** (`fingerprint`, 0.7) : deux empreintes prises à des moments différents révèlent une altération du passé ;
+  - en production (Lot 8) : accès superutilisateur réservé, nominatif, tracé par l'hébergeur ; sauvegardes chiffrées ; journal d'audit externe (copie hors de la base).
+- **Ce qui reste hors d'atteinte du code** : la détection d'une altération par le superutilisateur est **a posteriori** (comparaison d'empreintes, journaux de l'hébergeur), jamais préventive. Une chaîne de hachage du journal d'opérations (chaque opération signant la précédente) pourra être ajoutée si le besoin de preuve l'exige ; c'est noté pour le Lot 8.
+
+### 5.3 Appareil compromis
+- Un téléphone **rooté** ou dont le navigateur est compromis peut lire les données locales une fois le PIN saisi. Le chiffrement local protège contre le vol d'un appareil verrouillé, pas contre un appareil piégé pendant son usage. La révocation de l'appareil et la durée hors ligne limitée (D10) bornent l'exposition.
+
+## 6. Signaler un problème de sécurité
 
 Pendant le développement, une faille découverte est notée immédiatement dans `docs/tests/securite.md` (date, gravité, correction) et corrigée avant la suite du lot. Une faille critique interrompt le lot.

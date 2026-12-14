@@ -10,3 +10,4 @@
 | [0006](0006-registre-journal.md) | Registre en écritures équilibrées et journal d'opérations idempotent | Acceptée |
 | [0007](0007-https-local.md) | HTTPS local par une autorité de développement restreinte | Acceptée |
 | [0008](0008-migrations-sql-moteur.md) | Migrations SQL d'abord, moteur d'opérations sur le pilote `pg` | Acceptée |
+| [0009](0009-api-identite-droits.md) | API d'identité (jetons opaques, session unique, PIN, 2FA) et point de décision unique des droits | Acceptée |
