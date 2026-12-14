@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+.local/
+coverage/
+dist/
+docs/**/*.md
+CLAUDE.md

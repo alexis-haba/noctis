@@ -1,0 +1,5 @@
+{
+  "extends": "../packages/config/tsconfig.base.json",
+  "compilerOptions": { "allowJs": true, "checkJs": false },
+  "include": ["*.ts", "*.mjs"]
+}

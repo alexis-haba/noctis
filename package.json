@@ -1,0 +1,47 @@
+{
+  "name": "noctis",
+  "private": true,
+  "description": "NOCTIS — gestion de boîtes de nuit (PWA hors ligne d'abord)",
+  "packageManager": "pnpm@10.33.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.x",
+      "onFail": "download"
+    },
+    "packageManager": {
+      "name": "pnpm",
+      "version": "10.x",
+      "onFail": "error"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "env:check": "node scripts/check-env.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "turbo run typecheck --output-logs=errors-only",
+    "test": "turbo run test --output-logs=errors-only",
+    "secrets:check": "node scripts/check-secrets.mjs --all",
+    "audit:deps": "pnpm audit --audit-level=critical --prod",
+    "verify": "node scripts/verify.mjs",
+    "db:up": "node scripts/db.mjs up",
+    "db:down": "node scripts/db.mjs down",
+    "db:status": "node scripts/db.mjs status",
+    "db:reset": "node scripts/db.mjs reset test",
+    "certs": "node scripts/certs.mjs",
+    "prepare": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3",
+    "turbo": "2.11.14",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2"
+  }
+}

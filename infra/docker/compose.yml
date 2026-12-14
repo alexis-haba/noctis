@@ -1,0 +1,58 @@
+# Services locaux NOCTIS (développement et tests uniquement — aucun déploiement).
+# Projet Compose « noctis » : conteneurs, réseau et volumes préfixés, ports propres à NOCTIS.
+name: noctis
+
+services:
+  pg-dev:
+    image: postgres:18-alpine
+    container_name: noctis-pg-dev
+    environment:
+      POSTGRES_USER: noctis_admin
+      POSTGRES_PASSWORD: ${NOCTIS_PG_PASSWORD:?mot de passe requis (pnpm db:up le fournit)}
+      POSTGRES_DB: noctis_dev
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+    command: ['postgres', '-c', 'timezone=UTC']
+    ports: ['127.0.0.1:${NOCTIS_PG_DEV_PORT:-55432}:5432']
+    volumes: ['noctis_pg_dev:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U noctis_admin -d noctis_dev']
+      interval: 2s
+      retries: 30
+
+  pg-test:
+    image: postgres:18-alpine
+    container_name: noctis-pg-test
+    environment:
+      POSTGRES_USER: noctis_admin
+      POSTGRES_PASSWORD: ${NOCTIS_PG_PASSWORD:?mot de passe requis (pnpm db:up le fournit)}
+      POSTGRES_DB: noctis_test
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8
+    command:
+      [
+        'postgres',
+        '-c',
+        'timezone=UTC',
+        '-c',
+        'fsync=off',
+        '-c',
+        'synchronous_commit=off',
+        '-c',
+        'full_page_writes=off',
+      ]
+    ports: ['127.0.0.1:${NOCTIS_PG_TEST_PORT:-55433}:5432']
+    tmpfs: ['/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U noctis_admin -d noctis_test']
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    container_name: noctis-redis
+    profiles: ['redis'] # démarré seulement lorsqu'il sera nécessaire (files de tâches)
+    ports: ['127.0.0.1:${NOCTIS_REDIS_PORT:-56379}:6379']
+    volumes: ['noctis_redis:/data']
+
+volumes:
+  noctis_pg_dev:
+  noctis_redis:

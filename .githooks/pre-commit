@@ -1,0 +1,3 @@
+#!/bin/sh
+# Hook NOCTIS : refuse un commit contenant un secret probable.
+exec pnpm -s exec node scripts/check-secrets.mjs --staged
