@@ -84,16 +84,17 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Soirée | Nuit, journée, service | `night` |
 | Espace | Zone | `area` |
 | Section VIP | Carré VIP | `vip_section` |
-| Table | Place | `table` |
+| Table | Place | `venue_table` (nom réservé en SQL) |
 | Comptoir | Bar (pour le poste de service) | `counter` |
 | Poste (tenue d'un comptoir par une personne) | Shift, session de caisse | `shift` |
 | Caisse d'entrée | Billetterie (pour la caisse) | `shift` de type `entry` |
 | Magasin | Réserve, dépôt | `storeroom` |
 | Frigo | Chambre froide, glacière | `fridge` |
-| Emplacement (magasin, frigo, comptoir) | Stock | `location` |
+| Emplacement (magasin, frigo, comptoir) | Stock | `stock_location` |
 | Groupe | Client, tablée | `party` |
 | Facture (note du client) | Addition, ticket, vente | `tab` |
-| Commande | Demande, bon | `order` |
+| Fonds de caisse | Fond | `float` (transfert `safe_to_counter`) |
+| Commande | Demande, bon | `service_order` (nom réservé en SQL) |
 | Ligne | Article | `order_line` |
 | Réservation (de stock) | Blocage | `stock_reservation` |
 | Remise (de la boisson) | Livraison, service | `delivery` |

@@ -73,10 +73,10 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - `.env.example` sans secret ;
   - script unique `pnpm verify` (formatage, lint, typage, tests).
 - **Critères :**
-  - [ ] Depuis un dossier vide : clone local → `pnpm install` → `pnpm verify` réussit sans intervention manuelle.
-  - [ ] `pnpm db:up` démarre les bases ; `pnpm db:reset` recrée la base de test en moins de 30 s.
-  - [ ] Un secret placé par erreur dans un fichier suivi est détecté par le contrôle de pré-commit.
-  - [ ] Les versions de Node et de pnpm sont épinglées ; une version incorrecte provoque un message clair.
+  - [x] Depuis un dossier vide : clone local → `pnpm install` → `pnpm verify` réussit sans intervention manuelle.
+  - [x] `pnpm db:up` démarre les bases ; `pnpm db:reset` recrée la base de test en moins de 30 s.
+  - [x] Un secret placé par erreur dans un fichier suivi est détecté par le contrôle de pré-commit.
+  - [x] Les versions de Node et de pnpm sont épinglées ; une version incorrecte provoque un message clair.
 
 ### 0.3 — Conventions de développement et de sécurité, preuve technique hors ligne
 - **Livrables :**
@@ -90,10 +90,10 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - envoi vers un mini-serveur idempotent ;
   - relevé des capacités du navigateur (Background Sync, persistance, quota, Web Locks, WebCrypto, BroadcastChannel).
 - **Critères :**
-  - [ ] Chaque invariant de CLAUDE.md est relié à un contrôle (test, contrainte SQL, règle de lint ou revue).
-  - [ ] Test automatisé (navigateur Chromium) : saisie hors ligne, puis fermeture brutale du navigateur, puis réouverture → les opérations sont toujours là ; au retour du réseau, 3 envois de la même opération → 1 seul effet sur le serveur.
+  - [x] Chaque invariant de CLAUDE.md est relié à un contrôle (test, contrainte SQL, règle de lint ou revue).
+  - [x] Test automatisé (navigateur Chromium) : saisie hors ligne, puis fermeture brutale du navigateur, puis réouverture → les opérations sont toujours là ; au retour du réseau, 3 envois de la même opération → 1 seul effet sur le serveur.
   - [ ] Une fiche d'essai sur téléphone réel (Android, iPhone) est prête, et son tableau des capacités est rempli pour chaque téléphone testé.
-  - [ ] L'audit des dépendances est intégré à `pnpm verify` (aucune vulnérabilité critique connue).
+  - [x] L'audit des dépendances est intégré à `pnpm verify` (aucune vulnérabilité critique connue).
   - [ ] Les documents sont relus et validés par toi.
 
 ### 0.4 — Modèle de données conceptuel (avant tout SQL)
@@ -103,10 +103,10 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
   - **matrice de traçabilité** : fiche S → tables et contraintes ;
   - liste des modules présents dans le modèle et du lot où ils sont réalisés.
 - **Critères :**
-  - [ ] Chaque fiche S01–S80 est reliée à au moins une structure, ou explicitement marquée « hors données ».
-  - [ ] Chaque problème du §4 de l'harmonisation a sa correction identifiée.
-  - [ ] Chaque mouvement d'argent et de stock s'exprime en écritures équilibrées (débit = crédit).
-  - [ ] Chaque table métier porte `club_id` ; seules les tables du schéma `plateforme` en sont exemptées, avec justification.
+  - [x] Chaque fiche S01–S80 est reliée à au moins une structure, ou explicitement marquée « hors données ».
+  - [x] Chaque problème du §4 de l'harmonisation a sa correction identifiée.
+  - [x] Chaque mouvement d'argent et de stock s'exprime en écritures équilibrées (débit = crédit).
+  - [x] Chaque table métier porte `club_id` ; seules les tables du schéma `plateforme` en sont exemptées, avec justification.
   - [ ] Le modèle est validé par toi.
 
 ### 0.5 — Schéma v0.2 : noyau
