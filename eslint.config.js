@@ -54,7 +54,12 @@ export default tseslint.config(
   },
   {
     // Tests et simulation : l'absence d'une donnée de référence doit faire échouer le test, pas être traitée.
-    files: ['packages/*/test/**', 'packages/*/sim/**', 'packages/*/src/**/*.test.ts'],
+    files: [
+      'packages/*/test/**',
+      'apps/*/test/**',
+      'packages/*/sim/**',
+      'packages/*/src/**/*.test.ts',
+    ],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off', 'no-console': 'off' },
   },
 );

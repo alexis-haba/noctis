@@ -1,0 +1,216 @@
+// Accès aux données d'un établissement. Le club vient TOUJOURS de la session (jamais de la requête) ;
+// chaque transaction pose app.club_id, la RLS fait le reste : un identifiant d'un autre club est « introuvable ».
+import {
+  applyOperation,
+  decideFor,
+  rightsReport,
+  roleAt,
+  withClub,
+  type ApplyResult,
+} from '@noctis/db';
+import { fg, waiterPosition } from '@noctis/domain';
+import type pg from 'pg';
+import { ApiError, forbidden, notFound } from './errors.ts';
+import type { AuthContext } from './identity.ts';
+
+export interface ClubContext {
+  clubId: string;
+  memberId: string;
+  status: 'active' | 'invited' | 'left';
+}
+
+export class ClubService {
+  readonly pool: pg.Pool;
+  readonly now: () => number;
+  constructor(pool: pg.Pool, now: () => number = Date.now) {
+    this.pool = pool;
+    this.now = now;
+  }
+
+  private at(): string {
+    return new Date(this.now()).toISOString();
+  }
+
+  /** Membre du club actif de la session ; un membre retiré n'a plus accès (sauf envoi en attente). */
+  async context(auth: AuthContext, { allowLeft = false } = {}): Promise<ClubContext> {
+    const clubId = auth.activeClubId;
+    if (!clubId) throw new ApiError(409, 'CLUB_NOT_SELECTED', 'Choisissez un établissement');
+    const r = await withClub(this.pool, clubId, (c) =>
+      c.query<{ id: string; status: ClubContext['status'] }>(
+        'SELECT id, status FROM club.member WHERE club_id = $1 AND account_id = $2',
+        [clubId, auth.accountId],
+      ),
+    );
+    const m = r.rows[0];
+    if (!m || (m.status !== 'active' && !allowLeft)) throw notFound();
+    return { clubId, memberId: m.id, status: m.status };
+  }
+
+  /** Vérifie un droit de la matrice pour l'acteur, avec le point de décision unique (0.10). */
+  async require(ctx: ClubContext, key: string): Promise<void> {
+    const d = await withClub(this.pool, ctx.clubId, (c) =>
+      decideFor(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() }, key, {}),
+    );
+    if (!d.allowed) throw forbidden('RIGHT_DENIED', d.reason);
+  }
+
+  async info(ctx: ClubContext) {
+    return withClub(this.pool, ctx.clubId, async (c) => {
+      const club = await c.query<{ name: string; entry_regime: string; is_demo: boolean }>(
+        'SELECT name, entry_regime, is_demo FROM platform.club WHERE id = $1',
+        [ctx.clubId],
+      );
+      const sub = await c.query<{ plan: string; phase: string }>(
+        'SELECT plan, phase FROM platform.subscription WHERE club_id = $1',
+        [ctx.clubId],
+      );
+      const role = await roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() });
+      return {
+        clubId: ctx.clubId,
+        name: club.rows[0]?.name,
+        entryRegime: club.rows[0]?.entry_regime,
+        demo: club.rows[0]?.is_demo,
+        plan: sub.rows[0]?.plan,
+        phase: sub.rows[0]?.phase,
+        me: { memberId: ctx.memberId, role },
+      };
+    });
+  }
+
+  async member(ctx: ClubContext, memberId: string) {
+    return withClub(this.pool, ctx.clubId, async (c) => {
+      const r = await c.query<{ id: string; display_name: string; status: string }>(
+        'SELECT id, display_name, status FROM club.member WHERE club_id = $1 AND id = $2',
+        [ctx.clubId, memberId],
+      );
+      const m = r.rows[0];
+      if (!m) throw notFound();
+      const role = await roleAt(c, { clubId: ctx.clubId, memberId, at: this.at() });
+      return { memberId: m.id, displayName: m.display_name, status: m.status, role };
+    });
+  }
+
+  async night(ctx: ClubContext, nightId: string) {
+    const r = await withClub(this.pool, ctx.clubId, (c) =>
+      c.query<{ id: string; status: string; business_date: string; label: string }>(
+        'SELECT id, status, business_date::text, label FROM club.night WHERE club_id = $1 AND id = $2',
+        [ctx.clubId, nightId],
+      ),
+    );
+    const n = r.rows[0];
+    if (!n) throw notFound();
+    return { nightId: n.id, status: n.status, businessDate: n.business_date, label: n.label };
+  }
+
+  /** Diagnostic des droits effectifs (0.10) : le patron pour tout membre, chacun pour lui-même. */
+  async rights(ctx: ClubContext, memberId: string) {
+    return withClub(this.pool, ctx.clubId, async (c) => {
+      const exists = await c.query('SELECT 1 FROM club.member WHERE club_id = $1 AND id = $2', [
+        ctx.clubId,
+        memberId,
+      ]);
+      if (!exists.rowCount) throw notFound();
+      if (memberId !== ctx.memberId) {
+        const role = await roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() });
+        if (role !== 'owner')
+          throw forbidden('RIGHT_DENIED', 'Diagnostic des droits réservé au patron');
+      }
+      return rightsReport(c, { clubId: ctx.clubId, memberId, at: this.at() });
+    });
+  }
+
+  /** D33 : ce que le serveur détient et ce qu'il doit remettre à chaque comptoir, pour une soirée. */
+  async position(ctx: ClubContext, nightId?: string) {
+    return withClub(this.pool, ctx.clubId, async (c) => {
+      const n = nightId
+        ? await c.query<{ id: string }>(
+            'SELECT id FROM club.night WHERE club_id = $1 AND id = $2',
+            [ctx.clubId, nightId],
+          )
+        : await c.query<{ id: string }>(
+            `SELECT id FROM club.night WHERE club_id = $1 AND status <> 'closed_final'
+              ORDER BY opened_at DESC LIMIT 1`,
+            [ctx.clubId],
+          );
+      const night = n.rows[0]?.id;
+      if (!night) throw notFound();
+      const collected = await c.query<{ counter_id: string; amount: number }>(
+        `SELECT l.counter_id, sum(pa.amount_fg)::bigint AS amount
+           FROM club.payment p
+           JOIN club.payment_allocation pa ON pa.club_id = p.club_id AND pa.payment_id = p.id
+           JOIN club.order_line l ON l.club_id = pa.club_id AND l.id = pa.line_id
+          WHERE p.club_id = $1 AND p.night_id = $2 AND p.received_by = $3 AND p.method = 'cash'
+            AND p.shift_id IS NULL AND p.status = 'confirmed'
+          GROUP BY l.counter_id`,
+        [ctx.clubId, night, ctx.memberId],
+      );
+      const handovers = await c.query<{
+        counter_id: string;
+        declared: number;
+        received: number | null;
+        status: string;
+      }>(
+        `SELECT s.counter_id, t.amount_declared_fg AS declared, t.amount_received_fg AS received, t.status
+           FROM club.money_transfer t
+           JOIN club.ledger_account a ON a.club_id = t.club_id AND a.id = t.to_account_id
+           JOIN club.shift s ON s.club_id = a.club_id AND s.id = a.shift_id
+          WHERE t.club_id = $1 AND t.night_id = $2 AND t.declared_by = $3 AND t.kind = 'cash_handover'`,
+        [ctx.clubId, night, ctx.memberId],
+      );
+      const pos = waiterPosition(
+        collected.rows.map((r) => ({ counterId: r.counter_id, amount: fg(r.amount) })),
+        handovers.rows.map((h) => ({
+          counterId: h.counter_id,
+          declared: fg(h.declared),
+          ...(h.status !== 'declared' && h.received !== null ? { received: fg(h.received) } : {}),
+        })),
+      );
+      // Montants en nombres entiers de FG (JSON) ; jamais de flottant.
+      return {
+        nightId: night,
+        heldFg: Number(pos.held),
+        inTransitFg: Number(pos.inTransit),
+        counters: pos.counters.map((x) => ({
+          counterId: x.counterId,
+          collectedFg: Number(x.collected),
+          declaredFg: Number(x.declared),
+          inTransitFg: Number(x.inTransit),
+          receivedFg: Number(x.received),
+          varianceFg: Number(x.variance),
+          toHandOverFg: Number(x.toHandOver),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Envoi d'opérations (chemin de la synchronisation, étape 0.12) : l'auteur et l'appareil sont ceux de la
+   * session ; le club est celui de la session. Les droits sont revérifiés par le moteur pour chaque opération.
+   */
+  async submit(auth: AuthContext, ctx: ClubContext, ops: unknown[]): Promise<ApplyResult[]> {
+    for (const raw of ops) {
+      const o = (raw ?? {}) as { clubId?: unknown; memberId?: unknown; deviceId?: unknown };
+      if (o.clubId !== ctx.clubId) throw notFound();
+      if (o.memberId !== ctx.memberId)
+        throw forbidden('AUTHOR_MISMATCH', "L'auteur d'une opération est la personne connectée");
+      if (o.deviceId !== undefined && o.deviceId !== auth.deviceId)
+        throw forbidden('DEVICE_MISMATCH', "L'appareil d'une opération est celui de la session");
+    }
+    const out: ApplyResult[] = [];
+    for (const raw of ops) out.push(await applyOperation(this.pool, raw));
+    return out;
+  }
+
+  async assertCanInvite(ctx: ClubContext, role: string): Promise<void> {
+    await this.require(ctx, 's04.affecter_un_employe_deja_inscrit');
+    if (role === 'owner')
+      throw forbidden('RIGHT_DENIED', 'Le patron est invité par la plateforme (S80)');
+    if (role === 'partner' || role === 'head_manager') {
+      const r = await withClub(this.pool, ctx.clubId, (c) =>
+        roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() }),
+      );
+      if (r !== 'owner')
+        throw forbidden('RIGHT_DENIED', 'Seul le patron invite un associé ou un gérant principal');
+    }
+  }
+}

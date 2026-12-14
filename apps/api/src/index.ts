@@ -1,2 +1,5 @@
-// API NOCTIS (NestJS) — réalisée à l'étape 0.9 (voir docs/02_Feuille_de_route.md).
+// API NOCTIS (NestJS + Fastify), étapes 0.9–0.10. Démarrage : main.ts.
 export const API_NAME = 'noctis-api';
+export { createApp, type AppOptions } from './app.ts';
+export { Logger, redact, scrubText } from './logger.ts';
+export { API_PORT } from './config.ts';
