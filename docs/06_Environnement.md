@@ -67,6 +67,6 @@ Une PWA (service worker, stockage persistant, installation) exige HTTPS, sauf su
   - **iPhone** : ouvrir le fichier → Réglages → Profil téléchargé → Installer, puis Réglages → Général → Informations → Réglages des certificats → activer la confiance totale ;
   - **Android** : Paramètres → Sécurité → Chiffrement et identifiants → Installer un certificat → Certificat CA.
 - Le téléphone ouvre ensuite `https://<IP du poste>:5190`. Le pare-feu Windows demandera d'autoriser Node sur le **réseau privé** uniquement.
-- **Repli Android sans certificat** : par câble USB, `adb reverse tcp:5190 tcp:5190`, puis `https://localhost:5190`.
+- **Repli Android par câble USB** (si le Wi-Fi bloque les échanges entre appareils) : `adb reverse tcp:5190 tcp:5190`, puis ouvrir `https://localhost:5190`. Le certificat de l'autorité doit être installé sur le téléphone.
 
 Le pare-feu et le Wi-Fi restent locaux : rien n'est exposé sur Internet.

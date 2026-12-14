@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0F0B1E" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>NOCTIS — Labo hors ligne</title>
+  </head>
+  <body>
+    <header>
+      <h1>NOCTIS · Labo hors ligne</h1>
+      <p class="sub">Étape 0.3 — preuve technique, données factices</p>
+      <div id="net" class="badge" role="status" aria-live="polite"></div>
+    </header>
+    <main>
+      <section>
+        <h2>Opérations</h2>
+        <div class="actions">
+          <button id="add" class="primary" type="button">Ajouter une opération</button>
+          <button id="add10" type="button">Ajouter 10</button>
+          <button id="sync" type="button">Réessayer l'envoi</button>
+        </div>
+        <p id="counts" class="counts"></p>
+        <ol id="ops" class="ops"></ol>
+      </section>
+      <section>
+        <h2>Essais de robustesse</h2>
+        <div class="actions">
+          <button id="dup" type="button">Renvoyer la 1re opération 3 fois</button>
+          <button id="lost" type="button">Envoi avec réponse coupée</button>
+          <button id="conflict" type="button">Même identifiant, contenu modifié</button>
+        </div>
+        <pre id="trial" class="trial" aria-live="polite"></pre>
+      </section>
+      <section>
+        <h2>Capacités de ce navigateur</h2>
+        <div class="actions">
+          <button id="persist" type="button">Demander le stockage persistant</button>
+          <button id="copy" type="button">Copier le rapport</button>
+        </div>
+        <table id="caps" class="caps"></table>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

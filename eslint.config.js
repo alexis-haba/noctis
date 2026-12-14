@@ -12,6 +12,7 @@ export default tseslint.config(
       '.local/**',
       '**/.turbo/**',
       '**/dev-dist/**',
+      '**/*.d.mts',
     ],
   },
   js.configs.recommended,
@@ -40,7 +41,15 @@ export default tseslint.config(
     extends: [tseslint.configs.disableTypeChecked],
   },
   {
-    files: ['scripts/**', 'labs/**/server/**'],
+    files: ['scripts/**', 'labs/**/server/**', 'labs/**/test/**'],
     rules: { 'no-console': 'off' },
+  },
+  {
+    // Laboratoires jetables : ils sondent des API absentes de certains navigateurs (types DOM trop optimistes).
+    files: ['labs/**'],
+    rules: {
+      '@typescript-eslint/no-unnecessary-condition': 'off',
+      '@typescript-eslint/no-confusing-void-expression': 'off',
+    },
   },
 );

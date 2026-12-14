@@ -1,0 +1,143 @@
+/* Style provisoire du labo — le design system NOCTIS (jetons G2) arrive à l'étape 0.11. */
+:root {
+  --minuit: #0f0b1e;
+  --surface: #1a1430;
+  --violet: #7c4dff;
+  --menthe: #6ee7b7;
+  --ambre: #f5a524;
+  --corail: #f87171;
+  --texte: #ece9f6;
+  --doux: #a69fc0;
+  color-scheme: dark;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  background: var(--minuit);
+  color: var(--texte);
+}
+body {
+  margin: 0;
+  padding: env(safe-area-inset-top) 16px 32px;
+}
+header {
+  position: sticky;
+  top: 0;
+  background: var(--minuit);
+  padding: 12px 0;
+  z-index: 1;
+}
+h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+h2 {
+  font-size: 1rem;
+  color: var(--doux);
+  margin: 24px 0 8px;
+}
+.sub {
+  margin: 2px 0 8px;
+  color: var(--doux);
+  font-size: 0.85rem;
+}
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.badge[data-state='ok'] {
+  background: #12382d;
+  color: var(--menthe);
+}
+.badge[data-state='offline'] {
+  background: #3d1c1c;
+  color: var(--corail);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+button {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid #3a3260;
+  background: var(--surface);
+  color: var(--texte);
+  font-size: 0.95rem;
+}
+button.primary {
+  background: var(--violet);
+  border-color: var(--violet);
+  font-weight: 700;
+}
+.counts {
+  color: var(--doux);
+  font-size: 0.85rem;
+}
+.ops {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.ops li {
+  display: grid;
+  grid-template-columns: 3em 1fr auto;
+  gap: 2px 8px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-radius: 10px;
+  border-left: 4px solid var(--ambre);
+}
+.ops li[data-state='received'] {
+  border-left-color: var(--menthe);
+}
+.ops li[data-state='review'] {
+  border-left-color: var(--corail);
+}
+.ops .amount {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ops .state {
+  grid-column: 2 / 4;
+  color: var(--doux);
+  font-size: 0.8rem;
+}
+.trial {
+  white-space: pre-wrap;
+  background: var(--surface);
+  padding: 12px;
+  border-radius: 10px;
+  min-height: 2em;
+  font-size: 0.8rem;
+}
+.caps {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.caps th,
+.caps td {
+  text-align: left;
+  padding: 6px 4px;
+  border-bottom: 1px solid #2a2347;
+  vertical-align: top;
+}
+.caps td {
+  word-break: break-word;
+}
+.caps tr[data-ok='true'] td {
+  color: var(--menthe);
+}
+.caps tr[data-ok='false'] td {
+  color: var(--corail);
+}

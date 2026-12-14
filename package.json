@@ -31,14 +31,20 @@
     "db:status": "node scripts/db.mjs status",
     "db:reset": "node scripts/db.mjs reset test",
     "certs": "node scripts/certs.mjs",
-    "prepare": "git config core.hooksPath .githooks"
+    "prepare": "git config core.hooksPath .githooks",
+    "lab:offline": "pnpm --filter @noctis/lab-offline-proof start",
+    "test:e2e": "pnpm --filter @noctis/lab-offline-proof build && pnpm --filter @noctis/lab-offline-proof test:e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@peculiar/asn1-schema": "3.1.0",
+    "@peculiar/asn1-x509": "3.1.0",
+    "@peculiar/x509": "3.1.0",
     "@types/node": "24.19.5",
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "prettier": "3.10.3",
+    "reflect-metadata": "0.2.2",
     "turbo": "2.11.14",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",

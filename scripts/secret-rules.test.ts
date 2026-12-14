@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scanLine } from './secret-rules.mjs';
-
-const scan = scanLine as (line: string) => string[];
+import { scanLine as scan } from './secret-rules.mjs';
 
 describe('détection des secrets', () => {
   it.each([
