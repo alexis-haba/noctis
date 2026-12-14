@@ -19,7 +19,7 @@ export function fg(value: number | bigint | string): Fg {
 export const ZERO = 0 as Fg;
 export const add = (...xs: readonly Fg[]): Fg => fg(xs.reduce<number>((a, b) => a + b, 0));
 export const sub = (a: Fg, b: Fg): Fg => fg(a - b);
-export const neg = (a: Fg): Fg => fg(-a);
+export const neg = (a: Fg): Fg => fg(-(a as number));
 export const sum = (xs: readonly Fg[]): Fg => add(...xs);
 export const isPositive = (a: Fg) => a > 0;
 export const min = (a: Fg, b: Fg): Fg => (a < b ? a : b);

@@ -21,7 +21,10 @@ function localParts(instant: Date, timeZone = BUSINESS_TIMEZONE) {
 }
 
 /** Date métier (AAAA-MM-JJ) d'une soirée ouverte à `openedAt`. */
-export function businessDateForOpening(openedAt: Date, cutoffHour = DEFAULT_DAY_CUTOFF_HOUR): string {
+export function businessDateForOpening(
+  openedAt: Date,
+  cutoffHour = DEFAULT_DAY_CUTOFF_HOUR,
+): string {
   const { date, hour } = localParts(openedAt);
   if (hour >= cutoffHour) return date;
   const prev = new Date(`${date}T12:00:00Z`);
@@ -35,4 +38,8 @@ export function businessDateForOpening(openedAt: Date, cutoffHour = DEFAULT_DAY_
  * Cette fonction ne sert qu'à l'affichage de l'heure locale.
  */
 export const localTime = (instant: Date) =>
-  new Intl.DateTimeFormat('fr-FR', { timeZone: BUSINESS_TIMEZONE, hour: '2-digit', minute: '2-digit' }).format(instant);
+  new Intl.DateTimeFormat('fr-FR', {
+    timeZone: BUSINESS_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(instant);

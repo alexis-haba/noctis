@@ -18,8 +18,13 @@ export function expectedStock(m: StockMovements) {
     return v;
   };
   const physical =
-    n(m.verifiedOpening) + n(m.receptionsAccepted) + n(m.transfersIn) + n(m.resaleableReturns) -
-    n(m.physicalExits) - n(m.transfersOut) - n(m.physicalLosses);
+    n(m.verifiedOpening) +
+    n(m.receptionsAccepted) +
+    n(m.transfersIn) +
+    n(m.resaleableReturns) -
+    n(m.physicalExits) -
+    n(m.transfersOut) -
+    n(m.physicalLosses);
   const free = physical - n(m.reserved) - n(m.blocked);
   return { physical, free };
 }

@@ -13,12 +13,14 @@ export interface MatrixRow {
   readonly fiche: string;
   readonly domain: string;
   readonly action: string;
-  readonly roles: Readonly<Record<'super_admin' | 'owner' | 'head_manager' | 'manager' | 'waiter', string>>;
+  readonly roles: Readonly<
+    Record<'super_admin' | 'owner' | 'head_manager' | 'manager' | 'waiter', string>
+  >;
   readonly plan: string;
   readonly conditions: string;
 }
 
-export const MATRIX: readonly MatrixRow[] = matrix as MatrixRow[];
+export const MATRIX: readonly MatrixRow[] = matrix;
 const BY_KEY = new Map(MATRIX.map((r) => [r.key, r]));
 export type PermissionKey = string;
 
@@ -37,7 +39,9 @@ export interface PermissionContext {
   readonly adjustment?: 'grant' | 'restrict';
 }
 
-export type Decision = { readonly allowed: true; readonly basis: string } | { readonly allowed: false; readonly reason: string };
+export type Decision =
+  | { readonly allowed: true; readonly basis: string }
+  | { readonly allowed: false; readonly reason: string };
 
 export function cell(role: Role, key: PermissionKey): Cell {
   const row = BY_KEY.get(key);
@@ -49,12 +53,15 @@ export function cell(role: Role, key: PermissionKey): Cell {
 export function decide(role: Role, key: PermissionKey, ctx: PermissionContext): Decision {
   const row = BY_KEY.get(key);
   if (!row) return { allowed: false, reason: `Permission inconnue : ${key}` };
-  if (row.plan === 'Pro' && ctx.plan !== 'pro') return { allowed: false, reason: 'Fonction réservée à la formule Pro' };
-  if (ctx.adjustment === 'restrict') return { allowed: false, reason: 'Droit restreint pour cette personne' };
+  if (row.plan === 'Pro' && ctx.plan !== 'pro')
+    return { allowed: false, reason: 'Fonction réservée à la formule Pro' };
+  if (ctx.adjustment === 'restrict')
+    return { allowed: false, reason: 'Droit restreint pour cette personne' };
   const c = cell(role, key);
   // Associé : variante du patron, droits uniquement délégués explicitement (S02).
   if (role === 'partner') {
-    if (c === 'Non') return { allowed: false, reason: 'Non autorisé pour le patron, donc pour un associé' };
+    if (c === 'Non')
+      return { allowed: false, reason: 'Non autorisé pour le patron, donc pour un associé' };
     return ctx.adjustment === 'grant'
       ? { allowed: true, basis: 'délégation du patron' }
       : { allowed: false, reason: 'Droit non délégué à cet associé' };
@@ -65,15 +72,21 @@ export function decide(role: Role, key: PermissionKey, ctx: PermissionContext): 
     case 'Non':
       return { allowed: false, reason: 'Non autorisé pour ce rôle' };
     case 'Personnel':
-      return ctx.ownRecord ? { allowed: true, basis: 'personnel' } : { allowed: false, reason: 'Limité à ses propres dossiers' };
+      return ctx.ownRecord
+        ? { allowed: true, basis: 'personnel' }
+        : { allowed: false, reason: 'Limité à ses propres dossiers' };
     case 'Affecté':
-      return ctx.assigned ? { allowed: true, basis: 'affectation' } : { allowed: false, reason: "Limité au comptoir qu'il tient" };
+      return ctx.assigned
+        ? { allowed: true, basis: 'affectation' }
+        : { allowed: false, reason: "Limité au comptoir qu'il tient" };
     case 'Origine':
       return ctx.origin
         ? { allowed: true, basis: "décideur d'origine" }
         : { allowed: false, reason: "Seul le gérant d'origine ou son remplaçant officiel décide" };
     case 'Mission':
-      return ctx.missionCovers ? { allowed: true, basis: 'mission' } : { allowed: false, reason: 'Mission requise' };
+      return ctx.missionCovers
+        ? { allowed: true, basis: 'mission' }
+        : { allowed: false, reason: 'Mission requise' };
     case 'Sur accord':
       return ctx.adjustment === 'grant'
         ? { allowed: true, basis: 'accord du patron' }

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { businessDateForOpening, BUSINESS_TIMEZONE } from './time.ts';
 
 describe('date métier', () => {
-  it('le fuseau est Africa/Conakry', () => expect(BUSINESS_TIMEZONE).toBe('Africa/Conakry'));
+  it('le fuseau est Africa/Conakry', () => {
+    expect(BUSINESS_TIMEZONE).toBe('Africa/Conakry');
+  });
   it('une soirée ouverte à 22 h le 14/12 a la date du 14/12', () => {
     expect(businessDateForOpening(new Date('2026-12-14T22:00:00Z'))).toBe('2026-12-14');
   });

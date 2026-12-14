@@ -1,0 +1,252 @@
+/**
+ * Protocole des opérations (D12, ADR 0006) : chaque écriture est une opération identifiée par un UUIDv7
+ * généré à la saisie, sur l'appareil. Même identifiant + même contenu → même résultat ;
+ * même identifiant + contenu différent → refus. Schémas partagés client / serveur.
+ */
+import { z } from 'zod';
+import { isUuidV7 } from './ids.ts';
+
+const id = z.string().refine(isUuidV7, 'UUIDv7 attendu');
+const anyId = z.uuid();
+const fgAmount = z.number().int();
+const positiveFg = fgAmount.positive();
+const qty = z.number().int().positive().max(10_000);
+const reason = z.string().trim().min(3).max(500);
+
+const lineInput = z.object({
+  lineId: id,
+  saleFormatId: anyId,
+  qty,
+  unitDiscountFg: fgAmount.nonnegative().optional(),
+});
+
+export const PAYLOADS = {
+  'night.open': z.object({
+    nightId: id,
+    label: z.string().trim().min(1).max(80),
+    openingMode: z.enum(['manager', 'designated_waiter', 'exceptional']),
+    exceptionalReason: reason.optional(),
+  }),
+  'night.end_service': z.object({ nightId: id }),
+  'night.close_provisional': z.object({ nightId: id }),
+  'night.close_final': z.object({ nightId: id }),
+  'shift.open': z.object({
+    shiftId: id,
+    nightId: id,
+    counterId: anyId,
+    holderMemberId: anyId,
+    kind: z.enum(['regular', 'provisional', 'entry']).default('regular'),
+    missionId: anyId.optional(),
+    previousShiftId: id.optional(),
+  }),
+  'shift.close': z.object({ shiftId: id, cashCountId: id, countedCashFg: fgAmount.nonnegative() }),
+  'stock.receive': z.object({
+    receiptId: id,
+    locationId: anyId,
+    lines: z
+      .array(z.object({ productId: anyId, qty, unitCostFg: fgAmount.nonnegative() }))
+      .min(1)
+      .max(200),
+  }),
+  'stock.transfer.send': z.object({
+    transferId: id,
+    productId: anyId,
+    fromLocationId: anyId,
+    toLocationId: anyId,
+    qty,
+  }),
+  'stock.transfer.receive': z.object({
+    transferId: id,
+    qtyReceived: z.number().int().nonnegative(),
+  }),
+  'stock.count': z.object({
+    countId: id,
+    locationId: anyId,
+    kind: z.enum(['opening', 'closing', 'spot']),
+    lines: z
+      .array(z.object({ productId: anyId, countedQty: z.number().int().nonnegative() }))
+      .min(1)
+      .max(500),
+  }),
+  'order.create': z.object({
+    orderId: id,
+    nightId: id,
+    counterId: anyId,
+    tab: z.union([
+      z.object({
+        tabId: id,
+        isNew: z.literal(true),
+        tableId: anyId.optional(),
+        customerLabel: z.string().max(80).optional(),
+      }),
+      z.object({ tabId: id, isNew: z.literal(false) }),
+    ]),
+    lines: z.array(lineInput).min(1).max(50),
+  }),
+  'line.decide': z.object({
+    decisions: z
+      .array(z.object({ lineId: id, accept: z.boolean(), reason: reason.optional() }))
+      .min(1)
+      .max(50),
+  }),
+  'line.deliver': z.object({
+    deliveries: z
+      .array(z.object({ deliveryId: id, lineId: id, qty }))
+      .min(1)
+      .max(50),
+  }),
+  'line.cancel': z.object({ cancellationId: id, lineId: id, qty, reason }),
+  'sale.direct': z.object({
+    orderId: id,
+    nightId: id,
+    counterId: anyId,
+    paymentId: id,
+    method: z.enum(['cash', 'mobile_money', 'card']),
+    lines: z.array(lineInput).min(1).max(50),
+  }),
+  'payment.record': z.object({
+    paymentId: id,
+    tabId: id,
+    method: z.enum(['cash', 'mobile_money', 'card', 'bank']),
+    amountFg: positiveFg,
+    moneyAccountId: anyId.optional(),
+    reference: z.string().max(80).optional(),
+    allocations: z
+      .array(z.object({ lineId: id, amountFg: positiveFg }))
+      .min(1)
+      .max(100),
+  }),
+  'payment.confirm': z.object({ paymentId: id, accept: z.boolean(), reason: reason.optional() }),
+  'money.transfer.declare': z.object({
+    transferId: id,
+    kind: z.enum(['cash_handover', 'safe_deposit']),
+    nightId: id,
+    fromShiftId: id.optional(),
+    toShiftId: id.optional(),
+    toMoneyAccountId: anyId.optional(),
+    amountFg: positiveFg,
+  }),
+  'money.transfer.confirm': z.object({
+    transferId: id,
+    amountReceivedFg: fgAmount.nonnegative(),
+    note: z.string().max(500).optional(),
+  }),
+  'credit.grant': z.object({
+    creditId: id,
+    tabId: id,
+    customerName: z.string().trim().min(1).max(120),
+    customerPhone: z.string().max(20).optional(),
+    authorizedBy: anyId,
+    dueDate: z.iso.date().optional(),
+    allocations: z
+      .array(z.object({ lineId: id, amountFg: positiveFg }))
+      .min(1)
+      .max(100),
+  }),
+  'expense.record': z.object({
+    expenseId: id,
+    nightId: id.optional(),
+    category: z.string().trim().min(1).max(60),
+    description: z.string().trim().min(1).max(300),
+    amountFg: positiveFg,
+    fromShiftId: id.optional(),
+    fromMoneyAccountId: anyId.optional(),
+  }),
+  'price.set': z.object({
+    priceId: id,
+    saleFormatId: anyId,
+    areaId: anyId.optional(),
+    vipSectionId: anyId.optional(),
+    priceFg: fgAmount.nonnegative(),
+    zeroReason: reason.optional(),
+  }),
+  'tx.reverse': z.object({ regularizationId: id, txId: anyId, reason, requestedBy: anyId }),
+  'tab.transfer': z.object({
+    tabTransferId: id,
+    tabId: id,
+    toMemberId: anyId.optional(),
+    toTableId: anyId.optional(),
+    reason,
+  }),
+} as const;
+
+export type OperationType = keyof typeof PAYLOADS;
+export const OPERATION_TYPES = Object.keys(PAYLOADS) as OperationType[];
+export type Payload<T extends OperationType> = z.infer<(typeof PAYLOADS)[T]>;
+
+export const envelopeSchema = z.object({
+  id,
+  clubId: anyId,
+  type: z.enum(OPERATION_TYPES as [OperationType, ...OperationType[]]),
+  schemaVersion: z.literal(1),
+  deviceId: anyId.optional(),
+  deviceSeq: z.number().int().positive().optional(),
+  memberId: anyId,
+  occurredAt: z.iso.datetime({ offset: true }),
+  clockOffsetMs: z.number().int().optional(),
+  capturedOffline: z.boolean(),
+  source: z.enum(['app', 'qr', 'paper_backup', 'server']),
+  payload: z.unknown(),
+});
+export type OperationEnvelope = z.infer<typeof envelopeSchema>;
+
+/**
+ * Sérialisation canonique (clés triées, sans espaces) : base de l'empreinte d'idempotence.
+ * Les nombres doivent être entiers (montants FG, quantités) : un flottant serait ambigu.
+ */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string')
+    return JSON.stringify(value);
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) throw new Error('Nombre non entier dans une opération');
+    return String(value);
+  }
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+  }
+  throw new Error(`Valeur non sérialisable : ${typeof value}`);
+}
+
+/** Contenu couvert par l'empreinte : tout ce qui change le sens de l'opération. */
+export function hashedContent(env: OperationEnvelope): string {
+  return canonicalJson({
+    type: env.type,
+    schemaVersion: env.schemaVersion,
+    memberId: env.memberId,
+    deviceId: env.deviceId,
+    deviceSeq: env.deviceSeq,
+    occurredAt: new Date(env.occurredAt).toISOString(),
+    payload: env.payload,
+  });
+}
+
+/** Codes de résultat stables, traduits côté interface (jamais de donnée personnelle dans un message). */
+export const ERROR_CODES = [
+  'VALIDATION',
+  'IDEMPOTENCY_CONFLICT',
+  'DEVICE_SEQ_CONFLICT',
+  'RIGHT_DENIED',
+  'MEMBER_INACTIVE',
+  'NOT_FOUND',
+  'NIGHT_NOT_OPERATING',
+  'NIGHT_ALREADY_OPERATING',
+  'PERIOD_CLOSED',
+  'SHIFT_REQUIRED',
+  'SHIFT_CLOSED',
+  'STOCK_INSUFFICIENT',
+  'FUNDS_INSUFFICIENT',
+  'LINE_STATE',
+  'OVERPAYMENT',
+  'ALLOCATION_MISMATCH',
+  'PRICE_MISSING',
+  'ALREADY_DONE',
+  'SAME_PERSON',
+  'CLOSING_BLOCKED',
+  'IMMUTABLE',
+  'CLOCK_SKEW',
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];

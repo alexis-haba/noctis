@@ -1,0 +1,289 @@
+// Soirées (D28) et postes (S32, S41) : ouverture, fin de service, clôtures provisoire et définitive.
+import { createHash } from 'node:crypto';
+import { businessDateForOpening, canonicalJson, type Payload } from '@noctis/domain';
+import type { OpContext } from '../context.ts';
+import { fail } from '../errors.ts';
+import type { HandlerResult } from './types.ts';
+
+export async function nightOpen(ctx: OpContext, p: Payload<'night.open'>): Promise<HandlerResult> {
+  const designated = p.openingMode === 'designated_waiter';
+  await ctx.require('s31.ouvrir_la_soiree', {
+    assigned: true,
+    missionCovers: designated ? await ctx.missionCovers('opening') : false,
+  });
+  if (p.openingMode === 'exceptional') {
+    if (!p.exceptionalReason)
+      fail('VALIDATION', 'Motif obligatoire pour une ouverture exceptionnelle');
+    await ctx.require('s43.autoriser_une_ouverture_exceptionnelle', {});
+  }
+  const club = await ctx.one<{ entry_regime: string }>(
+    'SELECT entry_regime FROM platform.club WHERE id = $1',
+    [ctx.clubId],
+    'Établissement',
+  );
+  const sub = await ctx.one<{ plan: string; phase: string }>(
+    'SELECT plan, phase FROM platform.subscription WHERE club_id = $1',
+    [ctx.clubId],
+    'Abonnement',
+  );
+  if (sub.phase === 'read_only' || sub.phase === 'archived')
+    fail('RIGHT_DENIED', 'Abonnement en lecture seule');
+  await ctx.c.query(
+    `INSERT INTO club.night (club_id, id, business_date, label, opened_at, opened_by, opening_mode, exceptional_reason,
+       entry_regime, entitlements_snapshot, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [
+      ctx.clubId,
+      p.nightId,
+      businessDateForOpening(new Date(ctx.at)),
+      p.label,
+      ctx.at,
+      ctx.actor,
+      p.openingMode,
+      p.exceptionalReason ?? null,
+      club.entry_regime,
+      { plan: sub.plan, phase: sub.phase, frozenAt: ctx.at },
+      ctx.env.id,
+    ],
+  );
+  return { nightId: p.nightId, result: { nightId: p.nightId } };
+}
+
+export async function nightEndService(
+  ctx: OpContext,
+  p: Payload<'night.end_service'>,
+): Promise<HandlerResult> {
+  const n = await ctx.night(p.nightId, { mode: 'read' });
+  await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+  if (n.status !== 'operating') fail('ALREADY_DONE', 'Service déjà terminé');
+  await ctx.c.query(
+    `UPDATE club.night SET status = 'service_ended', service_ended_at = $3, service_ended_by = $4
+      WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, n.id, ctx.at, ctx.actor],
+  );
+  return { nightId: n.id, result: { status: 'service_ended' } };
+}
+
+/** Chiffres de clôture calculés depuis le registre (aucune saisie manuelle). */
+export async function closingFigures(
+  ctx: OpContext,
+  nightId: string,
+): Promise<Record<string, unknown>> {
+  const byKind = await ctx.q<{ kind: string; unit: string; total: number; value: number }>(
+    `SELECT a.kind, a.unit, coalesce(sum(e.amount), 0)::bigint AS total, coalesce(sum(e.value_fg), 0)::bigint AS value
+       FROM club.ledger_entry e
+       JOIN club.ledger_tx t ON t.club_id = e.club_id AND t.id = e.tx_id
+       JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+      WHERE e.club_id = $1 AND t.night_id = $2
+      GROUP BY a.kind, a.unit ORDER BY a.kind, a.unit`,
+    [ctx.clubId, nightId],
+  );
+  const salesByCounter = await ctx.q<{ counter_id: string; sales_fg: number }>(
+    `SELECT a.counter_id, (-sum(e.amount))::bigint AS sales_fg
+       FROM club.ledger_entry e JOIN club.ledger_tx t ON t.club_id = e.club_id AND t.id = e.tx_id
+       JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+      WHERE e.club_id = $1 AND t.night_id = $2 AND a.kind = 'sales'
+      GROUP BY a.counter_id ORDER BY a.counter_id`,
+    [ctx.clubId, nightId],
+  );
+  const counts = await ctx.one<Record<string, number>>(
+    `SELECT
+       (SELECT count(*) FROM club.service_order WHERE club_id = $1 AND night_id = $2)::int AS orders,
+       (SELECT count(*) FROM club.order_line WHERE club_id = $1 AND night_id = $2)::int AS lines,
+       (SELECT count(*) FROM club.order_line WHERE club_id = $1 AND night_id = $2 AND status = 'cancelled')::int AS lines_cancelled,
+       (SELECT count(*) FROM club.payment WHERE club_id = $1 AND night_id = $2 AND status = 'confirmed')::int AS payments,
+       (SELECT coalesce(sum(amount_fg), 0) FROM club.customer_credit WHERE club_id = $1 AND night_id = $2)::bigint AS credits_fg,
+       (SELECT coalesce(sum(amount_fg), 0) FROM club.expense WHERE club_id = $1 AND night_id = $2)::bigint AS expenses_fg,
+       (SELECT count(*) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2)::int AS cash_variances,
+       (SELECT coalesce(sum(amount_fg), 0) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2)::bigint AS cash_variance_fg,
+       (SELECT count(*) FROM club.stock_variance WHERE club_id = $1 AND night_id = $2)::int AS stock_variances,
+       (SELECT count(*) FROM club.operation WHERE club_id = $1 AND night_id = $2 AND late)::int AS late_operations`,
+    [ctx.clubId, nightId],
+    'Chiffres',
+  );
+  const kinds: Record<string, number> = {};
+  for (const r of byKind) kinds[`${r.kind}:${r.unit}`] = r.total;
+  return {
+    salesFg: -(kinds['sales:FG'] ?? 0),
+    salesByCounter: salesByCounter.map((r) => ({ counterId: r.counter_id, salesFg: r.sales_fg })),
+    stockOutUnits: kinds['stock_out:unit'] ?? 0,
+    stockOutCostFg: byKind.filter((r) => r.kind === 'stock_out').reduce((a, r) => a + r.value, 0),
+    ledgerByKind: kinds,
+    ...counts,
+  };
+}
+
+async function writeReport(
+  ctx: OpContext,
+  nightId: string,
+  kind: 'provisional' | 'final',
+): Promise<Record<string, unknown>> {
+  const figures = await closingFigures(ctx, nightId);
+  const v = await ctx.one<{ v: number }>(
+    'SELECT coalesce(max(version), 0) + 1 AS v FROM club.closing_report WHERE club_id = $1 AND night_id = $2 AND kind = $3',
+    [ctx.clubId, nightId, kind],
+    'Version',
+  );
+  const hash = createHash('sha256').update(canonicalJson(figures)).digest('hex');
+  await ctx.c.query(
+    `INSERT INTO club.closing_report (club_id, night_id, kind, version, figures, figures_hash, created_by, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [ctx.clubId, nightId, kind, v.v, figures, hash, ctx.actor, ctx.env.id],
+  );
+  return { version: v.v, hash, figures };
+}
+
+export async function nightCloseProvisional(
+  ctx: OpContext,
+  p: Payload<'night.close_provisional'>,
+): Promise<HandlerResult> {
+  const n = await ctx.night(p.nightId, { mode: 'read' });
+  await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+  if (n.status === 'operating')
+    fail('LINE_STATE', 'Terminer le service avant la clôture provisoire');
+  if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée déjà clôturée définitivement');
+  if (n.status === 'service_ended') {
+    await ctx.c.query(
+      `UPDATE club.night SET status = 'closed_provisional', closed_provisional_at = $3, closed_provisional_by = $4
+        WHERE club_id = $1 AND id = $2`,
+      [ctx.clubId, n.id, ctx.at, ctx.actor],
+    );
+  }
+  // Une nouvelle clôture provisoire après des opérations tardives produit une nouvelle version.
+  return { nightId: n.id, result: await writeReport(ctx, n.id, 'provisional') };
+}
+
+export async function nightCloseFinal(
+  ctx: OpContext,
+  p: Payload<'night.close_final'>,
+): Promise<HandlerResult> {
+  const n = await ctx.night(p.nightId, { mode: 'read' });
+  await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+  if (n.status !== 'closed_provisional')
+    fail('LINE_STATE', 'Clôture provisoire requise avant la clôture définitive');
+  const blockers = await ctx.one<Record<string, number>>(
+    `SELECT
+       (SELECT count(*) FROM club.shift WHERE club_id = $1 AND night_id = $2 AND closed_at IS NULL)::int AS open_shifts,
+       (SELECT count(*) FROM club.money_transfer WHERE club_id = $1 AND night_id = $2 AND status = 'declared')::int AS transfers_in_transit,
+       (SELECT count(*) FROM club.stock_transfer WHERE club_id = $1 AND night_id = $2 AND status = 'sent')::int AS stock_in_transit,
+       (SELECT count(*) FROM club.payment WHERE club_id = $1 AND night_id = $2 AND status = 'declared')::int AS payments_to_confirm,
+       (SELECT count(*) FROM club.order_line WHERE club_id = $1 AND night_id = $2 AND status IN ('pending', 'accepted'))::int AS lines_open,
+       (SELECT count(*) FROM club.quarantine_item q JOIN club.operation o ON o.club_id = q.club_id AND o.id = q.operation_id
+         WHERE q.club_id = $1 AND o.night_id = $2 AND q.status = 'open')::int AS quarantine_open`,
+    [ctx.clubId, n.id],
+    'Contrôles',
+  );
+  if (Object.values(blockers).some((v) => v > 0))
+    fail('CLOSING_BLOCKED', 'Clôture définitive bloquée', blockers);
+  const report = await writeReport(ctx, n.id, 'final');
+  await ctx.c.query(
+    `UPDATE club.night SET status = 'closed_final', final_closed_at = $3, final_closed_by = $4 WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, n.id, ctx.at, ctx.actor],
+  );
+  return { nightId: n.id, result: report };
+}
+
+export async function shiftOpen(ctx: OpContext, p: Payload<'shift.open'>): Promise<HandlerResult> {
+  const n = await ctx.night(p.nightId);
+  if (n.status !== 'operating') fail('NIGHT_NOT_OPERATING', 'Soirée non ouverte');
+  const self = p.holderMemberId === ctx.actor;
+  if (p.previousShiftId) {
+    await ctx.require('s12.passer_un_comptoir_a_un_collegue', { nightId: n.id, assigned: true });
+  } else {
+    await ctx.require('s31.ouvrir_la_soiree', {
+      nightId: n.id,
+      assigned: self,
+      missionCovers: await ctx.missionCovers('opening', { nightId: n.id }),
+    });
+  }
+  await ctx.c.query(
+    `INSERT INTO club.shift (club_id, id, night_id, counter_id, holder_member_id, kind, mission_id, opened_at,
+       previous_shift_id, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      ctx.clubId,
+      p.shiftId,
+      n.id,
+      p.counterId,
+      p.holderMemberId,
+      p.kind,
+      p.missionId ?? null,
+      ctx.at,
+      p.previousShiftId ?? null,
+      ctx.env.id,
+    ],
+  );
+  return { nightId: n.id, result: { shiftId: p.shiftId } };
+}
+
+/** S41 : clôture de comptoir avec comptage ; tout écart devient un écart à examiner (jamais effacé). */
+export async function shiftClose(
+  ctx: OpContext,
+  p: Payload<'shift.close'>,
+): Promise<HandlerResult> {
+  const s = await ctx.one<{
+    id: string;
+    night_id: string;
+    holder_member_id: string;
+    closed_at: Date | null;
+  }>(
+    'SELECT id, night_id, holder_member_id, closed_at FROM club.shift WHERE club_id = $1 AND id = $2 FOR UPDATE',
+    [ctx.clubId, p.shiftId],
+    'Poste',
+  );
+  if (s.closed_at) fail('ALREADY_DONE', 'Poste déjà clos');
+  await ctx.night(s.night_id, { mode: 'read' });
+  await ctx.require('s41.cloturer_son_comptoir', {
+    nightId: s.night_id,
+    assigned: s.holder_member_id === ctx.actor,
+  });
+  const drawer = await ctx.ledger.account('drawer', { shift: s.id });
+  const variance = await ctx.ledger.account('cash_variance', { night: s.night_id });
+  await ctx.ledger.lock(drawer, variance);
+  const expected = (await ctx.ledger.balance(drawer)).qty;
+  const diff = p.countedCashFg - expected;
+  await ctx.c.query(
+    `INSERT INTO club.cash_count (club_id, id, night_id, shift_id, expected_fg, counted_fg, counted_by, counted_at, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      ctx.clubId,
+      p.cashCountId,
+      s.night_id,
+      s.id,
+      expected,
+      p.countedCashFg,
+      ctx.actor,
+      ctx.at,
+      ctx.env.id,
+    ],
+  );
+  if (diff !== 0) {
+    const tx = await ctx.ledger.post(
+      'cash_count_variance',
+      {
+        nightId: s.night_id,
+        occurredAt: ctx.at,
+        operationId: ctx.env.id,
+        source: ['cash_count', p.cashCountId],
+      },
+      [
+        { account: drawer, amount: diff },
+        { account: variance, amount: -diff },
+      ],
+    );
+    await ctx.c.query(
+      `INSERT INTO club.cash_variance (club_id, night_id, account_id, amount_fg, source, source_id, responsible_member_id, ledger_tx_id)
+       VALUES ($1, $2, $3, $4, 'count', $5, $6, $7)`,
+      [ctx.clubId, s.night_id, drawer, diff, p.cashCountId, s.holder_member_id, tx],
+    );
+  }
+  await ctx.c.query('UPDATE club.shift SET closed_at = $3 WHERE club_id = $1 AND id = $2', [
+    ctx.clubId,
+    s.id,
+    ctx.at,
+  ]);
+  return {
+    nightId: s.night_id,
+    result: { expectedFg: expected, countedFg: p.countedCashFg, varianceFg: diff },
+  };
+}

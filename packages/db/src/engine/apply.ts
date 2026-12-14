@@ -1,0 +1,264 @@
+// Application idempotente d'une opération (invariant 3, ADR 0006).
+// 1. Verrou consultatif sur l'identifiant ; 2. rejeu : même empreinte → même résultat, sinon refus ;
+// 3. traitement dans un SAVEPOINT ; 4. la ligne club.operation est écrite en dernier (FK différées).
+// Une saisie hors ligne refusée par une règle métier part en quarantaine (D21 : jamais perdue).
+import { createHash } from 'node:crypto';
+import {
+  PAYLOADS,
+  envelopeSchema,
+  hashedContent,
+  type ErrorCode,
+  type OperationEnvelope,
+  type OperationType,
+} from '@noctis/domain';
+import type pg from 'pg';
+import { withClub, type Client } from '../pool.ts';
+import { OpContext } from './context.ts';
+import { OpError, fromPg } from './errors.ts';
+import {
+  lineCancel,
+  lineDecide,
+  lineDeliver,
+  orderCreate,
+  saleDirect,
+  tabTransfer,
+} from './handlers/service.ts';
+import {
+  creditGrant,
+  expenseRecord,
+  moneyTransferConfirm,
+  moneyTransferDeclare,
+  paymentConfirm,
+  paymentRecord,
+} from './handlers/money.ts';
+import {
+  nightCloseFinal,
+  nightCloseProvisional,
+  nightEndService,
+  nightOpen,
+  shiftClose,
+  shiftOpen,
+} from './handlers/night.ts';
+import {
+  stockCount,
+  stockReceive,
+  stockTransferReceive,
+  stockTransferSend,
+} from './handlers/stock.ts';
+import { priceSet, txReverse } from './handlers/admin.ts';
+import type { HandlerResult } from './handlers/types.ts';
+
+type Handler = (ctx: OpContext, payload: never) => Promise<HandlerResult>;
+
+const HANDLERS: Record<OperationType, Handler> = {
+  'night.open': nightOpen,
+  'night.end_service': nightEndService,
+  'night.close_provisional': nightCloseProvisional,
+  'night.close_final': nightCloseFinal,
+  'shift.open': shiftOpen,
+  'shift.close': shiftClose,
+  'stock.receive': stockReceive,
+  'stock.transfer.send': stockTransferSend,
+  'stock.transfer.receive': stockTransferReceive,
+  'stock.count': stockCount,
+  'order.create': orderCreate,
+  'line.decide': lineDecide,
+  'line.deliver': lineDeliver,
+  'line.cancel': lineCancel,
+  'sale.direct': saleDirect,
+  'payment.record': paymentRecord,
+  'payment.confirm': paymentConfirm,
+  'money.transfer.declare': moneyTransferDeclare,
+  'money.transfer.confirm': moneyTransferConfirm,
+  'credit.grant': creditGrant,
+  'expense.record': expenseRecord,
+  'price.set': priceSet,
+  'tx.reverse': txReverse,
+  'tab.transfer': tabTransfer,
+};
+
+export type ApplyStatus = 'applied' | 'rejected' | 'quarantined';
+
+export interface ApplyResult {
+  id: string;
+  status: ApplyStatus;
+  result: Record<string, unknown>;
+  errorCode: ErrorCode | null;
+  /** Vrai si l'opération avait déjà été traitée (réponse rejouée à l'identique). */
+  replay: boolean;
+  late: boolean;
+}
+
+/** Codes qui ne partent jamais en quarantaine : la saisie elle-même est invalide ou déjà traitée. */
+const NEVER_QUARANTINE = new Set<ErrorCode>([
+  'VALIDATION',
+  'IDEMPOTENCY_CONFLICT',
+  'DEVICE_SEQ_CONFLICT',
+  'ALREADY_DONE',
+]);
+const MAX_FUTURE_MS = 10 * 60_000;
+
+export const payloadHash = (env: OperationEnvelope) =>
+  createHash('sha256').update(hashedContent(env)).digest('hex');
+
+async function stored(c: Client, clubId: string, id: string) {
+  const r = await c.query<{
+    payload_hash: string;
+    status: ApplyStatus;
+    result: Record<string, unknown>;
+    error_code: ErrorCode | null;
+    late: boolean;
+  }>(
+    'SELECT payload_hash, status, result, error_code, late FROM club.operation WHERE club_id = $1 AND id = $2',
+    [clubId, id],
+  );
+  return r.rows[0];
+}
+
+export async function applyOperation(pool: pg.Pool, raw: unknown): Promise<ApplyResult> {
+  const parsed = envelopeSchema.safeParse(raw);
+  if (!parsed.success) {
+    const id = (raw as { id?: unknown }).id;
+    return {
+      id: typeof id === 'string' ? id : '',
+      status: 'rejected',
+      result: { issues: parsed.error.issues.length },
+      errorCode: 'VALIDATION',
+      replay: false,
+      late: false,
+    };
+  }
+  const env = parsed.data;
+  const hash = payloadHash(env);
+  const t0 = performance.now();
+  return withClub(pool, env.clubId, async (c) => {
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 7427))', [env.id]);
+    const prev = await stored(c, env.clubId, env.id);
+    if (prev) {
+      if (prev.payload_hash !== hash)
+        return {
+          id: env.id,
+          status: 'rejected',
+          result: {},
+          errorCode: 'IDEMPOTENCY_CONFLICT',
+          replay: true,
+          late: prev.late,
+        } satisfies ApplyResult;
+      return {
+        id: env.id,
+        status: prev.status,
+        result: prev.result,
+        errorCode: prev.error_code,
+        replay: true,
+        late: prev.late,
+      } satisfies ApplyResult;
+    }
+    if (env.deviceId !== undefined && env.deviceSeq !== undefined) {
+      const seq = await c.query(
+        'SELECT 1 FROM club.operation WHERE club_id = $1 AND device_id = $2 AND device_seq = $3',
+        [env.clubId, env.deviceId, env.deviceSeq],
+      );
+      if (seq.rowCount)
+        return {
+          id: env.id,
+          status: 'rejected',
+          result: {},
+          errorCode: 'DEVICE_SEQ_CONFLICT',
+          replay: false,
+          late: false,
+        } satisfies ApplyResult;
+      await c.query(
+        `INSERT INTO platform.device (id) VALUES ($1) ON CONFLICT (id) DO UPDATE SET last_seen_at = now()`,
+        [env.deviceId],
+      );
+    }
+
+    // L'auteur doit être membre de cet établissement (RLS) : sinon refus, sans rattacher l'opération à un membre.
+    const known =
+      (
+        await c.query('SELECT 1 FROM club.member WHERE club_id = $1 AND id = $2', [
+          env.clubId,
+          env.memberId,
+        ])
+      ).rowCount === 1;
+    const ctx = new OpContext(c, env);
+    let status: ApplyStatus = 'applied';
+    let result: Record<string, unknown>;
+    let errorCode: ErrorCode | null = null;
+    let nightId: string | null;
+    await c.query('SAVEPOINT op');
+    try {
+      if (!known) throw new OpError('RIGHT_DENIED', 'Auteur inconnu dans cet établissement');
+      if (new Date(env.occurredAt).getTime() - Date.now() > MAX_FUTURE_MS)
+        throw new OpError('CLOCK_SKEW', 'Heure de saisie dans le futur');
+      const payload = PAYLOADS[env.type].safeParse(env.payload);
+      if (!payload.success)
+        throw new OpError(
+          'VALIDATION',
+          `Contenu invalide (${payload.error.issues[0]?.path.join('.') ?? '?'})`,
+        );
+      const out = await HANDLERS[env.type](ctx, payload.data as never);
+      result = out.result;
+      nightId = out.nightId ?? null;
+      await c.query('RELEASE SAVEPOINT op');
+    } catch (e) {
+      const err = e instanceof OpError ? e : fromPg(e);
+      if (!err) throw e; // erreur technique (dont conflit de sérialisation) : la transaction entière est rejouée
+      await c.query('ROLLBACK TO SAVEPOINT op');
+      errorCode = err.code;
+      result = { message: err.message, ...(err.detail ?? {}) };
+      status = env.capturedOffline && !NEVER_QUARANTINE.has(err.code) ? 'quarantined' : 'rejected';
+      nightId = (env.payload as { nightId?: string } | null)?.nightId ?? null;
+      if (nightId) {
+        const exists = await c.query('SELECT 1 FROM club.night WHERE club_id = $1 AND id = $2', [
+          env.clubId,
+          nightId,
+        ]);
+        if (!exists.rowCount) nightId = null;
+      }
+    }
+    const inserted = await c.query<{ result: Record<string, unknown> }>(
+      `INSERT INTO club.operation (club_id, id, device_id, device_seq, member_id, type, schema_version, payload, payload_hash,
+         night_id, occurred_at, clock_offset_ms, captured_offline, source, status, late, result, error_code, duration_ms)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       RETURNING result`,
+      [
+        env.clubId,
+        env.id,
+        env.deviceId ?? null,
+        env.deviceSeq ?? null,
+        known ? env.memberId : null,
+        env.type,
+        env.schemaVersion,
+        JSON.stringify(env.payload),
+        hash,
+        nightId,
+        env.occurredAt,
+        env.clockOffsetMs ?? null,
+        env.capturedOffline,
+        env.source,
+        status,
+        ctx.late && status === 'applied',
+        result,
+        errorCode,
+        Math.round(performance.now() - t0),
+      ],
+    );
+    if (status === 'quarantined') {
+      await c.query(
+        `INSERT INTO club.quarantine_item (club_id, operation_id, reason_code, detail) VALUES ($1, $2, $3, $4)`,
+        [env.clubId, env.id, errorCode, result],
+      );
+    }
+    // Réponse sous sa forme stockée : un rejeu renverra exactement la même chose.
+    const storedResult = inserted.rows[0]?.result ?? result;
+    return {
+      id: env.id,
+      status,
+      result: storedResult,
+      errorCode,
+      replay: false,
+      late: ctx.late && status === 'applied',
+    };
+  });
+}

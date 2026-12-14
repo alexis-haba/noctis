@@ -7,7 +7,8 @@ import { fg, MoneyError, type Fg } from './money.ts';
  */
 export function allocate(total: Fg, weights: readonly number[]): Fg[] {
   if (weights.length === 0) throw new MoneyError('Aucune part');
-  if (weights.some((w) => !Number.isSafeInteger(w) || w < 0)) throw new MoneyError('Poids invalides');
+  if (weights.some((w) => !Number.isSafeInteger(w) || w < 0))
+    throw new MoneyError('Poids invalides');
   const sumW = weights.reduce((a, b) => a + b, 0);
   if (sumW === 0) throw new MoneyError('Somme des poids nulle');
   const sign = total < 0 ? -1n : 1n;
@@ -27,4 +28,8 @@ export function allocate(total: Fg, weights: readonly number[]): Fg[] {
 }
 
 /** Parts égales (le reste va aux premières parts). */
-export const splitEqual = (total: Fg, parts: number): Fg[] => allocate(total, Array.from({ length: parts }, () => 1));
+export const splitEqual = (total: Fg, parts: number): Fg[] =>
+  allocate(
+    total,
+    Array.from({ length: parts }, () => 1),
+  );

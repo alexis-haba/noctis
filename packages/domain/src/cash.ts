@@ -13,7 +13,12 @@ export interface CashMovements {
 export function expectedCash(m: CashMovements): Fg {
   const s = (xs?: readonly Fg[]) => sum(xs ?? []);
   return fg(
-    m.openingFloat + s(m.cashReceived) + s(m.fundsIn) - s(m.changeGiven) - s(m.refunds) - s(m.disbursed),
+    m.openingFloat +
+      s(m.cashReceived) +
+      s(m.fundsIn) -
+      s(m.changeGiven) -
+      s(m.refunds) -
+      s(m.disbursed),
   );
 }
 

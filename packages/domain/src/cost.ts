@@ -21,7 +21,10 @@ export function receive(state: CostState, qty: number, valueFg: Fg): CostState {
 export function exit(state: CostState, qty: number): { costFg: Fg; state: CostState } {
   if (!Number.isSafeInteger(qty) || qty <= 0) throw new Error('Quantité sortie invalide');
   if (qty > state.qty) throw new Error('Sortie supérieure au stock valorisé');
-  const cost = qty === state.qty ? BigInt(state.valueFg) : (BigInt(state.valueFg) * BigInt(qty)) / BigInt(state.qty);
+  const cost =
+    qty === state.qty
+      ? BigInt(state.valueFg)
+      : (BigInt(state.valueFg) * BigInt(qty)) / BigInt(state.qty);
   const costFg = fg(cost);
   return { costFg, state: { qty: state.qty - qty, valueFg: fg(state.valueFg - costFg) } };
 }

@@ -36,7 +36,9 @@ describe('répartition (S16)', () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 10_000_000_000 }),
-        fc.array(fc.integer({ min: 0, max: 1000 }), { minLength: 1, maxLength: 20 }).filter((w) => w.some((x) => x > 0)),
+        fc
+          .array(fc.integer({ min: 0, max: 1000 }), { minLength: 1, maxLength: 20 })
+          .filter((w) => w.some((x) => x > 0)),
         (total, weights) => {
           const parts = allocate(fg(total), weights);
           expect(parts.reduce((a, b) => a + b, 0)).toBe(total);
@@ -52,15 +54,30 @@ describe('répartition (S16)', () => {
 
 describe('caisse attendue (C2)', () => {
   it('C2 : 200 000 + 500 000 − 20 000 − 300 000 = 380 000', () => {
-    expect(expectedCash({ openingFloat: fg(200000), cashReceived: [fg(500000)], changeGiven: [fg(20000)], disbursed: [fg(300000)] })).toBe(380000);
+    expect(
+      expectedCash({
+        openingFloat: fg(200000),
+        cashReceived: [fg(500000)],
+        changeGiven: [fg(20000)],
+        disbursed: [fg(300000)],
+      }),
+    ).toBe(380000);
   });
   it('FIN-02 : attendu 730 000, compté 720 000 → écart −10 000', () => {
-    const expected = expectedCash({ openingFloat: fg(100000), cashReceived: [fg(900000)], disbursed: [fg(70000), fg(200000)] });
+    const expected = expectedCash({
+      openingFloat: fg(100000),
+      cashReceived: [fg(900000)],
+      disbursed: [fg(70000), fg(200000)],
+    });
     expect(expected).toBe(730000);
     expect(cashVariance(expected, fg(720000))).toBe(-10000);
   });
   it('S23 : 900 000 − 400 000 au coffre → 500 000 en caisse, trésorerie globale inchangée', () => {
-    const drawer = expectedCash({ openingFloat: fg(0), cashReceived: [fg(900000)], disbursed: [fg(400000)] });
+    const drawer = expectedCash({
+      openingFloat: fg(0),
+      cashReceived: [fg(900000)],
+      disbursed: [fg(400000)],
+    });
     expect(drawer).toBe(500000);
     expect(drawer + 400000).toBe(900000);
   });
