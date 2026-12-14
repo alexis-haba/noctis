@@ -1,0 +1,2297 @@
+[
+ {
+  "key": "s01.consolider_plusieurs_clubs",
+  "fiche": "S01",
+  "domain": "Direction",
+  "action": "Consolider plusieurs clubs",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Seulement les établissements autorisés du patron."
+ },
+ {
+  "key": "s01.selectionner_la_boite_active",
+  "fiche": "S01",
+  "domain": "Direction",
+  "action": "Sélectionner la boîte active",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier l’affectation et isoler les données locales."
+ },
+ {
+  "key": "s02.deleguer_des_droits_a_un_associe",
+  "fiche": "S02",
+  "domain": "Direction",
+  "action": "Déléguer des droits à un associé",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Le patron principal fixe les droits et garde l’historique."
+ },
+ {
+  "key": "s02.simuler_des_dividendes",
+  "fiche": "S02",
+  "domain": "Direction",
+  "action": "Simuler des dividendes",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Aucun mouvement de caisse à la simulation."
+ },
+ {
+  "key": "s03.attribuer_un_remplacement",
+  "fiche": "S03",
+  "domain": "Direction",
+  "action": "Attribuer un remplacement",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Nommer le titulaire, le remplaçant, la période et les droits."
+ },
+ {
+  "key": "s03.parametrer_les_tarifs_des_roles",
+  "fiche": "S03",
+  "domain": "Direction",
+  "action": "Paramétrer les tarifs des rôles",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Le cumul permanent prend le tarif le plus élevé par club."
+ },
+ {
+  "key": "s04.affecter_un_employe_deja_inscrit",
+  "fiche": "S04",
+  "domain": "Direction",
+  "action": "Affecter un employé déjà inscrit",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Nouvelle invitation propre à cette boîte."
+ },
+ {
+  "key": "s05.retirer_une_affectation",
+  "fiche": "S05",
+  "domain": "Direction",
+  "action": "Retirer une affectation",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Révoquer l’accès local au club, organiser la relève et garder les traces."
+ },
+ {
+  "key": "s06.changer_dappareil",
+  "fiche": "S06",
+  "domain": "Direction",
+  "action": "Changer d’appareil",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Invalider la session précédente dès que le réseau le permet."
+ },
+ {
+  "key": "s07.demander_la_mise_en_sommeil",
+  "fiche": "S07",
+  "domain": "Direction",
+  "action": "Demander la mise en sommeil",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Afficher la durée et le forfait du club avant accord."
+ },
+ {
+  "key": "s08.demander_une_cession",
+  "fiche": "S08",
+  "domain": "Direction",
+  "action": "Demander une cession",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Préciser le repreneur et les dossiers ouverts."
+ },
+ {
+  "key": "s08.superviser_la_passation",
+  "fiche": "S08",
+  "domain": "Direction",
+  "action": "Superviser la passation",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Limiter les archives aux droits convenus et tracer le transfert."
+ },
+ {
+  "key": "s09.fixer_le_regime_dentree",
+  "fiche": "S09",
+  "domain": "Direction",
+  "action": "Fixer le régime d’entrée",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "À la création de chaque boîte."
+ },
+ {
+  "key": "s09.activer_une_exception_payante",
+  "fiche": "S09",
+  "domain": "Direction",
+  "action": "Activer une exception payante",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Limiter à la soirée autorisée et rétablir le régime initial."
+ },
+ {
+  "key": "s10.creer_les_magasins_et_les_frigos",
+  "fiche": "S10",
+  "domain": "Service",
+  "action": "Créer les magasins et les frigos",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Définir les emplacements avant les mouvements."
+ },
+ {
+  "key": "s11.regler_le_partage_des_caisses",
+  "fiche": "S11",
+  "domain": "Service",
+  "action": "Régler le partage des caisses",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Séparer cette décision du partage des stocks."
+ },
+ {
+  "key": "s12.passer_un_comptoir_a_un_collegue",
+  "fiche": "S12",
+  "domain": "Service",
+  "action": "Passer un comptoir à un collègue",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Compter caisse et stock. Motiver une relève forcée."
+ },
+ {
+  "key": "s13.transferer_une_facture_ouverte",
+  "fiche": "S13",
+  "domain": "Service",
+  "action": "Transférer une facture ouverte",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Sur accord",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Tracer l’accord, le solde et le vendeur initial."
+ },
+ {
+  "key": "s14.vendre_directement_au_comptoir",
+  "fiche": "S14",
+  "domain": "Service",
+  "action": "Vendre directement au comptoir",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Accepter les clients debout sans table ni serveur fictif."
+ },
+ {
+  "key": "s14.declarer_des_especes_recues",
+  "fiche": "S14",
+  "domain": "Service",
+  "action": "Déclarer des espèces reçues",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "L’argent reste en transit jusqu’au dépôt."
+ },
+ {
+  "key": "s14.confirmer_un_depot_en_caisse",
+  "fiche": "S14",
+  "domain": "Service",
+  "action": "Confirmer un dépôt en caisse",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Compter la somme réellement remise."
+ },
+ {
+  "key": "s15.selectionner_les_commandes_a_regler",
+  "fiche": "S15",
+  "domain": "Service",
+  "action": "Sélectionner les commandes à régler",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Ne solder que les références choisies."
+ },
+ {
+  "key": "s16.ventiler_une_addition",
+  "fiche": "S16",
+  "domain": "Service",
+  "action": "Ventiler une addition",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Respecter le montant total. Le serveur prépare la répartition."
+ },
+ {
+  "key": "s17.enregistrer_la_monnaie_due",
+  "fiche": "S17",
+  "domain": "Service",
+  "action": "Enregistrer la monnaie due",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Garder le solde au nom du client ou de son groupe."
+ },
+ {
+  "key": "s18.creer_ou_deplacer_un_groupe",
+  "fiche": "S18",
+  "domain": "Service",
+  "action": "Créer ou déplacer un groupe",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Plusieurs groupes par table. Conserver les prix passés."
+ },
+ {
+  "key": "s19.demander_une_annulation",
+  "fiche": "S19",
+  "domain": "Service",
+  "action": "Demander une annulation",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Identifier la ligne, le motif et son gérant."
+ },
+ {
+  "key": "s19.valider_une_annulation",
+  "fiche": "S19",
+  "domain": "Service",
+  "action": "Valider une annulation",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Origine",
+   "manager": "Origine",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Seul le gérant ayant accepté la ligne ou son remplaçant officiel décide."
+ },
+ {
+  "key": "s19.valider_un_echange_ou_un_retour",
+  "fiche": "S19",
+  "domain": "Service",
+  "action": "Valider un échange ou un retour",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Origine",
+   "manager": "Origine",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier l’état avant toute réintégration au stock."
+ },
+ {
+  "key": "s20.deposer_ou_restituer_une_bouteille",
+  "fiche": "S20",
+  "domain": "Service",
+  "action": "Déposer ou restituer une bouteille",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Vérifier la preuve de dépôt et le solde en garde."
+ },
+ {
+  "key": "s21.definir_les_doses_par_produit",
+  "fiche": "S21",
+  "domain": "Service",
+  "action": "Définir les doses par produit",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Préciser unité, volume et tolérance."
+ },
+ {
+  "key": "s21.mesurer_une_bouteille_ouverte",
+  "fiche": "S21",
+  "domain": "Service",
+  "action": "Mesurer une bouteille ouverte",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Mission"
+  },
+  "plan": "Toutes",
+  "conditions": "Le serveur intervient uniquement à l’ouverture déléguée."
+ },
+ {
+  "key": "s22.autoriser_une_consommation_offerte",
+  "fiche": "S22",
+  "domain": "Service",
+  "action": "Autoriser une consommation offerte",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Sur accord",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Inscrire le bénéficiaire, le motif et l’autorisateur."
+ },
+ {
+  "key": "s23.collecter_les_especes_disponibles",
+  "fiche": "S23",
+  "domain": "Finances",
+  "action": "Collecter les espèces disponibles",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Indiquer source, destination et bénéficiaire."
+ },
+ {
+  "key": "s23.confirmer_la_sortie_de_son_tiroir",
+  "fiche": "S23",
+  "domain": "Finances",
+  "action": "Confirmer la sortie de son tiroir",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier le disponible et tracer la remise au coffre."
+ },
+ {
+  "key": "s24.saisir_une_depense",
+  "fiche": "S24",
+  "domain": "Finances",
+  "action": "Saisir une dépense",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Sur accord"
+  },
+  "plan": "Toutes",
+  "conditions": "Joindre la pièce et identifier la caisse débitée."
+ },
+ {
+  "key": "s24.approuver_une_depense",
+  "fiche": "S24",
+  "domain": "Finances",
+  "action": "Approuver une dépense",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Appliquer les limites définies par le patron."
+ },
+ {
+  "key": "s25.accorder_un_credit",
+  "fiche": "S25",
+  "domain": "Finances",
+  "action": "Accorder un crédit",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Sur accord",
+   "waiter": "Sur accord"
+  },
+  "plan": "Toutes",
+  "conditions": "Le décideur identifié assume le crédit accordé."
+ },
+ {
+  "key": "s25.enregistrer_le_credit_autorise",
+  "fiche": "S25",
+  "domain": "Finances",
+  "action": "Enregistrer le crédit autorisé",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "La saisie conserve l’identité du décideur."
+ },
+ {
+  "key": "s26.signaler_un_depart_sans_paiement",
+  "fiche": "S26",
+  "domain": "Finances",
+  "action": "Signaler un départ sans paiement",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Examiner la responsabilité liée à la facture."
+ },
+ {
+  "key": "s26.statuer_sur_un_impaye",
+  "fiche": "S26",
+  "domain": "Finances",
+  "action": "Statuer sur un impayé",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier les preuves et la contestation avant toute imputation."
+ },
+ {
+  "key": "s27.declarer_et_justifier_un_manquant",
+  "fiche": "S27",
+  "domain": "Finances",
+  "action": "Déclarer et justifier un manquant",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Associer le comptage et les mouvements concernés."
+ },
+ {
+  "key": "s28.signaler_un_excedent",
+  "fiche": "S28",
+  "domain": "Finances",
+  "action": "Signaler un excédent",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Aucune compensation automatique entre deux caisses."
+ },
+ {
+  "key": "s28.valider_un_rapprochement",
+  "fiche": "S28",
+  "domain": "Finances",
+  "action": "Valider un rapprochement",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Rattacher les deux écarts aux preuves."
+ },
+ {
+  "key": "s29.compter_les_emballages_suivis",
+  "fiche": "S29",
+  "domain": "Finances",
+  "action": "Compter les emballages suivis",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Si le module de consigne est actif."
+ },
+ {
+  "key": "s30.receptionner_une_livraison",
+  "fiche": "S30",
+  "domain": "Finances",
+  "action": "Réceptionner une livraison",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Isoler les articles endommagés du stock vendable."
+ },
+ {
+  "key": "s31.ouvrir_la_soiree",
+  "fiche": "S31",
+  "domain": "Soirée",
+  "action": "Ouvrir la soirée",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Mission"
+  },
+  "plan": "Toutes",
+  "conditions": "Le serveur doit être désigné pour cette ouverture."
+ },
+ {
+  "key": "s32.vendre_avant_la_releve",
+  "fiche": "S32",
+  "domain": "Soirée",
+  "action": "Vendre avant la relève",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Mission"
+  },
+  "plan": "Toutes",
+  "conditions": "Exiger une caisse provisoire et une autorisation de vente distincte."
+ },
+ {
+  "key": "s32.reprendre_la_caisse_provisoire",
+  "fiche": "S32",
+  "domain": "Soirée",
+  "action": "Reprendre la caisse provisoire",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Constater les fonds et mettre fin à la mission."
+ },
+ {
+  "key": "s33.verifier_les_restes_du_frigo",
+  "fiche": "S33",
+  "domain": "Soirée",
+  "action": "Vérifier les restes du frigo",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Mission"
+  },
+  "plan": "Toutes",
+  "conditions": "Compter avant les nouveaux prélèvements."
+ },
+ {
+  "key": "s34.modifier_les_prix_par_espace",
+  "fiche": "S34",
+  "domain": "Soirée",
+  "action": "Modifier les prix par espace",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Sans modifier les lignes antérieures."
+ },
+ {
+  "key": "s34.programmer_des_prix_horaires",
+  "fiche": "S34",
+  "domain": "Soirée",
+  "action": "Programmer des prix horaires",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Tracer les dates et les espaces concernés."
+ },
+ {
+  "key": "s35.accorder_une_remise",
+  "fiche": "S35",
+  "domain": "Soirée",
+  "action": "Accorder une remise",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Sur accord",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Respecter les plafonds autorisés et indiquer le motif."
+ },
+ {
+  "key": "s35.creer_une_formule_de_boissons",
+  "fiche": "S35",
+  "domain": "Soirée",
+  "action": "Créer une formule de boissons",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Définir les quantités des composants."
+ },
+ {
+  "key": "s36.presenter_une_commande_par_qr",
+  "fiche": "S36",
+  "domain": "Soirée",
+  "action": "Présenter une commande par QR",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Préserver sa référence à chaque lecture."
+ },
+ {
+  "key": "s36.accepter_une_commande_recue_par_qr",
+  "fiche": "S36",
+  "domain": "Soirée",
+  "action": "Accepter une commande reçue par QR",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "La lecture seule ne vaut pas remise des boissons."
+ },
+ {
+  "key": "s37.verrouiller_sa_session_personnelle",
+  "fiche": "S37",
+  "domain": "Soirée",
+  "action": "Verrouiller sa session personnelle",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Protéger les données présentes sur le téléphone."
+ },
+ {
+  "key": "s38.saisir_pour_un_serveur_sans_mobile",
+  "fiche": "S38",
+  "domain": "Soirée",
+  "action": "Saisir pour un serveur sans mobile",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Conserver vendeur, opérateur et confirmation."
+ },
+ {
+  "key": "s39.synchroniser_ses_operations_locales",
+  "fiche": "S39",
+  "domain": "Soirée",
+  "action": "Synchroniser ses opérations locales",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Seulement les actions autorisées. Isoler les conflits."
+ },
+ {
+  "key": "s40.preter_le_telephone_apres_deconnexion",
+  "fiche": "S40",
+  "domain": "Soirée",
+  "action": "Prêter le téléphone après déconnexion",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Une seule session active. Ne pas exposer les données locales."
+ },
+ {
+  "key": "s41.rendre_ses_comptes",
+  "fiche": "S41",
+  "domain": "Soirée",
+  "action": "Rendre ses comptes",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Comparer commandes, paiements et remises du serveur."
+ },
+ {
+  "key": "s41.cloturer_son_comptoir",
+  "fiche": "S41",
+  "domain": "Soirée",
+  "action": "Clôturer son comptoir",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier stock, caisse, écarts et destination des fonds."
+ },
+ {
+  "key": "s41.consolider_et_verrouiller_la_soiree",
+  "fiche": "S41",
+  "domain": "Soirée",
+  "action": "Consolider et verrouiller la soirée",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Oui",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Le gérant principal attend la résolution des exceptions connues."
+ },
+ {
+  "key": "s42.proposer_une_correction_apres_cloture",
+  "fiche": "S42",
+  "domain": "Soirée",
+  "action": "Proposer une correction après clôture",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Motiver la correction et joindre les preuves."
+ },
+ {
+  "key": "s42.valider_une_regularisation",
+  "fiche": "S42",
+  "domain": "Soirée",
+  "action": "Valider une régularisation",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Préserver le rapport original et tracer les impacts."
+ },
+ {
+  "key": "s43.autoriser_une_ouverture_exceptionnelle",
+  "fiche": "S43",
+  "domain": "Soirée",
+  "action": "Autoriser une ouverture exceptionnelle",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier les fonds et le stock physique du périmètre concerné."
+ },
+ {
+  "key": "s44.examiner_les_ecarts_de_stock",
+  "fiche": "S44",
+  "domain": "Soirée",
+  "action": "Examiner les écarts de stock",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Limiter chaque gérant à ses mouvements."
+ },
+ {
+  "key": "s44.declencher_un_controle_surprise",
+  "fiche": "S44",
+  "domain": "Soirée",
+  "action": "Déclencher un contrôle surprise",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Conserver le comptage indépendant et son heure."
+ },
+ {
+  "key": "s45.lire_le_classement_simple",
+  "fiche": "S45",
+  "domain": "Personnel",
+  "action": "Lire le classement simple",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Respecter la visibilité fixée par le patron."
+ },
+ {
+  "key": "s45.definir_les_challenges_et_primes",
+  "fiche": "S45",
+  "domain": "Personnel",
+  "action": "Définir les challenges et primes",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Fixer les règles avant le début de la compétition."
+ },
+ {
+  "key": "s46.ecrire_dans_les_groupes_internes",
+  "fiche": "S46",
+  "domain": "Personnel",
+  "action": "Écrire dans les groupes internes",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Pro",
+  "conditions": "Groupes accessibles selon l’affectation active."
+ },
+ {
+  "key": "s46.publier_une_annonce_avec_suivi",
+  "fiche": "S46",
+  "domain": "Personnel",
+  "action": "Publier une annonce avec suivi",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Accusés visibles par les responsables autorisés."
+ },
+ {
+  "key": "s47.valider_les_presences",
+  "fiche": "S47",
+  "domain": "Personnel",
+  "action": "Valider les présences",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Le gérant couvre uniquement les employés qui lui sont affectés."
+ },
+ {
+  "key": "s47.preparer_le_planning",
+  "fiche": "S47",
+  "domain": "Personnel",
+  "action": "Préparer le planning",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Horaires, affectations, congés et repos."
+ },
+ {
+  "key": "s47.pointer_par_qr",
+  "fiche": "S47",
+  "domain": "Personnel",
+  "action": "Pointer par QR",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Personnel",
+   "manager": "Personnel",
+   "waiter": "Personnel"
+  },
+  "plan": "Pro",
+  "conditions": "Pointer sous sa propre identité."
+ },
+ {
+  "key": "s48.consulter_la_paie",
+  "fiche": "S48",
+  "domain": "Personnel",
+  "action": "Consulter la paie",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Personnel",
+   "manager": "Personnel",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Le patron consulte son équipe. Chacun voit son dossier personnel."
+ },
+ {
+  "key": "s48.modifier_un_salaire",
+  "fiche": "S48",
+  "domain": "Personnel",
+  "action": "Modifier un salaire",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Délégation salariale explicite et historique."
+ },
+ {
+  "key": "s48.valider_une_avance_ou_un_versement",
+  "fiche": "S48",
+  "domain": "Personnel",
+  "action": "Valider une avance ou un versement",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Identifier la caisse et conserver le reçu."
+ },
+ {
+  "key": "s48.demander_une_avance_en_ligne",
+  "fiche": "S48",
+  "domain": "Personnel",
+  "action": "Demander une avance en ligne",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Personnel",
+   "manager": "Personnel",
+   "waiter": "Personnel"
+  },
+  "plan": "Pro",
+  "conditions": "Proposition de répartition commerciale à confirmer."
+ },
+ {
+  "key": "s49.contester_son_solde",
+  "fiche": "S49",
+  "domain": "Personnel",
+  "action": "Contester son solde",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Personnel",
+   "manager": "Personnel",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Conserver la demande et les justificatifs."
+ },
+ {
+  "key": "s49.enregistrer_un_remboursement",
+  "fiche": "S49",
+  "domain": "Personnel",
+  "action": "Enregistrer un remboursement",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Remettre une preuve et vérifier les doubles paiements."
+ },
+ {
+  "key": "s49.accorder_une_remise_de_dette",
+  "fiche": "S49",
+  "domain": "Personnel",
+  "action": "Accorder une remise de dette",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Motif obligatoire. Aucune retenue automatique sur salaire."
+ },
+ {
+  "key": "s50.saisir_une_reservation",
+  "fiche": "S50",
+  "domain": "Clientèle",
+  "action": "Saisir une réservation",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Sur accord",
+   "waiter": "Sur accord"
+  },
+  "plan": "Toutes",
+  "conditions": "Une demande hors ligne reste provisoire."
+ },
+ {
+  "key": "s50.confirmer_une_reservation_vip",
+  "fiche": "S50",
+  "domain": "Clientèle",
+  "action": "Confirmer une réservation VIP",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier le paiement préalable et la disponibilité."
+ },
+ {
+  "key": "s50.publier_un_lien_de_reservation",
+  "fiche": "S50",
+  "domain": "Clientèle",
+  "action": "Publier un lien de réservation",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Limiter les créneaux et places disponibles."
+ },
+ {
+  "key": "s51.fixer_les_conditions_vip",
+  "fiche": "S51",
+  "domain": "Clientèle",
+  "action": "Fixer les conditions VIP",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Distinguer location, consommation incluse et minimum."
+ },
+ {
+  "key": "s51.voir_le_solde_consommable",
+  "fiche": "S51",
+  "domain": "Clientèle",
+  "action": "Voir le solde consommable",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Limiter aux groupes servis et aux produits inclus."
+ },
+ {
+  "key": "s52.creer_une_fiche_client_facultative",
+  "fiche": "S52",
+  "domain": "Clientèle",
+  "action": "Créer une fiche client facultative",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Accord du client. La vente anonyme reste disponible."
+ },
+ {
+  "key": "s52.definir_les_recompenses_de_fidelite",
+  "fiche": "S52",
+  "domain": "Clientèle",
+  "action": "Définir les récompenses de fidélité",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Vérifier les conditions et éviter les doublons."
+ },
+ {
+  "key": "s53.designer_les_responsables_des_entrees",
+  "fiche": "S53",
+  "domain": "Clientèle",
+  "action": "Désigner les responsables des entrées",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Mission de vente ou de contrôle avec durée limitée."
+ },
+ {
+  "key": "s53.vendre_un_ticket",
+  "fiche": "S53",
+  "domain": "Clientèle",
+  "action": "Vendre un ticket",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Mission",
+   "manager": "Mission",
+   "waiter": "Mission"
+  },
+  "plan": "Toutes",
+  "conditions": "Mission de vente en cours et billetterie active."
+ },
+ {
+  "key": "s53.controler_un_ticket",
+  "fiche": "S53",
+  "domain": "Clientèle",
+  "action": "Contrôler un ticket",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Mission",
+   "manager": "Mission",
+   "waiter": "Mission"
+  },
+  "plan": "Toutes",
+  "conditions": "Mission de contrôle en cours. Vérifier les admissions restantes."
+ },
+ {
+  "key": "s53.controler_un_qr_de_billetterie",
+  "fiche": "S53",
+  "domain": "Clientèle",
+  "action": "Contrôler un QR de billetterie",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Mission",
+   "manager": "Mission",
+   "waiter": "Mission"
+  },
+  "plan": "Pro",
+  "conditions": "Contrôler les conflits à la reconnexion."
+ },
+ {
+  "key": "s53.remettre_la_consommation_incluse",
+  "fiche": "S53",
+  "domain": "Clientèle",
+  "action": "Remettre la consommation incluse",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Déduire le stock sans facturer une deuxième fois."
+ },
+ {
+  "key": "s54.identifier_une_soiree_speciale",
+  "fiche": "S54",
+  "domain": "Clientèle",
+  "action": "Identifier une soirée spéciale",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Conserver le rapport de chaque événement."
+ },
+ {
+  "key": "s54.gerer_sponsors_et_promoteurs",
+  "fiche": "S54",
+  "domain": "Clientèle",
+  "action": "Gérer sponsors et promoteurs",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Budget, produits fournis et base de calcul autorisée."
+ },
+ {
+  "key": "s55.lire_le_resultat_global",
+  "fiche": "S55",
+  "domain": "Clientèle",
+  "action": "Lire le résultat global",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Restreindre les charges et les soldes à la boîte active."
+ },
+ {
+  "key": "s55.comparer_les_marges_par_espace",
+  "fiche": "S55",
+  "domain": "Clientèle",
+  "action": "Comparer les marges par espace",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Restreindre l’analyse aux autorisations accordées."
+ },
+ {
+  "key": "s56.saisir_le_cout_de_reception",
+  "fiche": "S56",
+  "domain": "Clientèle",
+  "action": "Saisir le coût de réception",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Conserver les lots reçus et le prix historique."
+ },
+ {
+  "key": "s56.choisir_la_valorisation_fifo",
+  "fiche": "S56",
+  "domain": "Clientèle",
+  "action": "Choisir la valorisation FIFO",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Documenter le changement de méthode et sa date."
+ },
+ {
+  "key": "s57.enregistrer_une_entree_simple",
+  "fiche": "S57",
+  "domain": "Stocks",
+  "action": "Enregistrer une entrée simple",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "La réception reste accessible en Standard."
+ },
+ {
+  "key": "s57.preparer_un_bon_fournisseur",
+  "fiche": "S57",
+  "domain": "Stocks",
+  "action": "Préparer un bon fournisseur",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Choisir le dépôt et vérifier les quantités."
+ },
+ {
+  "key": "s57.envoyer_le_bon_au_fournisseur",
+  "fiche": "S57",
+  "domain": "Stocks",
+  "action": "Envoyer le bon au fournisseur",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Après validation. Envoi explicite par le responsable."
+ },
+ {
+  "key": "s57.regler_une_dette_fournisseur",
+  "fiche": "S57",
+  "domain": "Stocks",
+  "action": "Régler une dette fournisseur",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Imputer les avances et les paiements partiels."
+ },
+ {
+  "key": "s58.configurer_les_consignes",
+  "fiche": "S58",
+  "domain": "Stocks",
+  "action": "Configurer les consignes",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Par fournisseur et type d’emballage."
+ },
+ {
+  "key": "s59.compter_le_magasin",
+  "fiche": "S59",
+  "domain": "Stocks",
+  "action": "Compter le magasin",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Limiter au périmètre d’inventaire affecté."
+ },
+ {
+  "key": "s59.valider_lajustement_de_stock",
+  "fiche": "S59",
+  "domain": "Stocks",
+  "action": "Valider l’ajustement de stock",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Justification et conservation des deux quantités."
+ },
+ {
+  "key": "s59.programmer_un_double_comptage",
+  "fiche": "S59",
+  "domain": "Stocks",
+  "action": "Programmer un double comptage",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Masquer le premier résultat au second participant."
+ },
+ {
+  "key": "s60.prelever_au_magasin",
+  "fiche": "S60",
+  "domain": "Stocks",
+  "action": "Prélever au magasin",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Mission"
+  },
+  "plan": "Toutes",
+  "conditions": "Le serveur agit dans les limites de sa mission d’ouverture."
+ },
+ {
+  "key": "s60.approuver_une_sortie_soumise_a_seuil",
+  "fiche": "S60",
+  "domain": "Stocks",
+  "action": "Approuver une sortie soumise à seuil",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Appliquer la politique du magasin."
+ },
+ {
+  "key": "s61.confirmer_la_disponibilite_fraiche",
+  "fiche": "S61",
+  "domain": "Stocks",
+  "action": "Confirmer la disponibilité fraîche",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Un minuteur seul ne garantit pas le refroidissement."
+ },
+ {
+  "key": "s61.lire_les_disponibilites",
+  "fiche": "S61",
+  "domain": "Stocks",
+  "action": "Lire les disponibilités",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Afficher la dernière synchronisation connue."
+ },
+ {
+  "key": "s62.transferer_des_boissons",
+  "fiche": "S62",
+  "domain": "Stocks",
+  "action": "Transférer des boissons",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Identifier les deux comptoirs et le stock en transit."
+ },
+ {
+  "key": "s62.preter_ou_echanger_des_boissons",
+  "fiche": "S62",
+  "domain": "Stocks",
+  "action": "Prêter ou échanger des boissons",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Tracer la remise et le reste à restituer."
+ },
+ {
+  "key": "s63.creer_une_commande_multicomptoir",
+  "fiche": "S63",
+  "domain": "Stocks",
+  "action": "Créer une commande multicomptoir",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Pro",
+  "conditions": "Chaque gérant accepte uniquement sa part."
+ },
+ {
+  "key": "s63.encaisser_pour_plusieurs_comptoirs",
+  "fiche": "S63",
+  "domain": "Stocks",
+  "action": "Encaisser pour plusieurs comptoirs",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Sur accord",
+   "manager": "Sur accord",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Exiger une coordination et tracer les reversements."
+ },
+ {
+  "key": "s64.choisir_la_regle_de_prix",
+  "fiche": "S64",
+  "domain": "Stocks",
+  "action": "Choisir la règle de prix",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Prix de la zone du client par défaut."
+ },
+ {
+  "key": "s65.demander_une_remise_partielle",
+  "fiche": "S65",
+  "domain": "Stocks",
+  "action": "Demander une remise partielle",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Ne pas dépasser la quantité restante."
+ },
+ {
+  "key": "s65.confirmer_la_remise_physique",
+  "fiche": "S65",
+  "domain": "Stocks",
+  "action": "Confirmer la remise physique",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Diminuer le réservé et le physique ensemble."
+ },
+ {
+  "key": "s66.demander_un_ajout_chez_un_collegue",
+  "fiche": "S66",
+  "domain": "Factures",
+  "action": "Demander un ajout chez un collègue",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Choisir le groupe et le responsable proposé."
+ },
+ {
+  "key": "s66.autoriser_lajout_a_sa_facture",
+  "fiche": "S66",
+  "domain": "Factures",
+  "action": "Autoriser l’ajout à sa facture",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Accord explicite du titulaire. Le silence ne suffit pas."
+ },
+ {
+  "key": "s66.creer_une_facture_independante",
+  "fiche": "S66",
+  "domain": "Factures",
+  "action": "Créer une facture indépendante",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Même si la table a déjà d’autres factures ouvertes."
+ },
+ {
+  "key": "s67.definir_le_partage_des_performances",
+  "fiche": "S67",
+  "domain": "Factures",
+  "action": "Définir le partage des performances",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Préserver le chiffre d’affaires et les responsabilités."
+ },
+ {
+  "key": "s68.reverser_un_pourboire_en_caisse",
+  "fiche": "S68",
+  "domain": "Factures",
+  "action": "Reverser un pourboire en caisse",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Au bénéficiaire désigné. Aucun suivi des pourboires privés."
+ },
+ {
+  "key": "s69.restituer_ou_reutiliser_la_monnaie",
+  "fiche": "S69",
+  "domain": "Factures",
+  "action": "Restituer ou réutiliser la monnaie",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Suivre l’instruction du client et le reste à rendre."
+ },
+ {
+  "key": "s70.configurer_les_comptes_de_reception",
+  "fiche": "S70",
+  "domain": "Factures",
+  "action": "Configurer les comptes de réception",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Comptes autorisés de la boîte."
+ },
+ {
+  "key": "s70.declarer_un_paiement_mobile",
+  "fiche": "S70",
+  "domain": "Factures",
+  "action": "Déclarer un paiement mobile",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Une capture du client ne prouve pas la réception."
+ },
+ {
+  "key": "s70.associer_le_recu_bancaire",
+  "fiche": "S70",
+  "domain": "Factures",
+  "action": "Associer le reçu bancaire",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Limiter aux pièces du règlement concerné."
+ },
+ {
+  "key": "s71.designer_les_valideurs_financiers",
+  "fiche": "S71",
+  "domain": "Factures",
+  "action": "Désigner les valideurs financiers",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Préciser le compte et la période de responsabilité."
+ },
+ {
+  "key": "s71.confirmer_la_reception_electronique",
+  "fiche": "S71",
+  "domain": "Factures",
+  "action": "Confirmer la réception électronique",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Sur accord",
+   "head_manager": "Sur accord",
+   "manager": "Sur accord",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Désignation sur ce compte et preuve de réception requises."
+ },
+ {
+  "key": "s72.saisir_des_versements_mixtes",
+  "fiche": "S72",
+  "domain": "Factures",
+  "action": "Saisir des versements mixtes",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Valider chaque canal séparément selon ses propres droits."
+ },
+ {
+  "key": "s73.presenter_ou_partager_le_recu",
+  "fiche": "S73",
+  "domain": "Factures",
+  "action": "Présenter ou partager le reçu",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Masquer les coûts internes et la facture des autres groupes."
+ },
+ {
+  "key": "s73.personnaliser_les_modeles_de_recu",
+  "fiche": "S73",
+  "domain": "Factures",
+  "action": "Personnaliser les modèles de reçu",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Limiter à la boîte concernée."
+ },
+ {
+  "key": "s74.ouvrir_un_litige",
+  "fiche": "S74",
+  "domain": "Factures",
+  "action": "Ouvrir un litige",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Isoler les lignes contestées et régler les autres."
+ },
+ {
+  "key": "s74.trancher_une_annulation_contestee",
+  "fiche": "S74",
+  "domain": "Factures",
+  "action": "Trancher une annulation contestée",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Origine",
+   "manager": "Origine",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Le responsable de la ligne garde la décision."
+ },
+ {
+  "key": "s75.retirer_une_commande_avant_accord",
+  "fiche": "S75",
+  "domain": "Factures",
+  "action": "Retirer une commande avant accord",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Opérateur de la saisie uniquement. Vérifier l’état courant."
+ },
+ {
+  "key": "s75.regler_les_seuils_dalerte",
+  "fiche": "S75",
+  "domain": "Factures",
+  "action": "Régler les seuils d’alerte",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Un doublon probable exige une vérification."
+ },
+ {
+  "key": "s76.revoquer_un_appareil_perdu",
+  "fiche": "S76",
+  "domain": "Sécurité",
+  "action": "Révoquer un appareil perdu",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Conserver les opérations tardives pour examen."
+ },
+ {
+  "key": "s76.ressaisir_une_operation_papier",
+  "fiche": "S76",
+  "domain": "Sécurité",
+  "action": "Ressaisir une opération papier",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Affecté",
+   "manager": "Affecté",
+   "waiter": "Personnel"
+  },
+  "plan": "Toutes",
+  "conditions": "Rapprocher références et heure réelle avant validation."
+ },
+ {
+  "key": "s77.effacer_le_journal_financier",
+  "fiche": "S77",
+  "domain": "Sécurité",
+  "action": "Effacer le journal financier",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Aucun rôle. Utiliser une correction historisée."
+ },
+ {
+  "key": "s77.acceder_aux_donnees_pour_assistance",
+  "fiche": "S77",
+  "domain": "Sécurité",
+  "action": "Accéder aux données pour assistance",
+  "roles": {
+   "super_admin": "Sur accord",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Accord explicite, durée, périmètre et trace d’intervention."
+ },
+ {
+  "key": "s77.consulter_le_journal_du_club",
+  "fiche": "S77",
+  "domain": "Sécurité",
+  "action": "Consulter le journal du club",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Limiter les pièces sensibles aux droits correspondants."
+ },
+ {
+  "key": "s77.analyser_les_anomalies_recurrentes",
+  "fiche": "S77",
+  "domain": "Sécurité",
+  "action": "Analyser les anomalies récurrentes",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Examiner les alertes avant toute conclusion."
+ },
+ {
+  "key": "s78.exporter_larchive_complete",
+  "fiche": "S78",
+  "domain": "Sécurité",
+  "action": "Exporter l’archive complète",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Seulement pour son établissement et dans la fenêtre prévue."
+ },
+ {
+  "key": "s78.exporter_un_rapport_cible",
+  "fiche": "S78",
+  "domain": "Sécurité",
+  "action": "Exporter un rapport ciblé",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Le périmètre exporté ne dépasse pas le droit de lecture."
+ },
+ {
+  "key": "s78.programmer_des_rapports",
+  "fiche": "S78",
+  "domain": "Sécurité",
+  "action": "Programmer des rapports",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Pro",
+  "conditions": "Restreindre les destinataires."
+ },
+ {
+  "key": "s78.restaurer_un_etablissement",
+  "fiche": "S78",
+  "domain": "Sécurité",
+  "action": "Restaurer un établissement",
+  "roles": {
+   "super_admin": "Sur accord",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Autorisation exceptionnelle et contrôle des écritures récentes."
+ },
+ {
+  "key": "s79.signaler_un_bug_technique",
+  "fiche": "S79",
+  "domain": "Sécurité",
+  "action": "Signaler un bug technique",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Ticket individuel accessible à tous, même en Standard."
+ },
+ {
+  "key": "s79.traiter_les_tickets_techniques",
+  "fiche": "S79",
+  "domain": "Sécurité",
+  "action": "Traiter les tickets techniques",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Accès au dossier filtré. Pas de consultation financière implicite."
+ },
+ {
+  "key": "s80.creer_la_boite_et_inviter_le_patron",
+  "fiche": "S80",
+  "domain": "Sécurité",
+  "action": "Créer la boîte et inviter le patron",
+  "roles": {
+   "super_admin": "Oui",
+   "owner": "Non",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Initialiser la formule et les paramètres globaux."
+ },
+ {
+  "key": "s80.activer_le_compte_proprietaire",
+  "fiche": "S80",
+  "domain": "Sécurité",
+  "action": "Activer le compte propriétaire",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Invitation personnelle sécurisée."
+ },
+ {
+  "key": "s80.reprendre_les_soldes_initiaux",
+  "fiche": "S80",
+  "domain": "Sécurité",
+  "action": "Reprendre les soldes initiaux",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Sur accord",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Respecter les droits par domaine, hors ventes réelles."
+ },
+ {
+  "key": "s80.simuler_une_soiree",
+  "fiche": "S80",
+  "domain": "Sécurité",
+  "action": "Simuler une soirée",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Oui",
+   "manager": "Oui",
+   "waiter": "Oui"
+  },
+  "plan": "Toutes",
+  "conditions": "Données isolées. Chacun conserve ses droits de rôle."
+ },
+ {
+  "key": "s80.autoriser_le_premier_lancement",
+  "fiche": "S80",
+  "domain": "Sécurité",
+  "action": "Autoriser le premier lancement",
+  "roles": {
+   "super_admin": "Non",
+   "owner": "Oui",
+   "head_manager": "Non",
+   "manager": "Non",
+   "waiter": "Non"
+  },
+  "plan": "Toutes",
+  "conditions": "Vérifier les prérequis avant la première ouverture."
+ }
+]

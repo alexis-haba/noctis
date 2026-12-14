@@ -31,7 +31,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D17 | Coût moyen pondéré ; lots, péremption et FEFO en Pro | ✅ | 2026-12-14 |
 | D18 | Paie : dettes calculées, retenues proposées, validation humaine | ✅ | 2026-12-14 |
 | D19 | Plateforme : comptes nominatifs, 3 profils, accès aux données sur autorisation du patron | ✅ | 2026-12-14 |
-| D20 | Établissements fictifs de référence (S / M / L) | ✅ | 2026-12-14 |
+| D20 | Établissements fictifs de référence (S / M / L) — remplacée par D31 | ✅ | 2026-12-14 |
 | D21 | Aucune suppression automatique d'opération non synchronisée | ✅ | 2026-12-14 |
 | D22 | Une expiration n'interrompt jamais une soirée ouverte | ✅ | 2026-12-14 |
 | D23 | Tous les paramètres commerciaux sont configurables par le Super Admin | ✅ | 2026-12-14 |
@@ -42,6 +42,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D28 | Plusieurs soirées par date, une seule en exploitation à la fois | ✅ | 2026-12-14 |
 | D29 | Plafond légal des retenues sur salaire | ⏸ (avant Lot 6) | — |
 | D30 | Environnement de développement local isolé | ✅ | 2026-12-14 |
+| D31 | Établissements fictifs v2 (volumes de test du point B) | ✅ | 2026-12-14 |
 
 ---
 
@@ -286,3 +287,22 @@ Aucune page web publiée et aucun déploiement sans accord explicite et écrit.
 - **Essais sur téléphones réels** en HTTPS sur le réseau local, avec une autorité de certification de développement restreinte aux adresses privées.
 - **Isolation des autres projets :** ports, bases, conteneurs, volumes et dossiers sont propres à NOCTIS.
 - **Détail et inventaire du poste :** voir [06_Environnement.md](06_Environnement.md).
+
+### D31 · Établissements fictifs v2 ✅
+*Validée le 14/12/2026 (consigne du point B). Remplace le tableau de D20 ; les noms et les cas particuliers de D20 sont conservés.* Ces volumes servent de **scénarios de test**, pas de limites commerciales.
+
+| | Le Baobab (petite) | Prestige Club (moyenne) | Club Horizon (grande) |
+|---|---|---|---|
+| Comptoirs | 1 | 3 | 8 |
+| Serveurs | 4 | 15 | 50 |
+| Tables | 15 | 60 | 200 |
+| Magasins | 1 | 1 | 2 |
+| Entrée | Gratuite | Payante | Payante |
+| Offre | Standard | Standard | Pro |
+
+- Encadrement par club : 1 patron, 1 gérant principal, et un gérant par comptoir au-delà du premier, que le gérant principal tient lui-même.
+- Club Horizon compte en plus 2 associés.
+- Le même patron possède Prestige Club et Club Horizon.
+- Un serveur travaille à la fois au Baobab et au Prestige Club.
+- Le Prestige Club passe de Pro à **Standard**. Le multi-clubs du patron reste donc testé entre une boîte Standard et une boîte Pro.
+

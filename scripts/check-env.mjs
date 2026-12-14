@@ -48,6 +48,12 @@ const git = has('git');
 if (git) ok(git);
 else fail('Git introuvable');
 
+// Ports réservés par d'autres projets du poste (EduGUI, FleetVue, services PostgreSQL) : jamais utilisés par NOCTIS.
+const RESERVED = new Map([
+  [3105, 'EduGUI'], [5432, 'PostgreSQL 18 (service) / EduGUI'], [5434, 'PostgreSQL 13 (service)'], [5437, 'EduGUI'],
+  [3000, 'FleetVue'], [4000, 'FleetVue'], [5001, 'FleetVue'], [8080, 'FleetVue'], [8085, 'FleetVue'],
+  [9099, 'FleetVue'], [9199, 'FleetVue'], [9399, 'FleetVue'],
+]);
 const { status } = await import('./db.mjs');
 const running = await status({ quiet: true });
 for (const [name, port] of [
@@ -58,6 +64,10 @@ for (const [name, port] of [
   ['Web', env.NOCTIS_WEB_PORT],
   ['Labo hors ligne', env.NOCTIS_LAB_PORT],
 ]) {
+  if (RESERVED.has(Number(port))) {
+    fail(`Port ${port} réservé à ${RESERVED.get(Number(port))} : choisir un autre port pour ${name} dans .env`);
+    continue;
+  }
   if (await portFree(port)) ok(`Port ${port} libre (${name})`);
   else if (running[port]) ok(`Port ${port} utilisé par NOCTIS (${name})`);
   else

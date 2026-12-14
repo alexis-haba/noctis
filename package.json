@@ -30,6 +30,8 @@
     "db:down": "node scripts/db.mjs down",
     "db:status": "node scripts/db.mjs status",
     "db:reset": "node scripts/db.mjs reset test",
+    "db:migrate": "node packages/db/src/migrate.ts dev",
+    "db:migrate:test": "node packages/db/src/migrate.ts test",
     "certs": "node scripts/certs.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "lab:offline": "pnpm --filter @noctis/lab-offline-proof start",
