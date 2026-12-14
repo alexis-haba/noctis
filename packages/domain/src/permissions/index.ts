@@ -99,3 +99,115 @@ export function canGrantAdjustment(role: Role, key: PermissionKey): boolean {
   if (role === 'partner') return cell('owner', key) !== 'Non';
   return cell(role, key) === 'Sur accord';
 }
+
+// ---------------------------------------------------------------------------------------------
+// Missions (D14, D32) et diagnostic des droits effectifs (étape 0.10).
+
+export type MissionKind =
+  | 'opening'
+  | 'provisional_till'
+  | 'replacement'
+  | 'ticket_sale'
+  | 'ticket_control'
+  | 'storeroom'
+  | 'payment_validator'
+  | 'head_manager_replacement';
+
+/**
+ * Missions qui donnent un droit absent de la colonne du rôle. D32 : le remplaçant du gérant principal, désigné
+ * par le patron parmi les gérants, consolide et clôture LA soirée de sa mission, et rien d'autre.
+ */
+export const MISSION_GRANTS: Readonly<
+  Partial<
+    Record<MissionKind, { readonly roles: readonly Role[]; readonly keys: readonly string[] }>
+  >
+> = {
+  head_manager_replacement: {
+    roles: ['manager', 'head_manager'],
+    keys: ['s41.consolider_et_verrouiller_la_soiree'],
+  },
+};
+
+export interface EffectiveContext extends PermissionContext {
+  /** Missions en cours pour la personne, déjà filtrées par le serveur (date, soirée, comptoir). */
+  readonly missions?: readonly MissionKind[];
+}
+
+/** Décision unique, utilisée par l'API et par l'application des opérations synchronisées. */
+export function decideEffective(role: Role, key: PermissionKey, ctx: EffectiveContext): Decision {
+  const d = decide(role, key, ctx);
+  if (d.allowed) return d;
+  const row = BY_KEY.get(key);
+  if (!row || (row.plan === 'Pro' && ctx.plan !== 'pro') || ctx.adjustment === 'restrict') return d;
+  for (const m of ctx.missions ?? []) {
+    const g = MISSION_GRANTS[m];
+    if (g?.keys.includes(key) && g.roles.includes(role))
+      return { allowed: true, basis: `mission ${MISSION_LABELS[m]}` };
+  }
+  return d;
+}
+
+export const MISSION_LABELS: Readonly<Record<MissionKind, string>> = {
+  opening: "d'ouverture",
+  provisional_till: 'de caisse provisoire',
+  replacement: 'de remplacement',
+  ticket_sale: 'de vente de tickets',
+  ticket_control: 'de contrôle des entrées',
+  storeroom: 'de magasin',
+  payment_validator: 'de validation des paiements',
+  head_manager_replacement: 'de remplacement du gérant principal',
+};
+
+export type ExplainStatus = 'allowed' | 'conditional' | 'denied';
+export interface Explanation {
+  readonly key: string;
+  readonly fiche: string;
+  readonly domain: string;
+  readonly action: string;
+  readonly cell: Cell;
+  readonly status: ExplainStatus;
+  /** Origine du droit ou du refus, en français. */
+  readonly origin: string;
+}
+
+const CONDITION: Partial<Record<Cell, string>> = {
+  Personnel: 'sur ses propres dossiers',
+  Affecté: "sur le comptoir ou l'emplacement qui lui est affecté",
+  Origine: "sur les décisions qu'il a prises (ou en remplacement officiel)",
+  Mission: 'pendant une mission qui couvre cette action',
+};
+
+/** Diagnostic pour le patron : droit effectif de la personne sur chaque action, et son origine. */
+export function explain(
+  role: Role,
+  key: PermissionKey,
+  ctx: Omit<EffectiveContext, 'ownRecord' | 'assigned' | 'origin' | 'missionCovers'>,
+): Explanation {
+  const row = BY_KEY.get(key);
+  if (!row) throw new Error(`Permission inconnue : ${key}`);
+  const c = cell(role, key);
+  const base = { key, fiche: row.fiche, domain: row.domain, action: row.action, cell: c };
+  if (row.plan === 'Pro' && ctx.plan !== 'pro')
+    return { ...base, status: 'denied', origin: 'formule Standard (fonction Pro)' };
+  if (ctx.adjustment === 'restrict')
+    return { ...base, status: 'denied', origin: 'restriction individuelle' };
+  const viaMission = decideEffective(role, key, { ...ctx, ownRecord: false, assigned: false });
+  if (viaMission.allowed && viaMission.basis.startsWith('mission'))
+    return { ...base, status: 'allowed', origin: viaMission.basis };
+  if (role === 'partner')
+    return c !== 'Non' && ctx.adjustment === 'grant'
+      ? { ...base, status: 'allowed', origin: 'délégation du patron' }
+      : { ...base, status: 'denied', origin: c === 'Non' ? 'rôle' : 'non délégué' };
+  switch (c) {
+    case 'Oui':
+      return { ...base, status: 'allowed', origin: 'rôle' };
+    case 'Non':
+      return { ...base, status: 'denied', origin: 'rôle' };
+    case 'Sur accord':
+      return ctx.adjustment === 'grant'
+        ? { ...base, status: 'allowed', origin: 'accord du patron' }
+        : { ...base, status: 'denied', origin: "en attente de l'accord du patron" };
+    default:
+      return { ...base, status: 'conditional', origin: `rôle, ${CONDITION[c] ?? ''}`.trim() };
+  }
+}

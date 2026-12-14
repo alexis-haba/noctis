@@ -49,12 +49,44 @@ export async function nightOpen(ctx: OpContext, p: Payload<'night.open'>): Promi
   return { nightId: p.nightId, result: { nightId: p.nightId } };
 }
 
+/**
+ * S41 + D32 : consolider et clôturer la soirée.
+ * - le gérant principal, ou le gérant désigné par le patron pour CETTE soirée (mission head_manager_replacement) ;
+ * - à défaut de tout responsable habilité : le patron, à titre exceptionnel, avec justification obligatoire,
+ *   journalisée et reportée dans la soirée et son rapport de clôture.
+ */
+async function requireClosing(
+  ctx: OpContext,
+  nightId: string,
+  exceptionalReason: string | undefined,
+): Promise<void> {
+  if (exceptionalReason === undefined) {
+    await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId });
+    return;
+  }
+  const role = await ctx.role();
+  if (role !== 'owner') fail('RIGHT_DENIED', 'Seul le patron clôture à titre exceptionnel (D32)');
+  await ctx.c.query(
+    `UPDATE club.night SET exceptional_close_by = coalesce(exceptional_close_by, $3),
+            exceptional_close_reason = coalesce(exceptional_close_reason, $4)
+      WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, nightId, ctx.actor, exceptionalReason],
+  );
+  await ctx.audit(
+    'night.exceptional_close',
+    'night',
+    nightId,
+    { type: ctx.env.type },
+    exceptionalReason,
+  );
+}
+
 export async function nightEndService(
   ctx: OpContext,
   p: Payload<'night.end_service'>,
 ): Promise<HandlerResult> {
   const n = await ctx.night(p.nightId, { mode: 'read' });
-  await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+  await requireClosing(ctx, n.id, p.exceptionalReason);
   if (n.status !== 'operating') fail('ALREADY_DONE', 'Service déjà terminé');
   await ctx.c.query(
     `UPDATE club.night SET status = 'service_ended', service_ended_at = $3, service_ended_by = $4
@@ -119,6 +151,12 @@ async function writeReport(
   kind: 'provisional' | 'final',
 ): Promise<Record<string, unknown>> {
   const figures = await closingFigures(ctx, nightId);
+  const exc = await ctx.one<{ by: string | null; reason: string | null }>(
+    'SELECT exceptional_close_by AS by, exceptional_close_reason AS reason FROM club.night WHERE club_id = $1 AND id = $2',
+    [ctx.clubId, nightId],
+    'Soirée',
+  );
+  if (exc.by) figures['exceptionalClose'] = { by: exc.by, reason: exc.reason };
   const v = await ctx.one<{ v: number }>(
     'SELECT coalesce(max(version), 0) + 1 AS v FROM club.closing_report WHERE club_id = $1 AND night_id = $2 AND kind = $3',
     [ctx.clubId, nightId, kind],
@@ -138,7 +176,7 @@ export async function nightCloseProvisional(
   p: Payload<'night.close_provisional'>,
 ): Promise<HandlerResult> {
   const n = await ctx.night(p.nightId, { mode: 'read' });
-  await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+  await requireClosing(ctx, n.id, p.exceptionalReason);
   if (n.status === 'operating')
     fail('LINE_STATE', 'Terminer le service avant la clôture provisoire');
   if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée déjà clôturée définitivement');
@@ -158,7 +196,7 @@ export async function nightCloseFinal(
   p: Payload<'night.close_final'>,
 ): Promise<HandlerResult> {
   const n = await ctx.night(p.nightId, { mode: 'read' });
-  await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+  await requireClosing(ctx, n.id, p.exceptionalReason);
   if (n.status !== 'closed_provisional')
     fail('LINE_STATE', 'Clôture provisoire requise avant la clôture définitive');
   const blockers = await ctx.one<Record<string, number>>(

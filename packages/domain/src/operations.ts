@@ -13,6 +13,32 @@ const positiveFg = fgAmount.positive();
 const qty = z.number().int().positive().max(10_000);
 const reason = z.string().trim().min(3).max(500);
 
+/**
+ * D34 : forme de l'accord nominatif.
+ * - own : la personne nommée est l'auteur de l'opération (accord sous sa propre responsabilité) ;
+ * - confirmation : elle a confirmé depuis son propre appareil (opération approval.grant liée à celle-ci) ;
+ * - code : code temporaire à usage unique, calculé sur son appareil pour cette opération.
+ */
+export const authorizationSchema = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('own'), by: anyId }),
+  z.object({ mode: z.literal('confirmation'), by: anyId }),
+  z.object({ mode: z.literal('code'), by: anyId, code: z.string().regex(/^[0-9]{6}$/) }),
+]);
+export type Authorization = z.infer<typeof authorizationSchema>;
+
+const missionKind = z.enum([
+  'opening',
+  'provisional_till',
+  'replacement',
+  'ticket_sale',
+  'ticket_control',
+  'storeroom',
+  'payment_validator',
+  'head_manager_replacement',
+]);
+const roleName = z.enum(['owner', 'partner', 'head_manager', 'manager', 'waiter']);
+const instant = z.iso.datetime({ offset: true });
+
 const lineInput = z.object({
   lineId: id,
   saleFormatId: anyId,
@@ -27,9 +53,10 @@ export const PAYLOADS = {
     openingMode: z.enum(['manager', 'designated_waiter', 'exceptional']),
     exceptionalReason: reason.optional(),
   }),
-  'night.end_service': z.object({ nightId: id }),
-  'night.close_provisional': z.object({ nightId: id }),
-  'night.close_final': z.object({ nightId: id }),
+  // D32 : exceptionalReason = clôture exceptionnelle par le patron, faute de responsable habilité.
+  'night.end_service': z.object({ nightId: id, exceptionalReason: reason.optional() }),
+  'night.close_provisional': z.object({ nightId: id, exceptionalReason: reason.optional() }),
+  'night.close_final': z.object({ nightId: id, exceptionalReason: reason.optional() }),
   'shift.open': z.object({
     shiftId: id,
     nightId: id,
@@ -82,6 +109,8 @@ export const PAYLOADS = {
       z.object({ tabId: id, isNew: z.literal(false) }),
     ]),
     lines: z.array(lineInput).min(1).max(50),
+    /** S35 : une remise exige l'accord nominatif d'un responsable (D34). */
+    discountAuthorization: authorizationSchema.optional(),
   }),
   'line.decide': z.object({
     decisions: z
@@ -103,6 +132,7 @@ export const PAYLOADS = {
     paymentId: id,
     method: z.enum(['cash', 'mobile_money', 'card']),
     lines: z.array(lineInput).min(1).max(50),
+    discountAuthorization: authorizationSchema.optional(),
   }),
   'payment.record': z.object({
     paymentId: id,
@@ -136,7 +166,7 @@ export const PAYLOADS = {
     tabId: id,
     customerName: z.string().trim().min(1).max(120),
     customerPhone: z.string().max(20).optional(),
-    authorizedBy: anyId,
+    authorization: authorizationSchema,
     dueDate: z.iso.date().optional(),
     allocations: z
       .array(z.object({ lineId: id, amountFg: positiveFg }))
@@ -159,8 +189,53 @@ export const PAYLOADS = {
     vipSectionId: anyId.optional(),
     priceFg: fgAmount.nonnegative(),
     zeroReason: reason.optional(),
+    /** S34 (Pro) : prix programmé à une heure future (prix horaires). Absent : en vigueur dès la saisie. */
+    validFrom: instant.optional(),
   }),
   'tx.reverse': z.object({ regularizationId: id, txId: anyId, reason, requestedBy: anyId }),
+  // ---- Étape 0.10 : membres, missions, droits, affectations, accords, appareils ----
+  'member.role_change': z.object({ memberId: anyId, role: roleName, reason }),
+  'member.remove': z.object({ memberId: anyId, reason }),
+  'mission.assign': z.object({
+    missionId: id,
+    memberId: anyId,
+    kind: missionKind,
+    nightId: id.optional(),
+    counterId: anyId.optional(),
+    replacesMemberId: anyId.optional(),
+    validFrom: instant,
+    validTo: instant,
+    reason: reason.optional(),
+  }),
+  'mission.end': z.object({ missionId: anyId, reason }),
+  'permission.adjust': z.object({
+    adjustmentId: id,
+    memberId: anyId,
+    permissionKey: z.string().min(3).max(80),
+    effect: z.enum(['grant', 'restrict']),
+    validFrom: instant,
+    validTo: instant.optional(),
+    reason,
+  }),
+  'stock.assign': z.object({
+    assignmentId: id,
+    memberId: anyId,
+    locationId: anyId,
+    validFrom: instant,
+    validTo: instant.optional(),
+    reason: reason.optional(),
+  }),
+  'stock.assignment_end': z.object({ assignmentId: anyId, reason }),
+  /** D34 : confirmation personnelle, saisie sur l'appareil du responsable, liée à UNE opération. */
+  'approval.grant': z.object({
+    approvalId: id,
+    targetOperationId: id,
+    permissionKey: z.string().min(3).max(80),
+    requesterMemberId: anyId,
+    maxAmountFg: positiveFg.optional(),
+    validMinutes: z.number().int().min(1).max(240).default(30),
+  }),
+  'device.revoke': z.object({ deviceId: anyId, reason }),
   'tab.transfer': z.object({
     tabTransferId: id,
     tabId: id,
@@ -248,5 +323,7 @@ export const ERROR_CODES = [
   'CLOSING_BLOCKED',
   'IMMUTABLE',
   'CLOCK_SKEW',
+  'DEVICE_REVOKED',
+  'APPROVAL_MISSING',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

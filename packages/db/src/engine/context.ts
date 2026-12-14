@@ -1,8 +1,9 @@
 // Contexte d'exécution d'une opération : acteur, rôle à l'instant de la saisie, formule, droits (invariant 6).
-import { permissions, type OperationEnvelope } from '@noctis/domain';
+import type { OperationEnvelope, permissions } from '@noctis/domain';
 import type { Client } from '../pool.ts';
 import { fail } from './errors.ts';
 import { Ledger } from './ledger.ts';
+import { decideFor, type Facts } from './rights.ts';
 
 export interface NightRow {
   id: string;
@@ -107,25 +108,20 @@ export class OpContext {
     return r.length > 0;
   }
 
-  /** Vérifie un droit de la matrice pour un membre (l'acteur par défaut) ; refuse sinon. */
+  /** Vérifie un droit de la matrice pour un membre (l'acteur par défaut) ; refuse sinon. Point de décision unique. */
   async require(
     key: string,
-    facts: Omit<permissions.PermissionContext, 'plan' | 'adjustment'> & { nightId?: string },
+    facts: Facts & { nightId?: string; counterId?: string },
     member = this.actor,
   ): Promise<void> {
-    const role = member === this.actor ? await this.role() : await this.roleOf(member);
-    if (!role) return fail('RIGHT_DENIED', 'Aucune fonction active au moment de la saisie');
-    const adj = await this.q<{ effect: 'grant' | 'restrict' }>(
-      `SELECT effect FROM club.permission_adjustment WHERE club_id = $1 AND member_id = $2 AND permission_key = $3
-         AND valid @> $4::timestamptz ORDER BY (effect = 'restrict') DESC LIMIT 1`,
-      [this.clubId, member, key, this.at],
+    if (member === this.actor) await this.role(); // membre parti avant la saisie → MEMBER_INACTIVE
+    const { nightId, counterId, ...rest } = facts;
+    const d = await decideFor(
+      this.c,
+      { clubId: this.clubId, memberId: member, at: this.at, nightId, counterId },
+      key,
+      rest,
     );
-    const { nightId, ...rest } = facts;
-    const d = permissions.decide(role, key, {
-      ...rest,
-      plan: await this.plan(nightId),
-      ...(adj[0] ? { adjustment: adj[0].effect } : {}),
-    });
     if (!d.allowed) fail('RIGHT_DENIED', d.reason, { key });
   }
 

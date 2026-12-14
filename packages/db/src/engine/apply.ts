@@ -46,6 +46,17 @@ import {
   stockTransferSend,
 } from './handlers/stock.ts';
 import { priceSet, txReverse } from './handlers/admin.ts';
+import { approvalGrant } from './handlers/authorization.ts';
+import {
+  deviceRevoke,
+  memberRemove,
+  memberRoleChange,
+  missionAssign,
+  missionEnd,
+  permissionAdjust,
+  stockAssign,
+  stockAssignmentEnd,
+} from './handlers/members.ts';
 import type { HandlerResult } from './handlers/types.ts';
 
 type Handler = (ctx: OpContext, payload: never) => Promise<HandlerResult>;
@@ -75,6 +86,15 @@ const HANDLERS: Record<OperationType, Handler> = {
   'price.set': priceSet,
   'tx.reverse': txReverse,
   'tab.transfer': tabTransfer,
+  'member.role_change': memberRoleChange,
+  'member.remove': memberRemove,
+  'mission.assign': missionAssign,
+  'mission.end': missionEnd,
+  'permission.adjust': permissionAdjust,
+  'stock.assign': stockAssign,
+  'stock.assignment_end': stockAssignmentEnd,
+  'approval.grant': approvalGrant,
+  'device.revoke': deviceRevoke,
 };
 
 export type ApplyStatus = 'applied' | 'rejected' | 'quarantined';
@@ -174,13 +194,20 @@ export async function applyOperation(pool: pg.Pool, raw: unknown): Promise<Apply
     }
 
     // L'auteur doit être membre de cet établissement (RLS) : sinon refus, sans rattacher l'opération à un membre.
-    const known =
-      (
-        await c.query('SELECT 1 FROM club.member WHERE club_id = $1 AND id = $2', [
-          env.clubId,
-          env.memberId,
-        ])
-      ).rowCount === 1;
+    const author = await c.query<{ status: string }>(
+      'SELECT status FROM club.member WHERE club_id = $1 AND id = $2',
+      [env.clubId, env.memberId],
+    );
+    const known = author.rowCount === 1;
+    // Appareil révoqué (S76) : ses opérations sont conservées pour examen, jamais appliquées d'office.
+    const revokedDevice =
+      env.deviceId !== undefined &&
+      ((
+        await c.query(
+          'SELECT 1 FROM club.device_registration WHERE club_id = $1 AND device_id = $2 AND revoked_at IS NOT NULL',
+          [env.clubId, env.deviceId],
+        )
+      ).rowCount ?? 0) > 0;
     const ctx = new OpContext(c, env);
     let status: ApplyStatus = 'applied';
     let result: Record<string, unknown>;
@@ -189,6 +216,10 @@ export async function applyOperation(pool: pg.Pool, raw: unknown): Promise<Apply
     await c.query('SAVEPOINT op');
     try {
       if (!known) throw new OpError('RIGHT_DENIED', 'Auteur inconnu dans cet établissement');
+      // S05 : membre retiré ; l'opération arrivée après le retrait est examinée (date réelle à vérifier).
+      if (author.rows[0]?.status === 'left')
+        throw new OpError('MEMBER_INACTIVE', 'Membre retiré de cet établissement');
+      if (revokedDevice) throw new OpError('DEVICE_REVOKED', 'Appareil révoqué');
       if (new Date(env.occurredAt).getTime() - Date.now() > MAX_FUTURE_MS)
         throw new OpError('CLOCK_SKEW', 'Heure de saisie dans le futur');
       const payload = PAYLOADS[env.type].safeParse(env.payload);

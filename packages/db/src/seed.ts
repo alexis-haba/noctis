@@ -180,6 +180,39 @@ export async function seed(admin: string, app: string): Promise<SeedResult> {
     for (const club of Object.values(fx.clubs)) {
       const dev = new Device(club.id, club.headManager, detId(`device:${club.key}:seed`));
       const at = new Date('2026-01-01T12:00:00Z');
+      // Affectations de stock (étape 0.10) : le gérant principal sur tous les emplacements ; chaque gérant
+      // sur l'étagère de son comptoir et les magasins. Désignées par le patron.
+      const ownerDev = new Device(club.id, club.owner, detId(`device:${club.key}:seed-owner`));
+      const assignments = [
+        ...[...club.storerooms, ...club.counters.map((ct) => ct.shelfId)].map((loc) => ({
+          member: club.headManager,
+          loc,
+        })),
+        ...club.counters
+          .filter((ct) => ct.holder !== club.headManager)
+          .flatMap((ct) =>
+            [ct.shelfId, ...club.storerooms].map((loc) => ({ member: ct.holder, loc })),
+          ),
+      ];
+      for (const a of assignments) {
+        const key = `${club.key}:${a.member}:${a.loc}`;
+        const res = await applyOperation(
+          pool,
+          ownerDev.op(
+            'stock.assign',
+            {
+              assignmentId: detId(`stock-assignment:${key}`),
+              memberId: a.member,
+              locationId: a.loc,
+              validFrom: new Date(SINCE).toISOString(),
+              reason: 'Affectation initiale (seed D31)',
+            },
+            { at, id: detId(`op:stock-assign:${key}`) },
+          ),
+        );
+        if (res.status !== 'applied')
+          throw new Error(`Affectation refusée (${club.key}) : ${res.errorCode ?? '?'}`);
+      }
       const receipts = [
         ...club.storerooms.map((loc, i) => ({
           loc,

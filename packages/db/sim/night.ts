@@ -16,10 +16,9 @@ import { Device, newId } from '../src/ops.ts';
 import { createPool } from '../src/pool.ts';
 import { seed } from '../src/seed.ts';
 
-const DB = 'noctis_sim';
-const ORDERS_PER_WAITER = Number(process.env['SIM_ORDERS'] ?? 20);
+let ORDERS_PER_WAITER = Number(process.env['SIM_ORDERS'] ?? 20);
 /** Pause moyenne entre deux commandes d'un même serveur (0 = test de capacité, soirée compressée). */
-const PAUSE_MS = Number(process.env['SIM_PAUSE_MS'] ?? 0);
+let PAUSE_MS = Number(process.env['SIM_PAUSE_MS'] ?? 0);
 const RESULT_NAME = process.env['SIM_NAME'] ?? 'night-results';
 
 // ---------- Aléa reproductible ----------
@@ -434,15 +433,30 @@ class ClubSim {
     const allocations = due.map((l) => ({ lineId: l.lineId, amountFg: l.qty * l.unitPrice }));
     const x = this.rng();
     if (x < 0.05) {
-      // Crédit nominatif accordé par le patron.
-      const r = await this.send(
-        dev.op('credit.grant', {
-          creditId: newId(),
-          tabId,
-          customerName: 'Client fictif',
-          authorizedBy: this.club.owner,
-          allocations,
+      // Crédit accordé par le patron (D34) : confirmation personnelle depuis SON téléphone, liée à l'opération.
+      const creditOpId = newId();
+      await this.send(
+        this.owner.op('approval.grant', {
+          approvalId: newId(),
+          targetOperationId: creditOpId,
+          permissionKey: 's25.accorder_un_credit',
+          requesterMemberId: dev.memberId,
+          maxAmountFg: total,
+          validMinutes: 30,
         }),
+      );
+      const r = await this.send(
+        dev.op(
+          'credit.grant',
+          {
+            creditId: newId(),
+            tabId,
+            customerName: 'Client fictif',
+            authorization: { mode: 'confirmation', by: this.club.owner },
+            allocations,
+          },
+          { id: creditOpId },
+        ),
       );
       if (r.status === 'applied') this.m.credits += total;
       return 0;
@@ -789,7 +803,13 @@ async function reconcile(sim: ClubSim, admin: pg.Pool): Promise<Record<string, u
   }
 }
 
-async function main(): Promise<void> {
+/** Simulation complète (aussi utilisée comme test de non-régression, en petit format). */
+export async function runSimulation(
+  opts: { db?: string; ordersPerWaiter?: number; pauseMs?: number; quiet?: boolean } = {},
+) {
+  const DB = opts.db ?? 'noctis_sim';
+  if (opts.ordersPerWaiter !== undefined) ORDERS_PER_WAITER = opts.ordersPerWaiter;
+  if (opts.pauseMs !== undefined) PAUSE_MS = opts.pauseMs;
   const t0 = performance.now();
   const boot = new pg.Client({ connectionString: adminUrl('test', 'postgres') });
   await boot.connect();
@@ -803,9 +823,10 @@ async function main(): Promise<void> {
   const sims = Object.values(seeded.fixtures.clubs).map(
     (club, i) => new ClubSim(club, pool, 1000 + i),
   );
-  console.info(
-    `Base ${DB} prête (${Math.round(performance.now() - t0)} ms). Soirée simulée : ${ORDERS_PER_WAITER} commandes par serveur, pause moyenne ${PAUSE_MS} ms.`,
-  );
+  if (!opts.quiet)
+    console.info(
+      `Base ${DB} prête (${Math.round(performance.now() - t0)} ms). Soirée simulée : ${ORDERS_PER_WAITER} commandes par serveur, pause moyenne ${PAUSE_MS} ms.`,
+    );
 
   const tService = performance.now();
   await Promise.all(sims.map((s) => s.open()));
@@ -881,6 +902,14 @@ async function main(): Promise<void> {
     },
     results,
   };
+  await pool.end();
+  await admin.end();
+  return summary;
+}
+
+async function main(): Promise<void> {
+  const summary = await runSimulation();
+  const results = summary.results;
   const dir = join(ROOT, '.local', 'sim');
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${RESULT_NAME}.json`);
@@ -901,11 +930,10 @@ async function main(): Promise<void> {
     `Total ${summary.totalOperations} opérations en ${summary.serviceSeconds} s de service — ${summary.throughputOpsPerSec} op/s — p50 ${summary.latencyMs.p50} ms, p95 ${summary.latencyMs.p95} ms`,
   );
   console.info(`Détail : ${file}`);
-  await pool.end();
-  await admin.end();
 }
 
-main().catch((e: unknown) => {
-  console.error(e);
-  process.exit(1);
-});
+if (import.meta.main)
+  main().catch((e: unknown) => {
+    console.error(e);
+    process.exit(1);
+  });

@@ -2,6 +2,7 @@
 import type { Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
+import { checkAuthorization } from './authorization.ts';
 import type { HandlerResult } from './types.ts';
 
 interface PaymentLedgerInput {
@@ -390,8 +391,12 @@ export async function creditGrant(
     ownRecord: t.holder_member_id === ctx.actor,
     assigned: (await ctx.heldShift(n.id)) !== undefined,
   });
-  await ctx.require('s25.accorder_un_credit', { nightId: n.id }, p.authorizedBy);
   const amount = p.allocations.reduce((a, x) => a + x.amountFg, 0);
+  // D34 : accord nominatif vérifié (en son nom propre, confirmation personnelle ou code à usage unique).
+  const auth = await checkAuthorization(ctx, 's25.accorder_un_credit', p.authorization, {
+    nightId: n.id,
+    amountFg: amount,
+  });
   const receivable = await ctx.ledger.account('tab_receivable', { ref: t.id });
   const credit = await ctx.ledger.account('customer_credit', { ref: p.creditId });
   await ctx.ledger.lock(receivable, credit);
@@ -410,8 +415,8 @@ export async function creditGrant(
   );
   await ctx.c.query(
     `INSERT INTO club.customer_credit (club_id, id, night_id, tab_id, customer_name, customer_phone, amount_fg, due_date,
-       granted_by, granted_at, ledger_tx_id, operation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+       granted_by, granted_at, ledger_tx_id, operation_id, authorization_mode, approval_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     [
       ctx.clubId,
       p.creditId,
@@ -421,10 +426,12 @@ export async function creditGrant(
       p.customerPhone ?? null,
       amount,
       p.dueDate ?? null,
-      p.authorizedBy,
+      auth.by,
       ctx.at,
       tx,
       ctx.env.id,
+      auth.mode,
+      auth.approvalId,
     ],
   );
   for (const a of [...p.allocations].sort((x, y) => x.lineId.localeCompare(y.lineId))) {

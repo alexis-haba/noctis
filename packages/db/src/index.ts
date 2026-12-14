@@ -4,3 +4,18 @@ export { migrate, migrationFiles } from './migrate.ts';
 export { createPool, withClub, type Client } from './pool.ts';
 export { applyOperation, payloadHash, type ApplyResult, type ApplyStatus } from './engine/apply.ts';
 export { OpError } from './engine/errors.ts';
+export { seal, open } from './secretbox.ts';
+export {
+  activeMissions,
+  adjustments,
+  decideFor,
+  planAt,
+  rightsReport,
+  roleAt,
+  type RightsScope,
+} from './engine/rights.ts';
+export { approvalKeyAad } from './engine/handlers/authorization.ts';
+export { localSecret, ROOT } from './config.ts';
+export { buildFixtures, detId, type FxClub, type Fixtures } from './fixtures.ts';
+export { Device, newId } from './ops.ts';
+export { seed } from './seed.ts';

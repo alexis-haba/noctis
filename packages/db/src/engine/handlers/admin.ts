@@ -7,6 +7,11 @@ import type { HandlerResult } from './types.ts';
 /** Nouveau tarif à partir de l'instant de saisie ; les lignes déjà commandées gardent leur prix figé. */
 export async function priceSet(ctx: OpContext, p: Payload<'price.set'>): Promise<HandlerResult> {
   await ctx.require('s34.modifier_les_prix_par_espace', {});
+  const validFrom = p.validFrom ?? ctx.at;
+  if (new Date(validFrom).getTime() < new Date(ctx.at).getTime())
+    fail('VALIDATION', 'Un prix ne prend pas effet dans le passé');
+  if (p.validFrom !== undefined && new Date(validFrom).getTime() > new Date(ctx.at).getTime())
+    await ctx.require('s34.programmer_des_prix_horaires', {}); // fonction Pro (entitlement)
   if (p.priceFg === 0 && !p.zeroReason) fail('VALIDATION', 'Motif obligatoire pour un prix nul');
   await ctx.c.query(
     `INSERT INTO club.price (club_id, id, sale_format_id, area_id, vip_section_id, price_fg, zero_reason, valid_from, set_by)
@@ -19,7 +24,7 @@ export async function priceSet(ctx: OpContext, p: Payload<'price.set'>): Promise
       p.vipSectionId ?? null,
       p.priceFg,
       p.zeroReason ?? null,
-      ctx.at,
+      validFrom,
       ctx.actor,
     ],
   );

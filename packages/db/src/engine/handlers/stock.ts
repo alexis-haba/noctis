@@ -4,9 +4,18 @@ import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
 import type { HandlerResult } from './types.ts';
 
-async function isManager(ctx: OpContext): Promise<boolean> {
-  const r = await ctx.role();
-  return r === 'head_manager' || r === 'manager';
+/**
+ * « Affecté » pour le stock : la personne a une affectation en cours sur CET emplacement (stock.assign).
+ * Un gérant n'agit que sur les emplacements autorisés ; une affectation terminée ne laisse aucun droit.
+ */
+async function assignedTo(ctx: OpContext, locationId: string): Promise<boolean> {
+  const r = await ctx.q(
+    `SELECT 1 FROM club.stock_assignment
+      WHERE club_id = $1 AND member_id = $2 AND location_id = $3 AND valid @> $4::timestamptz
+        AND (ended_at IS NULL OR ended_at > $4::timestamptz)`,
+    [ctx.clubId, ctx.actor, locationId, ctx.at],
+  );
+  return r.length > 0;
 }
 
 /** S57 : entrée simple au magasin, au coût de réception (S56). */
@@ -15,7 +24,7 @@ export async function stockReceive(
   p: Payload<'stock.receive'>,
 ): Promise<HandlerResult> {
   await ctx.require('s57.enregistrer_une_entree_simple', {
-    assigned: (await isManager(ctx)) || (await ctx.missionCovers('storeroom')),
+    assigned: (await assignedTo(ctx, p.locationId)) || (await ctx.missionCovers('storeroom')),
   });
   await ctx.one(
     'SELECT 1 FROM club.stock_location WHERE club_id = $1 AND id = $2 AND active',
@@ -55,7 +64,7 @@ export async function stockTransferSend(
     [ctx.clubId],
   );
   const facts = {
-    assigned: await isManager(ctx),
+    assigned: await assignedTo(ctx, p.fromLocationId),
     missionCovers: await ctx.missionCovers('storeroom'),
     ...(night[0] ? { nightId: night[0].id } : {}),
   };
@@ -128,7 +137,7 @@ export async function stockTransferReceive(
   if (t.sent_by === ctx.actor)
     fail('SAME_PERSON', "L'expéditeur ne confirme pas sa propre réception");
   await ctx.require('s61.confirmer_la_disponibilite_fraiche', {
-    assigned: await isManager(ctx),
+    assigned: await assignedTo(ctx, t.to_location_id),
     ...(t.night_id ? { nightId: t.night_id } : {}),
   });
   const transit = await ctx.ledger.account('stock_transit', { ref: t.id }, t.product_id);
@@ -191,7 +200,9 @@ export async function stockCount(
   ctx: OpContext,
   p: Payload<'stock.count'>,
 ): Promise<HandlerResult> {
-  await ctx.require('s59.compter_le_magasin', { assigned: await isManager(ctx) });
+  await ctx.require('s59.compter_le_magasin', {
+    assigned: await assignedTo(ctx, p.locationId),
+  });
   const night = await ctx.q<{ id: string }>(
     `SELECT id FROM club.night WHERE club_id = $1 AND status IN ('operating', 'service_ended', 'closed_provisional')
       ORDER BY opened_at DESC LIMIT 1`,

@@ -10,5 +10,6 @@ export * from './stock.ts';
 export * from './cash.ts';
 export * as cost from './cost.ts';
 export * from './ids.ts';
+export * from './approval.ts';
 export * as permissions from './permissions/index.ts';
 export * from './operations.ts';

@@ -4,6 +4,7 @@ import type { Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
 import type { Entry } from '../ledger.ts';
+import { checkAuthorization } from './authorization.ts';
 import type { HandlerResult } from './types.ts';
 
 interface LineRow {
@@ -85,14 +86,24 @@ async function insertLines(
   order: { id: string; nightId: string; tabId: string | null; counterId: string },
   lines: Payload<'order.create'>['lines'],
   scope: { areaId: string | null; vipSectionId: string | null },
+  discountAuthorization?: Payload<'order.create'>['discountAuthorization'],
 ): Promise<
   { lineId: string; unitPriceFg: number; unitsOut: number; productId: string; qty: number }[]
 > {
   const out = [];
+  let discountChecked = false;
   for (const l of lines) {
     const price = await priceFor(ctx, l.saleFormatId, scope);
     const discount = l.unitDiscountFg ?? 0;
-    if (discount > 0) await ctx.require('s35.accorder_une_remise', { nightId: order.nightId });
+    if (discount > 0 && !discountChecked) {
+      // S35 + D34 : toute remise porte l'accord nominatif d'un responsable.
+      const auth =
+        discountAuthorization ?? fail('RIGHT_DENIED', "Remise sans accord d'un responsable");
+      await checkAuthorization(ctx, 's35.accorder_une_remise', auth, {
+        nightId: order.nightId,
+      });
+      discountChecked = true;
+    }
     if (discount > price.price_fg) fail('VALIDATION', 'Remise supérieure au prix');
     await ctx.c.query(
       `INSERT INTO club.order_line (club_id, id, order_id, night_id, tab_id, counter_id, sale_format_id, product_id, qty,
@@ -222,6 +233,7 @@ export async function orderCreate(
     { id: p.orderId, nightId: n.id, tabId, counterId: p.counterId },
     p.lines,
     scope,
+    p.discountAuthorization,
   );
   return {
     nightId: n.id,
@@ -566,6 +578,7 @@ export async function saleDirect(
       areaId: c.default_area_id,
       vipSectionId: null,
     },
+    p.discountAuthorization,
   );
   const receivable = await ctx.ledger.account('tab_receivable', { ref: p.orderId });
   let total = 0;
