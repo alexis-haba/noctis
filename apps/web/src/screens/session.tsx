@@ -1,8 +1,20 @@
-// Après la connexion : téléphone emprunté (maquettes 128, 169), session remplacée (128), choix du club.
-import { Badge, Banner, Button, Card, Icon, ListItem, Skeleton, useToast } from '@noctis/ui';
-import { useEffect, useState } from 'react';
-import { errorText } from '../lib/api.ts';
-import { ROLE_LABEL } from '../lib/device.ts';
+// Après la connexion : téléphone emprunté (maquettes 128, 169), session remplacée (128), choix du club,
+// et confirmation « Remplacer la session » avant de fermer l'autre session (D39, maquette 169).
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  formatDuration,
+  Icon,
+  ListItem,
+  Skeleton,
+  useCountdown,
+  useToast,
+} from '@noctis/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { ApiFailure, errorText } from '../lib/api.ts';
+import { PLATFORM_LABEL, ROLE_LABEL } from '../lib/device.ts';
 import { useOnline } from '../lib/online.ts';
 import { go } from '../lib/router.tsx';
 import { useSession, vault } from '../lib/session.tsx';
@@ -208,6 +220,127 @@ export function ClubScreen() {
           </li>
         ))}
       </ul>
+    </AuthLayout>
+  );
+}
+
+const hour = (iso: string) =>
+  new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Africa/Conakry',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+    .format(new Date(iso))
+    .replace(':', ' h ');
+
+/**
+ * D39 (maquette 169) : identifiants vérifiés, une session est active sur un autre appareil. Rien n'est fermé
+ * avant « Remplacer la session » ; « Annuler » laisse l'autre appareil intact.
+ */
+export function ReplaceSessionScreen() {
+  const s = useSession();
+  const p = s.pendingReplace;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+  const seconds = useMemo(
+    () => (p ? Math.max(0, Math.round((Date.parse(p.expiresAt) - Date.now()) / 1000)) : null),
+    [p],
+  );
+  const left = useCountdown(seconds);
+  useEffect(() => {
+    if (!p) go('/connexion', { replace: true });
+  }, [p]);
+  useEffect(() => {
+    if (p && seconds !== null && left === 0) setExpired(true);
+  }, [left, p, seconds]);
+  if (!p) return null;
+
+  async function replace() {
+    setBusy(true);
+    setError(null);
+    try {
+      const t = await s.confirmReplace();
+      if (t.scope === 'mfa_setup') go('/2fa/configurer', { replace: true });
+      else if (t.sessionKind === 'borrowed') go('/telephone-emprunte', { replace: true });
+      else if (p?.isPlatform) go('/plateforme', { replace: true });
+      else go('/apres-connexion', { replace: true });
+    } catch (e) {
+      if (e instanceof ApiFailure && e.code === 'LOGIN_TICKET_INVALID') setExpired(true);
+      else setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function cancel() {
+    s.cancelReplace();
+    go('/connexion', { replace: true });
+  }
+  const other = p.otherSession;
+  const device = PLATFORM_LABEL[other.platform] ?? 'Appareil';
+  return (
+    <AuthLayout back="/connexion" foot={<SessionNote />} hero="none">
+      <header className="nx-stack nx-stack--sm">
+        <h1 className="nx-title">{p.borrowed ? 'Téléphone emprunté' : 'Remplacer la session ?'}</h1>
+      </header>
+      <div className="nx-hero-icon nx-pop">
+        <Icon name="smartphone" />
+      </div>
+      <p className="nx-row" style={{ justifyContent: 'center', gap: 10 }}>
+        <Icon name="user" className="nx-muted" />
+        <strong>{p.displayName.replace(/\s*\(fictif\)/, '')}</strong>
+      </p>
+      {p.borrowed && (
+        <Card>
+          <div className="nx-row nx-row--between">
+            <h2 className="nx-h2">Mode temporaire</h2>
+            <Badge tone="violet" icon="check">
+              Activé
+            </Badge>
+          </div>
+          <p className="nx-muted" style={{ marginTop: 8 }}>
+            Le mot de passe ne sera pas enregistré.
+          </p>
+        </Card>
+      )}
+      <Card title="Session active ailleurs">
+        <ListItem
+          icon={<Icon name={other.platform === 'desktop' ? 'laptop' : 'smartphone'} />}
+          title={other.kind === 'borrowed' ? `${device} (emprunté)` : device}
+          subtitle={`Dernière activité à ${hour(other.lastUsedAt)}`}
+        />
+      </Card>
+      <Banner tone="pending" title="Une seule session autorisée" icon="alert">
+        Continuer déconnectera l’autre appareil. Ses saisies en attente y restent et repartiront dès
+        sa reconnexion.
+      </Banner>
+      {error && (
+        <Banner tone="error" title="Remplacement impossible">
+          {error}
+        </Banner>
+      )}
+      {expired ? (
+        <div className="nx-stack">
+          <Banner tone="info" title="Demande expirée">
+            Rien n’a été changé. Reconnectez-vous pour recommencer.
+          </Banner>
+          <Button size="lg" block icon="user" onClick={cancel}>
+            Revenir à la connexion
+          </Button>
+        </div>
+      ) : (
+        <div className="nx-stack">
+          <Button size="lg" block icon="swap" busy={busy} onClick={() => void replace()}>
+            Remplacer la session
+          </Button>
+          <Button variant="ghost" block onClick={cancel} disabled={busy}>
+            Annuler
+          </Button>
+          <p className="nx-subtle nx-center" aria-live="polite">
+            Cette demande expire dans {formatDuration(left)}.
+          </p>
+        </div>
+      )}
     </AuthLayout>
   );
 }

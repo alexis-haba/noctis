@@ -26,6 +26,8 @@ export interface TestApp {
   pool: pg.Pool;
   admin: pg.Pool;
   logs: string[];
+  /** D38 : messages déposés par le fournisseur simulé (SMS et e-mails), dans l'ordre. */
+  messages: { channel: string; to: string; text: string; purpose: string }[];
   clock: { offsetMs: number };
   close: () => Promise<void>;
 }
@@ -34,17 +36,21 @@ export async function startApp(): Promise<TestApp> {
   const pool = createPool(appUrl('test', DB), 10);
   const admin = createPool(adminUrl('test', DB), 2);
   const logs: string[] = [];
+  const messages: TestApp['messages'] = [];
   const clock = { offsetMs: 0 };
   const app = await createApp({
     pool,
     logger: new Logger((l) => logs.push(l)),
     now: () => Date.now() + clock.offsetMs,
+    messageSink: (m) => messages.push(m),
+    allowSimulatedMessaging: true,
   });
   return {
     app,
     pool,
     admin,
     logs,
+    messages,
     clock,
     close: async () => {
       await app.close();
@@ -62,13 +68,16 @@ export async function call(
   t: TestApp,
   method: 'GET' | 'POST',
   url: string,
-  opts: { token?: string; body?: unknown; ip?: string } = {},
+  opts: { token?: string; body?: unknown; ip?: string; headers?: Record<string, string> } = {},
 ): Promise<Res> {
   const r = await t.app.inject({
     method,
     url,
     remoteAddress: opts.ip ?? '127.0.0.1',
-    headers: opts.token ? { authorization: `Bearer ${opts.token}` } : {},
+    headers: {
+      ...(opts.headers ?? {}),
+      ...(opts.token ? { authorization: `Bearer ${opts.token}` } : {}),
+    },
     ...(opts.body !== undefined ? { payload: opts.body as Record<string, unknown> } : {}),
   });
   return { status: r.statusCode, body: r.body ? (JSON.parse(r.body) as Res['body']) : {} };
@@ -94,8 +103,21 @@ export interface Session {
   deviceId: string;
   accountId: string;
   replacedOtherDevice?: boolean;
+  /** D39 : la connexion a demandé « Remplacer la session » (confirmée ici automatiquement). */
+  confirmedReplace?: boolean;
 }
 
+/** D39 : confirme « Remplacer la session » si la connexion l'a demandé. */
+export async function confirmIfAsked(t: TestApp, r: Res, deviceId: string): Promise<Res> {
+  if (r.status === 200 && r.body['confirmRequired'] === 'replace_session')
+    return call(t, 'POST', '/auth/login/confirm', { body: { ticket: r.body['ticket'], deviceId } });
+  return r;
+}
+
+/**
+ * Connexion. D39 : si une session est active sur un autre appareil, la confirmation « Remplacer la session »
+ * est donnée automatiquement (comportement voulu par la plupart des essais) ; `confirm: false` l'empêche.
+ */
 export async function login(
   t: TestApp,
   p: { phone: string; accountId: string },
@@ -103,10 +125,17 @@ export async function login(
   deviceId = newId(),
   ip?: string,
 ): Promise<Session> {
-  const r = await call(t, 'POST', '/auth/login', {
+  let r = await call(t, 'POST', '/auth/login', {
     body: { phone: p.phone, password, deviceId },
     ...(ip ? { ip } : {}),
   });
+  let confirmedReplace = false;
+  if (r.status === 200 && r.body['confirmRequired'] === 'replace_session') {
+    confirmedReplace = true;
+    r = await call(t, 'POST', '/auth/login/confirm', {
+      body: { ticket: r.body['ticket'], deviceId },
+    });
+  }
   if (r.status !== 200) throw new Error(`login ${String(r.status)} ${JSON.stringify(r.body)}`);
   return {
     accessToken: String(r.body['accessToken']),
@@ -114,6 +143,7 @@ export async function login(
     deviceId,
     accountId: p.accountId,
     replacedOtherDevice: r.body['replacedOtherDevice'] === true,
+    confirmedReplace,
   };
 }
 

@@ -47,7 +47,7 @@ export const dummyHash = () => (dummy ??= hashSecret(randomBytes(16).toString('h
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 /** Jeton opaque ; le préfixe permet de le reconnaître (et de le masquer) dans un texte. */
-export const newToken = (prefix: 'nat' | 'nrt' | 'nin') =>
+export const newToken = (prefix: 'nat' | 'nrt' | 'nin' | 'nrc' | 'nlt') =>
   `${prefix}_${randomBytes(32).toString('base64url')}`;
 
 // ---------- Mots de passe et PIN ----------

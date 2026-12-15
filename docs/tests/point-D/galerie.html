@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOCTIS — point D : captures réelles et comparaisons</title>
+<style>
+:root{--bg:#0b0719;--panel:#150f2b;--line:#2e2750;--text:#f3f0ff;--muted:#b8b0d6;--violet:#9747fc;--mint:#81f7bb;--amber:#fd9f3c;--coral:#fe605f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 Manrope,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:5;background:rgb(11 7 25/.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:18px 28px}
+h1{margin:0 0 4px;font-size:22px}
+.sub{margin:0;color:var(--muted);font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.filters button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+.filters button[aria-pressed=true]{border-color:var(--violet);background:rgb(151 71 252/.2)}
+main{padding:20px 28px 60px;max-width:1500px;margin:0 auto}
+h2{font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:30px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.card{display:grid;gap:8px;padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--panel);cursor:pointer;text-align:left;color:inherit;font:inherit}
+.card:hover,.card:focus-visible{border-color:var(--violet);outline:none}
+.thumb{height:260px;border-radius:10px;background:#000 center/contain no-repeat}
+.card.wide .thumb{height:200px}
+.t{font-size:14px;font-weight:700}
+.badge{justify-self:start;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px solid}
+.done{color:var(--mint);border-color:rgb(129 247 187/.4);background:rgb(129 247 187/.08)}
+.simulated{color:var(--amber);border-color:rgb(253 159 60/.4);background:rgb(253 159 60/.08)}
+.partial{color:var(--coral);border-color:rgb(254 96 95/.4);background:rgb(254 96 95/.08)}
+dialog{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#05030c;color:var(--text)}
+dialog::backdrop{background:rgb(0 0 0/.7)}
+.lb{display:grid;grid-template-rows:auto 1fr auto;height:100%}
+.lb-top{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.lb-top .t{font-size:16px;flex:1}
+.lb-top button,.nav button{min-width:48px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:18px;cursor:pointer}
+.stage{overflow:auto;display:grid;place-items:center;padding:16px}
+.stage img{max-width:100%;max-height:calc(100vh - 170px);border-radius:10px;cursor:zoom-in}
+.stage.zoom{place-items:start center}
+.stage.zoom img{max-width:none;max-height:none;cursor:zoom-out}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 18px;border-top:1px solid var(--line)}
+.note{color:var(--muted);font-size:14px;flex:1;text-align:center}
+.count{color:var(--muted);font-size:13px;min-width:70px;text-align:right}
+</style></head><body>
+<header>
+  <h1>NOCTIS — point D : interfaces réelles</h1>
+  <p class="sub">Captures prises par Chromium sur l’application servie localement, contre l’API et la base de développement. Aucune retouche, aucune publication. Cliquez sur une image pour l’agrandir ; flèches ← → pour naviguer, clic pour zoomer, Échap pour fermer.</p>
+  <div class="filters" role="group" aria-label="Filtrer par statut">
+    <button type="button" data-f="all" aria-pressed="true">Tout (49)</button>
+    <button type="button" data-f="done" aria-pressed="false">Terminé (40)</button>
+    <button type="button" data-f="simulated" aria-pressed="false">Simulé (4)</button>
+    <button type="button" data-f="partial" aria-pressed="false">Incomplet (5)</button>
+  </div>
+</header>
+<main id="main"></main>
+<dialog id="lb" aria-label="Agrandissement"><div class="lb">
+  <div class="lb-top"><span class="t" id="lbTitle"></span><span id="lbBadge" class="badge"></span><button type="button" id="close" aria-label="Fermer">✕</button></div>
+  <div class="stage" id="stage"><img id="lbImg" alt=""></div>
+  <div class="nav"><button type="button" id="prev" aria-label="Écran précédent">←</button><span class="note" id="lbNote"></span><span class="count" id="lbCount"></span><button type="button" id="next" aria-label="Écran suivant">→</button></div>
+</div></dialog>
+<script>
+const ITEMS = [{"src":"captures/01-connexion-ordinateur.png","title":"Connexion sur ordinateur","group":"Connexion","status":"done","note":""},{"src":"captures/01b-connexion-ordinateur-erreurs.png","title":"Connexion : erreurs dans le formulaire","group":"Connexion","status":"done","note":""},{"src":"captures/02-connexion-mobile.png","title":"Connexion sur mobile","group":"Connexion","status":"done","note":""},{"src":"captures/02b-connexion-mobile-refus.png","title":"Connexion : identifiants refusés","group":"Connexion","status":"done","note":""},{"src":"captures/02c-connexion-petit-telephone.png","title":"Connexion sur petit téléphone (320 px)","group":"Connexion","status":"done","note":""},{"src":"captures/03-activation-invitation.png","title":"Activation par invitation","group":"Activation","status":"done","note":""},{"src":"captures/03a-activation-code.png","title":"Activation : saisie du code d’invitation","group":"Activation","status":"done","note":""},{"src":"captures/03b-activation-erreurs.png","title":"Activation : erreurs dans le formulaire","group":"Activation","status":"done","note":""},{"src":"captures/03c-activation-prete.png","title":"Activation : mot de passe de 15 caractères et plus","group":"Activation","status":"done","note":""},{"src":"captures/04a-pin-creation.png","title":"Création du PIN (étape 1)","group":"Code PIN","status":"done","note":""},{"src":"captures/04b-pin-confirmation.png","title":"Confirmation du PIN (étape 2)","group":"Code PIN","status":"done","note":""},{"src":"captures/04c-pin-confirmation-differente.png","title":"PIN : confirmation différente","group":"Code PIN","status":"done","note":""},{"src":"captures/04d-pin-enregistre.png","title":"PIN enregistré","group":"Code PIN","status":"done","note":""},{"src":"captures/04e-accueil-mobile.png","title":"Accueil (téléphone)","group":"Code PIN","status":"partial","note":"Accueil provisoire du Lot 0 : le service (commandes, encaissements) arrive au Lot 1. Boîte d’envoi branchée à l’étape 0.12."},{"src":"captures/05-deverrouillage-pin.png","title":"Déverrouillage par PIN","group":"Déverrouillage","status":"done","note":""},{"src":"captures/05b-deverrouillage-erreur.png","title":"Déverrouillage : PIN incorrect, essais restants","group":"Déverrouillage","status":"done","note":""},{"src":"captures/06-mot-de-passe-oublie.png","title":"Mot de passe oublié : SMS ou e-mail vérifié","group":"Mot de passe oublié","status":"done","note":""},{"src":"captures/06a-mot-de-passe-oublie-email.png","title":"Mot de passe oublié : par e-mail","group":"Mot de passe oublié","status":"simulated","note":"Parcours réel ; l’e-mail est déposé par le fournisseur simulé (D38)."},{"src":"captures/06b-code-recu.png","title":"Code envoyé (SMS simulé en démonstration)","group":"Mot de passe oublié","status":"simulated","note":"Code réel (5 min, usage unique) ; le SMS est simulé, aucun envoi réel (D38)."},{"src":"captures/06c-code-incorrect.png","title":"Code incorrect : essais restants","group":"Mot de passe oublié","status":"simulated","note":"Vérification réelle côté serveur (5 essais) ; SMS simulé."},{"src":"captures/06d-nouveau-mot-de-passe.png","title":"Nouveau mot de passe : erreurs affichées","group":"Mot de passe oublié","status":"done","note":""},{"src":"captures/06e-mot-de-passe-modifie.png","title":"Mot de passe modifié : sessions fermées","group":"Mot de passe oublié","status":"done","note":""},{"src":"captures/06f-lien-procedure-assistee.png","title":"Procédure assistée : lien remis par le patron","group":"Mot de passe oublié","status":"partial","note":"Écran réel ; le lien affiché sur la capture est fictif. L’écran du responsable qui crée le lien viendra avec la gestion d’équipe (Lot 1) ; l’API est prête et testée."},{"src":"captures/07a-telephone-emprunte-connexion.png","title":"Téléphone emprunté : case cochée","group":"Téléphone emprunté","status":"done","note":""},{"src":"captures/07b-remplacer-la-session.png","title":"Remplacer la session (maquette 169, D39)","group":"Téléphone emprunté","status":"done","note":""},{"src":"captures/07c-telephone-emprunte.png","title":"Téléphone emprunté","group":"Téléphone emprunté","status":"done","note":""},{"src":"captures/07d-telephone-emprunte-accueil.png","title":"Téléphone emprunté : accueil","group":"Téléphone emprunté","status":"partial","note":"Accueil provisoire du Lot 0 (voir 04e)."},{"src":"captures/08-session-remplacee.png","title":"Session remplacée","group":"Session remplacée","status":"done","note":""},{"src":"captures/09-connexion-hors-ligne.png","title":"Connexion hors ligne","group":"Hors ligne","status":"done","note":""},{"src":"captures/09b-deverrouillage-hors-ligne.png","title":"Déverrouillage par PIN hors ligne","group":"Hors ligne","status":"done","note":""},{"src":"captures/09c-accueil-hors-ligne.png","title":"Session ouverte hors ligne","group":"Hors ligne","status":"partial","note":"Accueil provisoire du Lot 0 (voir 04e)."},{"src":"captures/10-double-authentification.png","title":"Double authentification du Super Admin","group":"Super Admin","status":"done","note":""},{"src":"captures/10b-plateforme.png","title":"Espace plateforme après 2FA","group":"Super Admin","status":"partial","note":"Espace plateforme réduit aux paramètres de sécurité ; le module Super Admin complet est prévu plus tard."},{"src":"captures/10c-configuration-2fa.png","title":"Première connexion du Super Admin : configuration 2FA (clé fictive)","group":"Super Admin","status":"done","note":"Clé 2FA FICTIVE affichée pour la capture (la vraie clé n’apparaît nulle part)."},{"src":"captures/11-sessions-ordinateur.png","title":"Gestion des sessions (ordinateur)","group":"Compte","status":"done","note":""},{"src":"captures/11b-appareils-ordinateur.png","title":"Appareils liés (ordinateur)","group":"Compte","status":"done","note":""},{"src":"captures/11c-recuperation-compte.png","title":"Méthodes de récupération du compte (D38)","group":"Compte","status":"done","note":""},{"src":"captures/11d-verification-email.png","title":"Vérification de l’adresse e-mail (e-mail simulé)","group":"Compte","status":"simulated","note":"Vérification réelle de l’adresse ; e-mail simulé."},{"src":"captures/12-catalogue-composants.png","title":"Catalogue des composants","group":"Composants","status":"done","note":""},{"src":"comparaisons/01-connexion-ordinateur.png","title":"Connexion sur ordinateur — maquette 043","group":"Comparaisons avec les maquettes","status":"done","note":"Photo de la maquette 043 sans son logo imprimé ; logo D6 vectoriel superposé. Ajouts : case « Téléphone emprunté » (D35, maquette 161), « Activer mon compte » en lien."},{"src":"comparaisons/02-connexion-mobile.png","title":"Connexion sur mobile — maquette 162","group":"Comparaisons avec les maquettes","status":"done","note":"Mise en page 162 ; logo D6 et violet G2 (#9747FC) au lieu du magenta G3, conformément à l’harmonisation."},{"src":"comparaisons/03-activation.png","title":"Activation par invitation — maquette 164","group":"Comparaisons avec les maquettes","status":"done","note":"Les deux écrans de 164 réunis en un : l’invitation (club, rôle, auteur) puis le mot de passe. Pas de code SMS : D11 réserve les SMS à la récupération."},{"src":"comparaisons/04-creation-pin.png","title":"Création et confirmation du PIN — maquette 042","group":"Comparaisons avec les maquettes","status":"done","note":"Pavé 3 × 4, 6 points, « Gardez ce code secret » ; étape de confirmation ajoutée."},{"src":"comparaisons/05-deverrouillage.png","title":"Déverrouillage par PIN — maquette 162","group":"Comparaisons avec les maquettes","status":"done","note":"PIN à 6 chiffres (D11) au lieu de 4 sur la maquette ; essais restants affichés (D35)."},{"src":"comparaisons/06-mot-de-passe-oublie.png","title":"Mot de passe oublié — maquette 042","group":"Comparaisons avec les maquettes","status":"done","note":"Écran conforme ; choix SMS ou e-mail vérifié, procédure assistée en bas (D38). SMS simulé en démonstration."},{"src":"comparaisons/07-telephone-emprunte.png","title":"Téléphone emprunté — maquette 169","group":"Comparaisons avec les maquettes","status":"done","note":"Conforme à 169 (D39) : « Session active ailleurs », l’autre session n’est fermée qu’après « Remplacer la session » ; délai de 2 min affiché."},{"src":"comparaisons/08-session-remplacee.png","title":"Session remplacée — maquette 128","group":"Comparaisons avec les maquettes","status":"done","note":"La maquette montre l’écran du nouvel appareil ; l’interface montre aussi celui de l’ancien téléphone, qui apprend la fermeture."},{"src":"comparaisons/09-connexion-hors-ligne.png","title":"Connexion hors ligne — maquette 162","group":"Comparaisons avec les maquettes","status":"done","note":"Badge « Hors ligne », déverrouillage local par le coffre chiffré ; « Connexion requise pour changer de compte »."},{"src":"comparaisons/10-sessions.png","title":"Sécurité et sessions (grand écran) — maquette 057","group":"Comparaisons avec les maquettes","status":"done","note":"Barre latérale et élément actif violet de 057 ; vue « mes sessions » (la vue plateforme complète viendra avec le module Super Admin)."}];
+const LABEL = { done: 'Terminé', simulated: 'Simulé', partial: 'Incomplet' };
+let filter = 'all', list = [], idx = 0;
+const main = document.getElementById('main'), lb = document.getElementById('lb'), stage = document.getElementById('stage');
+function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function render(){
+  list = ITEMS.filter(i => filter === 'all' || i.status === filter);
+  const groups = [...new Set(list.map(i => i.group))];
+  main.innerHTML = groups.map(g => '<h2>'+esc(g)+'</h2><div class="grid">' + list.map((i,n)=>[i,n]).filter(([i])=>i.group===g).map(([i,n]) =>
+    '<button type="button" class="card'+(i.src.startsWith('comparaisons')?' wide':'')+'" data-n="'+n+'"><span class="thumb" style="background-image:url(\''+i.src+'\')"></span><span class="t">'+esc(i.title)+'</span><span class="badge '+i.status+'">'+LABEL[i.status]+'</span></button>').join('') + '</div>').join('');
+}
+function show(n){
+  idx = (n + list.length) % list.length; const i = list[idx];
+  document.getElementById('lbImg').src = i.src; document.getElementById('lbImg').alt = i.title;
+  document.getElementById('lbTitle').textContent = i.title;
+  const b = document.getElementById('lbBadge'); b.className = 'badge ' + i.status; b.textContent = LABEL[i.status];
+  document.getElementById('lbNote').textContent = i.note;
+  document.getElementById('lbCount').textContent = (idx+1) + ' / ' + list.length;
+  stage.classList.remove('zoom'); stage.scrollTo(0,0);
+  if (!lb.open) lb.showModal();
+}
+main.addEventListener('click', e => { const c = e.target.closest('.card'); if (c) show(Number(c.dataset.n)); });
+document.querySelector('.filters').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f;
+  document.querySelectorAll('.filters button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); render();
+});
+document.getElementById('prev').onclick = () => show(idx - 1);
+document.getElementById('next').onclick = () => show(idx + 1);
+document.getElementById('close').onclick = () => lb.close();
+document.getElementById('lbImg').onclick = () => stage.classList.toggle('zoom');
+document.addEventListener('keydown', e => { if (!lb.open) return; if (e.key === 'ArrowRight') show(idx + 1); if (e.key === 'ArrowLeft') show(idx - 1); });
+let x0 = null; stage.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+stage.addEventListener('touchend', e => { if (x0 === null || stage.classList.contains('zoom')) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 60) show(idx + (dx < 0 ? 1 : -1)); x0 = null; });
+render();
+</script>
+</body></html>

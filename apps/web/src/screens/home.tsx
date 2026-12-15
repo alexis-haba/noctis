@@ -202,12 +202,155 @@ const when = (iso: string | null) =>
       }).format(new Date(iso))
     : '—';
 
+/** D38 : méthodes de récupération du compte ; l'adresse e-mail est vérifiée par un code. */
+function RecoveryMethods() {
+  const s = useGuard();
+  const toast = useToast();
+  const [email, setEmail] = useState('');
+  const [touched, setTouched] = useState(false);
+  const [challenge, setChallenge] = useState<{ challengeId: string; simulated: boolean } | null>(
+    null,
+  );
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const verified = s.me?.emailVerified === true;
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const eErr = touched && !emailOk ? 'Adresse e-mail invalide.' : null;
+
+  async function start(e: { preventDefault(): void }) {
+    e.preventDefault();
+    setTouched(true);
+    setError(null);
+    if (!emailOk) return;
+    setBusy(true);
+    try {
+      setChallenge(
+        await s.call<{ challengeId: string; simulated: boolean }>('/me/email', {
+          email: email.trim(),
+        }),
+      );
+      setCode('');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function verify() {
+    if (!challenge || code.length !== 6) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await s.call('/me/email/verify', { challengeId: challenge.challengeId, code });
+      await s.reloadMe();
+      setChallenge(null);
+      setEmail('');
+      toast('confirmed', 'Adresse e-mail vérifiée');
+    } catch (err) {
+      const remaining =
+        err instanceof ApiFailure ? (err.extra?.['remaining'] as number | undefined) : undefined;
+      setError(
+        remaining !== undefined
+          ? `Code incorrect. ${String(remaining)} essai${remaining > 1 ? 's' : ''} restant${remaining > 1 ? 's' : ''}.`
+          : errorText(err),
+      );
+      setCode('');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="nx-stack">
+      <p className="nx-subtle">
+        En cas d’oubli du mot de passe, un code à usage unique (valable 5 minutes) vous est envoyé.
+      </p>
+      <ul className="nx-list">
+        <li>
+          <ListItem
+            icon={<Icon name="phone" />}
+            title="SMS au numéro du compte"
+            subtitle="Toujours disponible"
+            end={<Badge tone="confirmed">Actif</Badge>}
+          />
+        </li>
+        <li>
+          <ListItem
+            icon={<Icon name="send" />}
+            title="E-mail"
+            subtitle={verified ? (s.me?.email ?? '') : 'Ajoutez une adresse et vérifiez-la'}
+            end={
+              verified ? (
+                <Badge tone="confirmed" icon="check">
+                  Vérifiée
+                </Badge>
+              ) : (
+                <Badge tone="neutral">Non configurée</Badge>
+              )
+            }
+          />
+        </li>
+        <li>
+          <ListItem
+            icon={<Icon name="users" />}
+            title="Procédure assistée"
+            subtitle="Le patron vérifie votre identité en personne et vous remet un lien"
+          />
+        </li>
+      </ul>
+      <Card title={verified ? 'Changer d’adresse e-mail' : 'Ajouter une adresse e-mail'}>
+        {challenge ? (
+          <div className="nx-stack">
+            {challenge.simulated && (
+              <Banner tone="info" title="Mode démonstration" icon="info">
+                E-mail simulé : aucun message réel n’est envoyé.
+              </Banner>
+            )}
+            <CodeField
+              label="Code reçu par e-mail"
+              value={code}
+              onValue={setCode}
+              error={error}
+              hint="Valable 5 minutes, une seule utilisation"
+            />
+            <Button block busy={busy} disabled={code.length !== 6} onClick={() => void verify()}>
+              Vérifier l’adresse
+            </Button>
+          </div>
+        ) : (
+          <form className="nx-stack" onSubmit={(e) => void start(e)} noValidate>
+            <TextField
+              label="Adresse e-mail"
+              icon="send"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={email}
+              onValue={setEmail}
+              error={eErr}
+            />
+            {error && (
+              <Banner tone="error" title="Envoi impossible">
+                {error}
+              </Banner>
+            )}
+            <Button type="submit" block busy={busy} icon="send">
+              Recevoir un code de vérification
+            </Button>
+          </form>
+        )}
+      </Card>
+    </div>
+  );
+}
+
 export function AccountScreen() {
   const s = useGuard();
   const toast = useToast();
   const [data, setData] = useState<SessionsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'sessions' | 'devices'>('sessions');
+  const [tab, setTab] = useState<'sessions' | 'devices' | 'recovery'>('sessions');
   const [forget, setForget] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -259,11 +402,18 @@ export function AccountScreen() {
         tabs={[
           { value: 'sessions', label: 'Sessions' },
           { value: 'devices', label: 'Appareils' },
+          { value: 'recovery', label: 'Récupération' },
         ]}
         value={tab}
         onChange={setTab}
       />
-      {error === 'offline' ? (
+      {tab === 'recovery' ? (
+        s.offline ? (
+          <EmptyState icon="cloudOff" title="Disponible avec Internet" />
+        ) : (
+          <RecoveryMethods />
+        )
+      ) : error === 'offline' ? (
         <EmptyState icon="cloudOff" title="Disponible avec Internet">
           La liste des sessions vient du serveur. Elle s’affichera au retour du réseau.
         </EmptyState>

@@ -9,6 +9,8 @@ import { AllowDrain, AllowMfaSetup, Auth, Public } from './auth.guard.ts';
 import { ClubService } from './club.service.ts';
 import { ApiError, forbidden, notFound, parse } from './errors.ts';
 import { IdentityService, type AuthContext } from './identity.ts';
+import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
+import { RecoveryService } from './recovery.ts';
 
 export const PG_POOL = Symbol('PG_POOL');
 
@@ -33,8 +35,13 @@ export class HealthController {
 @Controller()
 export class AuthController {
   readonly identity: IdentityService;
-  constructor(@Inject(IdentityService) identity: IdentityService) {
+  readonly recovery: RecoveryService;
+  constructor(
+    @Inject(IdentityService) identity: IdentityService,
+    @Inject(RecoveryService) recovery: RecoveryService,
+  ) {
     this.identity = identity;
+    this.recovery = recovery;
   }
 
   @Public()
@@ -74,19 +81,52 @@ export class AuthController {
   }
 
   /**
-   * Mot de passe oublié (D11 : les SMS servent à la récupération). Aucun fournisseur SMS n'est encore
-   * choisi (D38) : la route répond honnêtement, sans révéler si le numéro a un compte.
+   * D38 : mot de passe oublié par SMS ou par l'adresse e-mail vérifiée du compte. Même réponse, que le numéro
+   * ait un compte ou non ; « simulated » signale le fournisseur de développement (aucun envoi réel).
    */
   @Public()
   @Post('auth/recovery')
-  @HttpCode(503)
-  recovery(@Body() body: unknown) {
-    parse(z.object({ phone }), body);
-    throw new ApiError(
-      503,
-      'SMS_UNAVAILABLE',
-      "L'envoi de SMS n'est pas encore disponible. Demandez à votre gérant une nouvelle invitation.",
+  @HttpCode(202)
+  recoveryStart(@Body() body: unknown, @Req() req: FastifyRequest) {
+    const b = parse(z.object({ phone, channel: z.enum(['sms', 'email']) }), body);
+    return this.recovery.start(b, ip(req));
+  }
+
+  @Public()
+  @Post('auth/recovery/resend')
+  @HttpCode(202)
+  recoveryResend(@Body() body: unknown, @Req() req: FastifyRequest) {
+    const b = parse(z.object({ requestId: uuid }), body);
+    return this.recovery.resend(b.requestId, ip(req));
+  }
+
+  @Public()
+  @Post('auth/recovery/verify')
+  @HttpCode(200)
+  recoveryVerify(@Body() body: unknown, @Req() req: FastifyRequest) {
+    const b = parse(z.object({ requestId: uuid, code: z.string().regex(/^[0-9]{6}$/) }), body);
+    return this.recovery.verify(b.requestId, b.code, ip(req));
+  }
+
+  /** Nouveau mot de passe : après un code juste, ou avec le lien remis par un responsable (procédure assistée). */
+  @Public()
+  @Post('auth/recovery/complete')
+  @HttpCode(200)
+  recoveryComplete(@Body() body: unknown, @Req() req: FastifyRequest) {
+    const b = parse(
+      z.object({ resetToken: z.string().min(10).max(200), password: z.string().max(128) }),
+      body,
     );
+    return this.recovery.complete(b, ip(req));
+  }
+
+  /** D39 : confirmation « Remplacer la session » (ticket reçu à la connexion). */
+  @Public()
+  @Post('auth/login/confirm')
+  @HttpCode(200)
+  loginConfirm(@Body() body: unknown) {
+    const b = parse(z.object({ ticket: z.string().min(10).max(200), deviceId: uuid }), body);
+    return this.identity.confirmReplace(b);
   }
 
   @Public()
@@ -172,8 +212,24 @@ export class AuthController {
       scope: auth.scope,
       sessionKind: auth.kind,
       activeClubId: auth.activeClubId,
+      ...(await this.identity.recoveryContacts(auth.accountId)),
       clubs: auth.scope === 'full' ? await this.identity.memberships(auth.accountId) : [],
     };
+  }
+
+  /** D38 : adresse e-mail de récupération, vérifiée par un code envoyé à cette adresse. */
+  @Post('me/email')
+  @HttpCode(202)
+  emailStart(@Auth() auth: AuthContext, @Body() body: unknown) {
+    const b = parse(z.object({ email: z.email().max(254) }), body);
+    return this.recovery.emailStart(auth.accountId, b.email.trim().toLowerCase());
+  }
+
+  @Post('me/email/verify')
+  @HttpCode(200)
+  emailVerify(@Auth() auth: AuthContext, @Body() body: unknown) {
+    const b = parse(z.object({ challengeId: uuid, code: z.string().regex(/^[0-9]{6}$/) }), body);
+    return this.recovery.emailVerify(auth.accountId, b.challengeId, b.code);
   }
 
   /** Gestion des sessions : session en cours, historique récent, téléphones liés. */
@@ -208,12 +264,46 @@ export class AuthController {
 export class ClubController {
   readonly clubs: ClubService;
   readonly identity: IdentityService;
+  readonly recovery: RecoveryService;
   constructor(
     @Inject(ClubService) clubs: ClubService,
     @Inject(IdentityService) identity: IdentityService,
+    @Inject(RecoveryService) recovery: RecoveryService,
   ) {
     this.clubs = clubs;
     this.identity = identity;
+    this.recovery = recovery;
+  }
+
+  /**
+   * D38 : procédure assistée. Le responsable vérifie l'identité de la personne en face de lui, puis lui remet
+   * un lien à usage unique ; son nom et son motif sont journalisés. Mêmes droits que pour inviter ce rôle.
+   */
+  @Post('members/:memberId/recovery')
+  @HttpCode(201)
+  async assistedRecovery(
+    @Auth() auth: AuthContext,
+    @Param('memberId') memberId: string,
+    @Body() body: unknown,
+  ) {
+    if (!uuid.safeParse(memberId).success) throw notFound();
+    const b = parse(z.object({ reason: z.string().trim().min(3).max(500) }), body);
+    const ctx = await this.clubs.context(auth);
+    const target = await this.clubs.memberAccount(ctx, memberId);
+    if (target.role === 'owner' || target.role === 'partner')
+      throw forbidden(
+        'RIGHT_DENIED',
+        "Le compte du patron ou d'un associé se récupère par SMS, par e-mail ou auprès du support NOCTIS",
+      );
+    await this.clubs.assertCanInvite(ctx, target.role);
+    return this.recovery.assisted({
+      clubId: ctx.clubId,
+      actorAccountId: auth.accountId,
+      actorMemberId: ctx.memberId,
+      targetAccountId: target.accountId,
+      targetMemberId: memberId,
+      reason: b.reason,
+    });
   }
 
   @Get()
@@ -280,8 +370,64 @@ export class ClubController {
 @Controller('platform')
 export class PlatformController {
   readonly pool: pg.Pool;
-  constructor(@Inject(PG_POOL) pool: pg.Pool) {
+  readonly messaging: Messaging;
+  constructor(@Inject(PG_POOL) pool: pg.Pool, @Inject(Messaging) messaging: Messaging) {
     this.pool = pool;
+    this.messaging = messaging;
+  }
+
+  /** D38 : fournisseur en vigueur par canal, et fournisseurs utilisables sur ce serveur. */
+  @Get('messaging')
+  async getMessaging(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner']);
+    return {
+      sms: {
+        current: await this.messaging.current('sms'),
+        available: this.messaging.available('sms'),
+      },
+      email: {
+        current: await this.messaging.current('email'),
+        available: this.messaging.available('email'),
+      },
+    };
+  }
+
+  /** D38 : changer de fournisseur (nouvelle version, jamais modifiée ; motif obligatoire). */
+  @Post('messaging')
+  @HttpCode(200)
+  async setMessaging(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    const b = parse(
+      z.object({
+        channel: z.enum(['sms', 'email']),
+        provider: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/),
+        settings: z
+          .record(z.string(), z.union([z.string().max(200), z.number(), z.boolean()]))
+          .default({}),
+        reason: z.string().trim().min(3).max(500),
+      }),
+      body,
+    );
+    if (!KNOWN_PROVIDERS[b.channel].includes(b.provider))
+      throw new ApiError(400, 'VALIDATION', 'Fournisseur inconnu pour ce canal');
+    if (!this.messaging.available(b.channel).includes(b.provider))
+      throw new ApiError(
+        409,
+        'PROVIDER_NOT_CONFIGURED',
+        "Ce fournisseur n'est pas configuré sur le serveur (identifiants absents)",
+      );
+    const r = await this.pool.query<{ version: number }>(
+      `INSERT INTO platform.messaging_setting (channel, provider, settings, author_account_id, reason)
+       VALUES ($1, $2, $3, $4, $5) RETURNING version`,
+      [b.channel, b.provider, b.settings, auth.accountId, b.reason],
+    );
+    const version = r.rows[0]?.version ?? 0;
+    await this.pool.query(
+      `INSERT INTO platform.platform_audit (actor_account_id, action, target_type, target_id, after, reason)
+       VALUES ($1, 'messaging.publish', 'messaging_setting', $2, $3, $4)`,
+      [auth.accountId, String(version), { channel: b.channel, provider: b.provider }, b.reason],
+    );
+    return { version, channel: b.channel, provider: b.provider };
   }
 
   private async staff(auth: AuthContext, profiles: string[]) {

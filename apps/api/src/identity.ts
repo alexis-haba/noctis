@@ -24,6 +24,7 @@ import {
 } from './crypto.ts';
 import { ApiError, forbidden, notFound, unauthorized } from './errors.ts';
 import type { Logger } from './logger.ts';
+import { Throttle, tooMany } from './throttle.ts';
 
 export type Scope = 'full' | 'mfa_setup';
 /** D35 : session personnelle, ou ouverte sur le téléphone d'une autre personne (limitée à la soirée). */
@@ -46,6 +47,11 @@ function revokedError(reason: string | null): ApiError {
       );
     case 'refresh_reuse':
       return unauthorized('SESSION_REVOKED', 'Session fermée par sécurité : reconnectez-vous');
+    case 'recovery':
+      return unauthorized(
+        'SESSION_PASSWORD_RESET',
+        'Session fermée : le mot de passe a été réinitialisé. Reconnectez-vous ; vos saisies en attente restent sur ce téléphone',
+      );
     default:
       return unauthorized('SESSION_REVOKED', 'Session fermée : une autre connexion a eu lieu');
   }
@@ -72,6 +78,23 @@ export interface Tokens {
   replacedOtherDevice?: boolean;
 }
 
+/**
+ * D39 : identifiants vérifiés, mais une session est active sur un autre appareil. Rien n'est fermé tant que
+ * la personne n'a pas choisi « Remplacer la session » (ticket à usage unique, lié à cet appareil).
+ */
+export interface ReplaceRequired {
+  confirmRequired: 'replace_session';
+  /** Nom de la personne (identifiants déjà vérifiés), comme sur la maquette 169. */
+  displayName: string;
+  ticket: string;
+  expiresAt: string;
+  otherSession: { platform: string; kind: SessionKind; lastUsedAt: string };
+}
+export type LoginOutcome = Tokens | ReplaceRequired;
+
+/** D39 : délai pour confirmer le remplacement de la session. */
+const REPLACE_TICKET_MS = 2 * 60_000;
+
 const totpAad = (accountId: string) => `totp:${accountId}`;
 const SHORT_CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans 0/O ni 1/I (D12)
 
@@ -94,53 +117,17 @@ export class IdentityService {
   readonly pool: pg.Pool;
   readonly log: Logger;
   readonly now: () => number;
+  readonly throttle: Throttle;
   constructor(pool: pg.Pool, log: Logger, now: () => number = Date.now) {
     this.pool = pool;
     this.log = log;
     this.now = now;
+    this.throttle = new Throttle(pool, now, () => this.policy());
   }
 
   /** D35 : paramètres de sécurité en vigueur (versionnés par le Super Admin, bornés par le domaine). */
   policy(): Promise<PolicyVersion> {
     return securityPolicy(this.pool, new Date(this.now()));
-  }
-
-  // ---------------------------------------------------------------- limitation des tentatives
-  /** Clés hachées : ni numéro ni adresse en clair dans la base. */
-  private async throttleCheck(keys: string[]): Promise<void> {
-    const r = await this.pool.query<{ blocked_until: Date | null }>(
-      'SELECT blocked_until FROM platform.auth_throttle WHERE key = ANY($1) AND blocked_until > $2',
-      [keys.map(sha256), new Date(this.now())],
-    );
-    if (r.rowCount) {
-      const until = Math.max(...r.rows.map((x) => x.blocked_until?.getTime() ?? 0));
-      throw new ApiError(429, 'TOO_MANY_ATTEMPTS', 'Trop de tentatives. Réessayez plus tard.', {
-        retryAfterSeconds: Math.ceil((until - this.now()) / 1000),
-      });
-    }
-  }
-  private async throttleFail(keys: string[]): Promise<void> {
-    const p = await this.policy();
-    const now = new Date(this.now());
-    const windowStart = new Date(this.now() - p.throttleWindowMinutes * 60_000);
-    for (const k of keys.map(sha256)) {
-      await this.pool.query(
-        `INSERT INTO platform.auth_throttle (key, failures, window_start) VALUES ($1, 1, $2)
-         ON CONFLICT (key) DO UPDATE SET
-           failures = CASE WHEN platform.auth_throttle.window_start < $3 THEN 1 ELSE platform.auth_throttle.failures + 1 END,
-           window_start = CASE WHEN platform.auth_throttle.window_start < $3 THEN $2 ELSE platform.auth_throttle.window_start END,
-           blocked_until = CASE
-             WHEN (CASE WHEN platform.auth_throttle.window_start < $3 THEN 1 ELSE platform.auth_throttle.failures + 1 END) >= $4
-             THEN $2::timestamptz + make_interval(secs => $5) ELSE NULL END`,
-        [k, now, windowStart, p.throttleMaxFailures, p.throttleBlockMinutes * 60],
-      );
-    }
-  }
-  private async throttleReset(keys: string[]): Promise<void> {
-    await this.pool.query(
-      'UPDATE platform.auth_throttle SET failures = 0, blocked_until = NULL WHERE key = ANY($1)',
-      [keys.map(sha256)],
-    );
   }
 
   // ---------------------------------------------------------------- sessions
@@ -376,8 +363,9 @@ export class IdentityService {
     input: { accountId: string; deviceId: string; pin: string },
     ip: string,
   ): Promise<Tokens> {
-    const keys = [`pin-ip:${ip}`];
-    await this.throttleCheck(keys);
+    // Le PIN est déjà limité par appareil (5 erreurs) ; la clé réseau ne vise que les abus massifs (D40).
+    const keys = [`pin-net:${ip}`];
+    await this.throttle.check(keys, true);
     const out = await tx(this.pool, async (c): Promise<Tokens | ApiError> => {
       const r = await c.query<{
         pin_hash: string | null;
@@ -406,7 +394,7 @@ export class IdentityService {
             WHERE account_id = $1 AND device_id = $2`,
           [input.accountId, input.deviceId, failures, locked ? new Date(this.now()) : null],
         );
-        await this.throttleFail(keys);
+        await this.throttle.fail(keys, 'network');
         // L'échec doit être enregistré (COMMIT) : on renvoie l'erreur au lieu de la lever.
         return locked
           ? new ApiError(423, 'PIN_LOCKED', 'PIN bloqué : connectez-vous avec votre mot de passe')
@@ -429,7 +417,8 @@ export class IdentityService {
             ORDER BY created_at DESC LIMIT 1`,
           [input.accountId, input.deviceId],
         );
-        if (last.rows[0]?.revoke_reason === 'replaced') throw revokedError('replaced');
+        const reason = last.rows[0]?.revoke_reason;
+        if (reason === 'replaced' || reason === 'recovery') throw revokedError(reason);
         throw unauthorized(
           'SESSION_REVOKED',
           'Session fermée : connectez-vous avec votre mot de passe',
@@ -476,19 +465,15 @@ export class IdentityService {
     return Boolean(row?.other && !row.mine);
   }
 
-  async login(
-    input: {
-      phone: string;
-      password: string;
-      deviceId: string;
-      platform?: string;
-      totp?: string;
-      borrowed?: boolean;
-    },
+  /** Numéro, mot de passe et 2FA. Aucune session n'est encore ouverte. */
+  private async verifyCredentials(
+    input: { phone: string; password: string; deviceId: string; totp?: string },
     ip: string,
-  ): Promise<Tokens> {
-    const keys = [`login:${input.phone}`, `ip:${ip}`];
-    await this.throttleCheck(keys);
+  ): Promise<{ accountId: string; scope: Scope }> {
+    const acct = [`login:${input.phone}`];
+    const net = [`net:${ip}`];
+    await this.throttle.check(acct);
+    const netUntil = await this.throttle.blockedUntil(net);
     const r = await this.pool.query<{
       id: string;
       password_hash: string | null;
@@ -505,47 +490,173 @@ export class IdentityService {
       [input.phone],
     );
     const a = r.rows[0];
+    // D40 : réseau saturé d'échecs (Wi-Fi partagé) : seuls les téléphones déjà liés au compte essaient encore.
+    if (netUntil !== null && !(a && (await this.knownDevice(a.id, input.deviceId))))
+      throw tooMany(netUntil, this.now(), true);
     const ok = a?.password_hash
       ? await verifySecret(input.password, a.password_hash)
       : (await verifySecret(input.password, await dummyHash()), false);
+    const fail = async () => {
+      await this.throttle.fail(acct, 'account');
+      await this.throttle.fail(net, 'network');
+    };
     if (!a || !ok || a.status !== 'active') {
-      await this.throttleFail(keys);
+      await fail();
       throw unauthorized('INVALID_CREDENTIALS', 'Numéro ou mot de passe incorrect');
     }
     let scope: Scope = 'full';
-    let totpStep: number | null = null;
     if (a.staff_active !== null) {
       if (!a.staff_active)
         throw unauthorized('INVALID_CREDENTIALS', 'Numéro ou mot de passe incorrect');
       if (a.totp_enabled_at && a.totp_secret_enc) {
         if (!input.totp)
           throw unauthorized('MFA_REQUIRED', 'Code de double authentification requis');
-        totpStep = verifyTotp(open(a.totp_secret_enc, totpAad(a.id)), input.totp, this.now());
-        if (totpStep === null || totpStep <= (a.totp_last_step ?? -1)) {
-          await this.throttleFail(keys);
+        const step = verifyTotp(open(a.totp_secret_enc, totpAad(a.id)), input.totp, this.now());
+        // Le code est consommé dès sa vérification : il ne resservira pas, même si la connexion attend
+        // ensuite la confirmation « Remplacer la session ».
+        const used =
+          step === null
+            ? null
+            : await this.pool.query(
+                `UPDATE platform.platform_staff SET totp_last_step = $2
+                  WHERE account_id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)`,
+                [a.id, step],
+              );
+        if (!used?.rowCount) {
+          await fail();
           throw unauthorized('MFA_INVALID', 'Code de double authentification incorrect');
         }
       } else scope = 'mfa_setup'; // D19 : rien d'autre que la configuration de la 2FA
     }
-    await this.throttleReset(keys);
+    await this.throttle.reset(acct);
+    return { accountId: a.id, scope };
+  }
+
+  private async knownDevice(accountId: string, deviceId: string): Promise<boolean> {
+    const r = await this.pool.query(
+      `SELECT 1 FROM platform.device_binding WHERE account_id = $1 AND device_id = $2 AND revoked_at IS NULL`,
+      [accountId, deviceId],
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  /** D39 : session encore active sur un AUTRE appareil (session unique, S06). */
+  private async otherSession(accountId: string, deviceId: string) {
+    const r = await this.pool.query<{
+      platform_hint: string | null;
+      kind: SessionKind;
+      last_used_at: Date | null;
+      created_at: Date;
+    }>(
+      `SELECT d.platform_hint, s.kind, s.last_used_at, s.created_at
+         FROM platform.session s JOIN platform.device d ON d.id = s.device_id
+        WHERE s.account_id = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND s.device_id <> $3
+        ORDER BY s.created_at DESC LIMIT 1`,
+      [accountId, new Date(this.now()), deviceId],
+    );
+    return r.rows[0];
+  }
+
+  async login(
+    input: {
+      phone: string;
+      password: string;
+      deviceId: string;
+      platform?: string;
+      totp?: string;
+      borrowed?: boolean;
+    },
+    ip: string,
+  ): Promise<LoginOutcome> {
+    const { accountId, scope } = await this.verifyCredentials(input, ip);
+    const other = await this.otherSession(accountId, input.deviceId);
+    if (other) {
+      const ticket = newToken('nlt');
+      const expiresAt = new Date(this.now() + REPLACE_TICKET_MS);
+      await this.pool.query(
+        `INSERT INTO platform.login_ticket (ticket_hash, account_id, device_id, platform_hint, scope, borrowed, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          sha256(ticket),
+          accountId,
+          input.deviceId,
+          input.platform ?? null,
+          scope,
+          input.borrowed === true,
+          expiresAt,
+        ],
+      );
+      return {
+        confirmRequired: 'replace_session',
+        displayName: await this.displayName(accountId),
+        ticket,
+        expiresAt: expiresAt.toISOString(),
+        otherSession: {
+          platform: other.platform_hint ?? 'other',
+          kind: other.kind,
+          lastUsedAt: (other.last_used_at ?? other.created_at).toISOString(),
+        },
+      };
+    }
+    return this.finishLogin(
+      accountId,
+      input.deviceId,
+      input.platform,
+      scope,
+      input.borrowed === true,
+    );
+  }
+
+  /** D39 : « Remplacer la session » : l'autre session n'est fermée qu'ici, après confirmation. */
+  async confirmReplace(input: { ticket: string; deviceId: string }): Promise<Tokens> {
+    const r = await this.pool.query<{
+      account_id: string;
+      platform_hint: string | null;
+      scope: Scope;
+      borrowed: boolean;
+    }>(
+      `UPDATE platform.login_ticket SET used_at = $3
+        WHERE ticket_hash = $1 AND device_id = $2 AND used_at IS NULL AND expires_at > $3
+        RETURNING account_id, platform_hint, scope, borrowed`,
+      [sha256(input.ticket), input.deviceId, new Date(this.now())],
+    );
+    const t = r.rows[0];
+    if (!t) throw unauthorized('LOGIN_TICKET_INVALID', 'Demande expirée : reconnectez-vous');
+    return this.finishLogin(
+      t.account_id,
+      input.deviceId,
+      t.platform_hint ?? undefined,
+      t.scope,
+      t.borrowed,
+    );
+  }
+
+  private finishLogin(
+    accountId: string,
+    deviceId: string,
+    platform: string | undefined,
+    scope: Scope,
+    borrowedDeclared: boolean,
+  ): Promise<Tokens> {
     return tx(this.pool, async (c) => {
-      if (totpStep !== null)
-        await c.query(
-          'UPDATE platform.platform_staff SET totp_last_step = $2 WHERE account_id = $1',
-          [a.id, totpStep],
-        );
-      const borrowed = await this.isBorrowed(c, a.id, input.deviceId, input.borrowed === true);
-      await this.bindDevice(c, a.id, input.deviceId, input.platform);
+      const st = await c.query<{ status: string }>(
+        'SELECT status FROM platform.account WHERE id = $1',
+        [accountId],
+      );
+      if (st.rows[0]?.status !== 'active')
+        throw unauthorized('INVALID_CREDENTIALS', 'Numéro ou mot de passe incorrect');
+      const borrowed = await this.isBorrowed(c, accountId, deviceId, borrowedDeclared);
+      await this.bindDevice(c, accountId, deviceId, platform);
       const last = await c.query<{ active_club_id: string | null }>(
         `SELECT active_club_id FROM platform.session WHERE account_id = $1 AND active_club_id IS NOT NULL
           ORDER BY created_at DESC LIMIT 1`,
-        [a.id],
+        [accountId],
       );
       // Sur un téléphone emprunté, le club se choisit à chaque fois (la soirée en cours borne la session).
       return this.openSession(
         c,
-        a.id,
-        input.deviceId,
+        accountId,
+        deviceId,
         scope,
         borrowed ? null : (last.rows[0]?.active_club_id ?? null),
         borrowed ? 'borrowed' : 'personal',
@@ -581,8 +692,9 @@ export class IdentityService {
 
   /** Aperçu d'une invitation (maquette 164) : rien de personnel au-delà du nom prévu pour la personne invitée. */
   async invitationPreview(token: string, ip: string) {
-    const keys = [`activate-ip:${ip}`];
-    await this.throttleCheck(keys);
+    // Jetons d'invitation à forte entropie : seule une limite réseau large s'applique (D40).
+    const keys = [`activate-net:${ip}`];
+    await this.throttle.check(keys, true);
     const r = await this.pool.query<{
       club_name: string;
       role: string;
@@ -596,7 +708,7 @@ export class IdentityService {
     }>('SELECT * FROM platform.invitation_preview($1)', [sha256(token)]);
     const inv = r.rows[0];
     if (!inv) {
-      await this.throttleFail(keys);
+      await this.throttle.fail(keys, 'network');
       throw new ApiError(404, 'INVITATION_INVALID', 'Invitation inconnue');
     }
     if (inv.used_at) throw new ApiError(410, 'INVITATION_USED', 'Invitation déjà utilisée');
@@ -631,8 +743,9 @@ export class IdentityService {
     },
     ip: string,
   ): Promise<Tokens & { clubId: string; memberId: string; role: string }> {
-    const keys = [`activate-ip:${ip}`];
-    await this.throttleCheck(keys);
+    // Jetons d'invitation à forte entropie : seule une limite réseau large s'applique (D40).
+    const keys = [`activate-net:${ip}`];
+    await this.throttle.check(keys, true);
     const found = await this.pool.query<{
       id: string;
       club_id: string;
@@ -645,7 +758,7 @@ export class IdentityService {
     }>('SELECT * FROM platform.invitation_find($1)', [sha256(input.token)]);
     const inv = found.rows[0];
     if (!inv) {
-      await this.throttleFail(keys);
+      await this.throttle.fail(keys, 'network');
       throw new ApiError(404, 'INVITATION_INVALID', 'Invitation inconnue');
     }
     if (inv.used_at) throw new ApiError(410, 'INVITATION_USED', 'Invitation déjà utilisée');
@@ -666,8 +779,10 @@ export class IdentityService {
     let accountId = existing.rows[0]?.id;
     const hash = existing.rows[0]?.password_hash;
     if (hash) {
+      await this.throttle.check([`login:${phone}`]);
       if (!(await verifySecret(input.password, hash))) {
-        await this.throttleFail(keys);
+        await this.throttle.fail([`login:${phone}`], 'account');
+        await this.throttle.fail(keys, 'network');
         throw unauthorized('INVALID_CREDENTIALS', 'Mot de passe du compte existant incorrect');
       }
     } else {
@@ -789,6 +904,18 @@ export class IdentityService {
 
   // ---------------------------------------------------------------- gestion des sessions (écran E03)
   /** Nom affiché du compte (jamais le numéro de téléphone dans les journaux). */
+  /** D38 : moyens de récupération du compte (pour l'écran « Mon compte »). */
+  async recoveryContacts(
+    accountId: string,
+  ): Promise<{ email: string | null; emailVerified: boolean }> {
+    const r = await this.pool.query<{ email: string | null; email_verified_at: Date | null }>(
+      'SELECT email, email_verified_at FROM platform.account WHERE id = $1',
+      [accountId],
+    );
+    const a = r.rows[0];
+    return { email: a?.email ?? null, emailVerified: Boolean(a?.email_verified_at) };
+  }
+
   async displayName(accountId: string): Promise<string> {
     const r = await this.pool.query<{ display_name: string }>(
       'SELECT display_name FROM platform.account WHERE id = $1',

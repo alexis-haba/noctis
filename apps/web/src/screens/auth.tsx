@@ -1,4 +1,4 @@
-// Connexion (maquettes 043, 161, 162), mot de passe oublié (042), double authentification du Super Admin.
+// Connexion (maquettes 043, 161, 162) et double authentification du Super Admin. Mot de passe oublié : recovery.tsx.
 import {
   Banner,
   Button,
@@ -16,7 +16,7 @@ import {
 } from '@noctis/ui';
 import { renderSVG } from 'uqr';
 import { useEffect, useRef, useState } from 'react';
-import { api, ApiFailure, errorText } from '../lib/api.ts';
+import { ApiFailure, errorText } from '../lib/api.ts';
 import { useOnline } from '../lib/online.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { lastPhone, useSession } from '../lib/session.tsx';
@@ -26,6 +26,9 @@ const REASONS: Record<string, string> = {
   SESSION_ENDED: 'Votre session sur ce téléphone emprunté s’est terminée avec la soirée.',
   SESSION_REVOKED: 'Votre session a été fermée. Reconnectez-vous.',
   ACCOUNT_DISABLED: 'Ce compte est désactivé. Contactez le patron de l’établissement.',
+  SESSION_PASSWORD_RESET:
+    'Le mot de passe de ce compte a été réinitialisé. Reconnectez-vous : vos saisies en attente restent sur ce téléphone.',
+  PASSWORD_CHANGED: 'Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.',
 };
 
 /** Identifiants gardés en mémoire le temps de saisir le code 2FA (jamais stockés). */
@@ -70,7 +73,8 @@ export function LoginScreen() {
     try {
       const t = await s.login({ phone: gnE164(phone), password, borrowed });
       setPassword('');
-      if (t.scope === 'mfa_setup') go('/2fa/configurer', { replace: true });
+      if (t === 'confirm') go('/remplacer-session');
+      else if (t.scope === 'mfa_setup') go('/2fa/configurer', { replace: true });
       else if (t.sessionKind === 'borrowed') go('/telephone-emprunte', { replace: true });
       else go('/apres-connexion', { replace: true });
     } catch (err) {
@@ -81,7 +85,7 @@ export function LoginScreen() {
         const sec = Number(err.extra?.['retryAfterSeconds'] ?? 900);
         setBlockedFor(sec);
         setError(null);
-      } else setError(errorText(err));
+      } else setError(errorText(err)); // dont TOO_MANY_ATTEMPTS_NETWORK : message explicite du serveur (D40)
     } finally {
       setBusy(false);
     }
@@ -183,76 +187,6 @@ export function LoginScreen() {
   );
 }
 
-export function ForgotScreen() {
-  const online = useOnline();
-  const [phone, setPhone] = useState(lastPhone());
-  const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const pErr = phoneError(phone, touched);
-
-  async function submit(e: { preventDefault(): void }) {
-    e.preventDefault();
-    setTouched(true);
-    setError(null);
-    if (!isGnMobile(phone)) return;
-    setBusy(true);
-    try {
-      await api('/auth/recovery', { body: { phone: gnE164(phone) } });
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <AuthLayout
-      back="/connexion"
-      hero="none"
-      foot={
-        <div className="nx-item" style={{ maxWidth: 440 }}>
-          <span className="nx-item__icon">
-            <Icon name="headset" />
-          </span>
-          <span className="nx-item__body">
-            <span className="nx-item__title" style={{ fontSize: 'var(--nx-fs-md)' }}>
-              Numéro inaccessible ?
-            </span>
-            <span className="nx-item__sub">
-              Le patron de votre établissement peut vous renvoyer une invitation.
-            </span>
-          </span>
-        </div>
-      }
-    >
-      <header className="nx-stack nx-stack--sm">
-        <h1 className="nx-title">Mot de passe oublié ?</h1>
-        <p className="nx-lead">
-          Entrez le numéro associé à votre compte. Un code vous sera envoyé par SMS.
-        </p>
-      </header>
-      <form className="nx-stack nx-stack--lg" onSubmit={(e) => void submit(e)} noValidate>
-        <PhoneField value={phone} onValue={setPhone} error={pErr} autoFocus />
-        {error && (
-          <Banner
-            tone={online ? 'pending' : 'offline'}
-            title={online ? 'Envoi impossible pour le moment' : 'Hors ligne'}
-          >
-            {online ? error : 'La récupération du compte exige Internet.'}
-          </Banner>
-        )}
-        <Button type="submit" size="lg" block busy={busy} icon="send">
-          Recevoir un code
-        </Button>
-        <a className="nx-link" href="#/connexion" style={{ justifySelf: 'center' }}>
-          Retour à la connexion
-        </a>
-      </form>
-    </AuthLayout>
-  );
-}
-
 /** Super Admin : code à 6 chiffres de l'application d'authentification (D19). */
 export function MfaScreen() {
   const s = useSession();
@@ -272,9 +206,10 @@ export function MfaScreen() {
     setError(null);
     void s
       .login({ ...pendingMfa, borrowed: false, totp: code })
-      .then(() => {
+      .then((t) => {
         pendingMfa = null;
-        go('/plateforme', { replace: true });
+        if (t === 'confirm') go('/remplacer-session', { replace: true });
+        else go('/plateforme', { replace: true });
       })
       .catch((e: unknown) => {
         setError(errorText(e));

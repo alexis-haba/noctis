@@ -1472,6 +1472,12 @@ button.nx-item:hover {
   border-color: var(--nx-amber-line);
   box-shadow: 0 0 40px rgb(253 159 60 / 0.18);
 }
+.nx-hero-icon[data-tone='confirmed'] {
+  color: var(--nx-mint);
+  background: var(--nx-mint-bg);
+  border-color: var(--nx-mint-line);
+  box-shadow: 0 0 40px rgb(129 247 187 / 0.16);
+}
 .nx-hero-icon[data-tone='error'] {
   color: var(--nx-coral);
   background: var(--nx-coral-bg);

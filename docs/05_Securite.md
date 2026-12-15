@@ -120,6 +120,12 @@ L'heure déclarée par un téléphone **date** une saisie (date métier, rapport
 - **Limite** : un PIN de 6 chiffres (10⁶ possibilités) ne résiste pas à une copie du stockage du navigateur suivie d'une attaque hors ligne. Il protège contre l'usage opportuniste d'un téléphone posé sur le comptoir, pas contre une analyse du téléphone volé. Mesures compensatoires : révocation de l'appareil à distance, sessions courtes, durée hors ligne bornée (D10). Évolution possible : clé non exportable dans le matériel du téléphone (WebAuthn/passkey), à étudier après les essais sur téléphones réels.
 - Téléphone emprunté : rien n'est conservé (ni jeton ni PIN) ; la session vit en mémoire et se ferme à la fin de la soirée.
 
+### 5.6 Récupération du compte et Wi-Fi partagé (D38, D40)
+- **Récupération** : le code (6 chiffres, 5 min, usage unique) est stocké haché, lié à sa demande. Au plus 5 essais par code, 3 codes par demande et 5 demandes par numéro en 15 min, soit au plus 75 essais sur un million de combinaisons. La réponse ne révèle jamais si un numéro a un compte. Le SMS reste aussi sûr que la carte SIM : un vol de SIM permet la récupération. Pour le limiter, la récupération ferme toutes les sessions, et l'ancien téléphone affiche pourquoi.
+- **Procédure assistée** : elle repose sur la vérification d'identité faite **en personne** par le responsable, qui est nommé et journalisé avec son motif. Un responsable malveillant pourrait l'abuser ; le journal permet de le retrouver. Le patron et les associés en sont exclus.
+- **Fournisseur simulé** : il écrit les codes en clair dans `.local/messages/` (poste de développement, hors dépôt). Il est refusé en production.
+- **Wi-Fi partagé** : un attaquant présent sur le même réseau ne peut plus bloquer tout le personnel. Il ne bloque que les comptes qu'il vise (protection par compte) ; au-delà du seuil réseau, ses propres appareils inconnus sont refusés, et les téléphones habituels passent toujours. L'adresse n'est lue dans `X-Forwarded-For` que si elle vient d'un relais déclaré.
+
 ## 6. Signaler un problème de sécurité
 
 Pendant le développement, une faille découverte est notée immédiatement dans `docs/tests/securite.md` (date, gravité, correction) et corrigée avant la suite du lot. Une faille critique interrompt le lot.

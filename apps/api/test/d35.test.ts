@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt, totpStep } from '../src/crypto.ts';
 import {
   call,
+  confirmIfAsked,
   Device,
   fx,
   login,
@@ -140,9 +141,14 @@ describe('téléphone emprunté (D35)', () => {
     const c = person('baobab', baobab.waiters[2]!);
     const pass = pw('serveur-c');
     await setPassword(t, c.accountId, pass);
-    const r = await call(t, 'POST', '/auth/login', {
-      body: { phone: c.phone, password: pass, deviceId: newId(), borrowed: true },
-    });
+    const deviceId = newId();
+    const r = await confirmIfAsked(
+      t,
+      await call(t, 'POST', '/auth/login', {
+        body: { phone: c.phone, password: pass, deviceId, borrowed: true },
+      }),
+      deviceId,
+    );
     expect(r.status).toBe(200);
     expect(r.body['sessionKind']).toBe('borrowed');
   });
@@ -290,9 +296,15 @@ describe('étape 0.11 : routes des écrans d’accueil', () => {
     expect(bad.body.error?.code).toBe('INVITATION_INVALID');
   });
 
-  it('mot de passe oublié : réponse honnête tant qu’aucun SMS n’est branché (D38)', async () => {
-    const r = await call(t, 'POST', '/auth/recovery', { body: { phone: '+224620000000' } });
-    expect(r.status).toBe(503);
-    expect(r.body.error?.code).toBe('SMS_UNAVAILABLE');
+  it('mot de passe oublié : même réponse pour un numéro inconnu, aucun message envoyé (D38)', async () => {
+    const before = t.messages.length;
+    const r = await call(t, 'POST', '/auth/recovery', {
+      body: { phone: '+224620000000', channel: 'sms' },
+    });
+    expect(r.status).toBe(202);
+    expect(r.body['expiresInSeconds']).toBe(300);
+    expect(r.body['resendAfterSeconds']).toBe(60);
+    expect(r.body['simulated']).toBe(true);
+    expect(t.messages.length).toBe(before);
   });
 });

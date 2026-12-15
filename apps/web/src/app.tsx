@@ -3,14 +3,23 @@ import { ToastProvider } from '@noctis/ui';
 import { useEffect } from 'react';
 import { go, useRoute } from './lib/router.tsx';
 import { SessionProvider, useSession } from './lib/session.tsx';
-import { ForgotScreen, LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
+import { LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
 import { AccountScreen, CatalogueScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
 import { ActivateScreen, PinCreateScreen, UnlockScreen } from './screens/pin.tsx';
-import { AfterLogin, BorrowedScreen, ClubScreen, ReplacedScreen } from './screens/session.tsx';
+import { ForgotScreen, RecoverLinkScreen } from './screens/recovery.tsx';
+import {
+  AfterLogin,
+  BorrowedScreen,
+  ClubScreen,
+  ReplacedScreen,
+  ReplaceSessionScreen,
+} from './screens/session.tsx';
 
 const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/connexion': LoginScreen,
   '/mot-de-passe-oublie': ForgotScreen,
+  '/recuperer': RecoverLinkScreen,
+  '/remplacer-session': ReplaceSessionScreen,
   '/activer': ActivateScreen,
   '/2fa': MfaScreen,
   '/2fa/configurer': MfaSetupScreen,

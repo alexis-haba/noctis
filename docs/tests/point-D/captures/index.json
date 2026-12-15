@@ -77,22 +77,46 @@
   },
   {
     "file": "06-mot-de-passe-oublie.png",
-    "title": "Mot de passe oublié"
+    "title": "Mot de passe oublié : SMS ou e-mail vérifié"
   },
   {
-    "file": "06b-mot-de-passe-oublie-reponse.png",
-    "title": "Mot de passe oublié : réponse actuelle (SMS non branché, D38)"
+    "file": "06a-mot-de-passe-oublie-email.png",
+    "title": "Mot de passe oublié : par e-mail"
+  },
+  {
+    "file": "06b-code-recu.png",
+    "title": "Code envoyé (SMS simulé en démonstration)"
+  },
+  {
+    "file": "06c-code-incorrect.png",
+    "title": "Code incorrect : essais restants"
+  },
+  {
+    "file": "06d-nouveau-mot-de-passe.png",
+    "title": "Nouveau mot de passe : erreurs affichées"
+  },
+  {
+    "file": "06e-mot-de-passe-modifie.png",
+    "title": "Mot de passe modifié : sessions fermées"
+  },
+  {
+    "file": "06f-lien-procedure-assistee.png",
+    "title": "Procédure assistée : lien remis par le patron"
   },
   {
     "file": "07a-telephone-emprunte-connexion.png",
     "title": "Téléphone emprunté : case cochée"
   },
   {
-    "file": "07-telephone-emprunte.png",
+    "file": "07b-remplacer-la-session.png",
+    "title": "Remplacer la session (maquette 169, D39)"
+  },
+  {
+    "file": "07c-telephone-emprunte.png",
     "title": "Téléphone emprunté"
   },
   {
-    "file": "07b-telephone-emprunte-accueil.png",
+    "file": "07d-telephone-emprunte-accueil.png",
     "title": "Téléphone emprunté : accueil"
   },
   {
@@ -116,8 +140,16 @@
     "title": "Appareils liés (ordinateur)"
   },
   {
+    "file": "11c-recuperation-compte.png",
+    "title": "Méthodes de récupération du compte (D38)"
+  },
+  {
+    "file": "11d-verification-email.png",
+    "title": "Vérification de l’adresse e-mail (e-mail simulé)"
+  },
+  {
     "file": "10c-configuration-2fa.png",
-    "title": "Première connexion du Super Admin : configuration 2FA"
+    "title": "Première connexion du Super Admin : configuration 2FA (clé fictive)"
   },
   {
     "file": "12-catalogue-composants.png",

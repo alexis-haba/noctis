@@ -22,6 +22,8 @@ export default defineConfig({
       '/api': {
         target: 'https://127.0.0.1:3180',
         secure: false,
+        // D40 : l'API reconnaît l'adresse du téléphone (relais local de confiance).
+        xfwd: true,
         rewrite: (p) => p.replace(/^\/api/, ''),
       },
     },

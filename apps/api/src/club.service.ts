@@ -212,6 +212,24 @@ export class ClubService {
     return out;
   }
 
+  /** Compte et rôle actuel d'un membre actif de ce club (procédure assistée, D38). */
+  async memberAccount(
+    ctx: ClubContext,
+    memberId: string,
+  ): Promise<{ accountId: string; role: string }> {
+    return withClub(this.pool, ctx.clubId, async (c) => {
+      const r = await c.query<{ account_id: string | null; status: string }>(
+        'SELECT account_id, status FROM club.member WHERE club_id = $1 AND id = $2',
+        [ctx.clubId, memberId],
+      );
+      const m = r.rows[0];
+      if (!m?.account_id || m.status !== 'active') throw notFound();
+      const role = await roleAt(c, { clubId: ctx.clubId, memberId, at: this.at() });
+      if (!role) throw notFound();
+      return { accountId: m.account_id, role };
+    });
+  }
+
   async assertCanInvite(ctx: ClubContext, role: string): Promise<void> {
     await this.require(ctx, 's04.affecter_un_employe_deja_inscrit');
     if (role === 'owner')

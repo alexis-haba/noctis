@@ -97,6 +97,10 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Boîte d'envoi (saisies du téléphone en attente) | File, outbox, brouillons | `outbox` |
 | Coffre local (clé de l'appareil protégée par le PIN) | Trousseau, keystore | `vault` |
 | Session remplacée (connexion sur un autre appareil, S06) | Session expulsée | `SESSION_REPLACED` |
+| Récupération du compte (mot de passe oublié, D38) | Réinitialisation, reset | `recovery` |
+| Procédure assistée (lien remis par un responsable, D38) | Déblocage manuel | `assisted` (canal de `recovery`) |
+| Remplacer la session (confirmation, D39) | Forcer la connexion | `replace_session`, `login_ticket` |
+| Fournisseur de messages (SMS, e-mail) | Passerelle | `messaging`, `provider` |
 | Invitation | Lien d'inscription, parrainage | `invitation` |
 | Appareil, code d'appareil (D12) | Téléphone, terminal | `device`, `short_code` |
 | Session (une seule par compte) | Connexion | `session` |

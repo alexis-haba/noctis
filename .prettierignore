@@ -4,3 +4,5 @@ coverage/
 dist/
 docs/**/*.md
 CLAUDE.md
+docs/tests/point-D/galerie.html
+docs/tests/point-D/**/index.json

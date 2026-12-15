@@ -27,6 +27,21 @@ export const securityPolicySchema = z.strictObject({
   throttleMaxFailures: bounded(3, 10, 5),
   throttleWindowMinutes: bounded(5, 60, 15),
   throttleBlockMinutes: bounded(5, 1440, 15),
+  /**
+   * D40 : échecs tolérés depuis un même réseau (adresse vue par le serveur) dans la fenêtre. Des dizaines
+   * d'employés partagent le Wi-Fi d'une boîte de nuit : au-delà, seuls les appareils inconnus du compte visé
+   * sont bloqués ; les téléphones habituels continuent (protection par compte toujours active).
+   */
+  throttleNetworkMaxFailures: bounded(20, 1000, 100),
+  /** D38 : code de récupération (SMS ou e-mail) : durée de validité (min), essais, renvoi (s) et envois. */
+  recoveryCodeMinutes: bounded(1, 5, 5),
+  recoveryMaxAttempts: bounded(1, 5, 5),
+  recoveryResendSeconds: bounded(60, 600, 60),
+  recoveryMaxSends: bounded(1, 5, 3),
+  /** D38 : délai pour choisir le nouveau mot de passe une fois le code validé (min). */
+  recoveryResetMinutes: bounded(5, 30, 10),
+  /** D38 : lien de récupération remis par un responsable (procédure assistée) (min). */
+  recoveryAssistedMinutes: bounded(10, 120, 30),
   /** D34 : code d'accord à usage unique (min). */
   approvalCodeMinutes: bounded(1, 5, 5),
   /** D34 : confirmation personnelle, liée à l'opération exacte (min). */

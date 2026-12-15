@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { base32, fromBase32, totpAt, totpStep } from '../src/crypto.ts';
 import {
   call,
+  confirmIfAsked,
   fx,
   login,
   loginToClub,
@@ -404,9 +405,14 @@ describe('comptes de la plateforme (D19)', () => {
     t.clock.offsetMs = 90_000; // code suivant (un code TOTP ne sert qu'une fois)
     try {
       const code = totpAt(fromBase32(secret), totpStep(Date.now() + 90_000));
-      const s = await call(t, 'POST', '/auth/login', {
-        body: { phone, password: pass, deviceId: newId(), totp: code },
-      });
+      const deviceId = newId();
+      const s = await confirmIfAsked(
+        t,
+        await call(t, 'POST', '/auth/login', {
+          body: { phone, password: pass, deviceId, totp: code },
+        }),
+        deviceId,
+      );
       expect(s.status).toBe(200);
       const r = await call(t, 'POST', '/session/club', {
         token: String(s.body['accessToken']),

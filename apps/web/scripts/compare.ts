@@ -1,7 +1,7 @@
 // Planches de comparaison : maquette de référence (gauche) ↔ capture réelle de l'interface (droite).
 // Les maquettes sont lues sans modification (sources en lecture seule) ; seul un cadrage est appliqué.
 // Usage : node apps/web/scripts/compare.ts
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,16 +67,16 @@ const PAIRS: Pair[] = [
     title: 'Mot de passe oublié',
     mock: '042_Triptyque_dauthentification_NOCTIS.png',
     crop: [1030, 15, 490, 990],
-    shot: '06b-mot-de-passe-oublie-reponse.png',
-    note: 'Écran conforme ; l’envoi du SMS attend le choix d’un fournisseur (D38) et le dit honnêtement.',
+    shot: '06-mot-de-passe-oublie.png',
+    note: 'Écran conforme ; choix SMS ou e-mail vérifié, procédure assistée en bas (D38). SMS simulé en démonstration.',
   },
   {
     file: '07-telephone-emprunte',
     title: 'Téléphone emprunté',
     mock: '169_Deux_etats_du_telephone_emprunte.png',
     crop: [190, 60, 545, 930],
-    shot: '07-telephone-emprunte.png',
-    note: 'Mode temporaire, mot de passe non enregistré ; la fermeture de l’autre session est signalée après coup (S06 : la connexion remplace la session).',
+    shot: '07b-remplacer-la-session.png',
+    note: 'Conforme à 169 (D39) : « Session active ailleurs », l’autre session n’est fermée qu’après « Remplacer la session » ; délai de 2 min affiché.',
   },
   {
     file: '08-session-remplacee',
@@ -144,6 +144,21 @@ for (const p of PAIRS) {
   console.info(`  ✓ ${p.file}`);
 }
 await browser.close();
+// Index lu par la galerie (scripts/gallery.ts).
+writeFileSync(
+  join(OUT, 'index.json'),
+  JSON.stringify(
+    PAIRS.map((p) => ({
+      file: `${p.file}.png`,
+      title: p.title,
+      mock: p.mock.slice(0, 3),
+      shot: p.shot,
+      note: p.note,
+    })),
+    null,
+    2,
+  ),
+);
 
 function readW(file: string): number {
   // Largeur PNG : octets 16–19 de l'en-tête IHDR.

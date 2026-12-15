@@ -1,0 +1,72 @@
+[
+  {
+    "file": "01-connexion-ordinateur.png",
+    "title": "Connexion sur ordinateur",
+    "mock": "043",
+    "shot": "01-connexion-ordinateur.png",
+    "note": "Photo de la maquette 043 sans son logo imprimé ; logo D6 vectoriel superposé. Ajouts : case « Téléphone emprunté » (D35, maquette 161), « Activer mon compte » en lien."
+  },
+  {
+    "file": "02-connexion-mobile.png",
+    "title": "Connexion sur mobile",
+    "mock": "162",
+    "shot": "02-connexion-mobile.png",
+    "note": "Mise en page 162 ; logo D6 et violet G2 (#9747FC) au lieu du magenta G3, conformément à l’harmonisation."
+  },
+  {
+    "file": "03-activation.png",
+    "title": "Activation par invitation",
+    "mock": "164",
+    "shot": "03c-activation-prete.png",
+    "note": "Les deux écrans de 164 réunis en un : l’invitation (club, rôle, auteur) puis le mot de passe. Pas de code SMS : D11 réserve les SMS à la récupération."
+  },
+  {
+    "file": "04-creation-pin.png",
+    "title": "Création et confirmation du PIN",
+    "mock": "042",
+    "shot": "04b-pin-confirmation.png",
+    "note": "Pavé 3 × 4, 6 points, « Gardez ce code secret » ; étape de confirmation ajoutée."
+  },
+  {
+    "file": "05-deverrouillage.png",
+    "title": "Déverrouillage par PIN",
+    "mock": "162",
+    "shot": "05-deverrouillage-pin.png",
+    "note": "PIN à 6 chiffres (D11) au lieu de 4 sur la maquette ; essais restants affichés (D35)."
+  },
+  {
+    "file": "06-mot-de-passe-oublie.png",
+    "title": "Mot de passe oublié",
+    "mock": "042",
+    "shot": "06-mot-de-passe-oublie.png",
+    "note": "Écran conforme ; choix SMS ou e-mail vérifié, procédure assistée en bas (D38). SMS simulé en démonstration."
+  },
+  {
+    "file": "07-telephone-emprunte.png",
+    "title": "Téléphone emprunté",
+    "mock": "169",
+    "shot": "07b-remplacer-la-session.png",
+    "note": "Conforme à 169 (D39) : « Session active ailleurs », l’autre session n’est fermée qu’après « Remplacer la session » ; délai de 2 min affiché."
+  },
+  {
+    "file": "08-session-remplacee.png",
+    "title": "Session remplacée",
+    "mock": "128",
+    "shot": "08-session-remplacee.png",
+    "note": "La maquette montre l’écran du nouvel appareil ; l’interface montre aussi celui de l’ancien téléphone, qui apprend la fermeture."
+  },
+  {
+    "file": "09-connexion-hors-ligne.png",
+    "title": "Connexion hors ligne",
+    "mock": "162",
+    "shot": "09b-deverrouillage-hors-ligne.png",
+    "note": "Badge « Hors ligne », déverrouillage local par le coffre chiffré ; « Connexion requise pour changer de compte »."
+  },
+  {
+    "file": "10-sessions.png",
+    "title": "Sécurité et sessions (grand écran)",
+    "mock": "057",
+    "shot": "11-sessions-ordinateur.png",
+    "note": "Barre latérale et élément actif violet de 057 ; vue « mes sessions » (la vue plateforme complète viendra avec le module Super Admin)."
+  }
+]

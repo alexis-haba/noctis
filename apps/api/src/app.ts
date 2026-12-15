@@ -18,6 +18,15 @@ import {
 import { ErrorFilter } from './errors.ts';
 import { IdentityService } from './identity.ts';
 import { Logger, NestLogBridge } from './logger.ts';
+import {
+  Messaging,
+  OrangeSmsProvider,
+  SimulatedProvider,
+  type OrangeSmsConfig,
+  type OutgoingMessage,
+  type ProviderFactory,
+} from './messaging.ts';
+import { RecoveryService } from './recovery.ts';
 
 export interface AppOptions {
   pool: pg.Pool;
@@ -26,6 +35,14 @@ export interface AppOptions {
   now?: () => number;
   /** Certificat local (HTTPS de développement, D30). */
   https?: { key: Buffer; cert: Buffer };
+  /** D38 : destination des messages du fournisseur simulé (fichier local en développement, mémoire en test). */
+  messageSink?: (m: OutgoingMessage & { at: string; id: string }) => void;
+  /** D38 : fournisseur simulé autorisé (jamais en production). Par défaut : hors production. */
+  allowSimulatedMessaging?: boolean;
+  /** D38 : identifiants Orange SMS (environnement du serveur) ; absent → fournisseur indisponible. */
+  orangeSms?: OrangeSmsConfig;
+  /** D40 : adresses des relais de confiance (en-tête X-Forwarded-For) ; aucun par défaut. */
+  trustProxy?: string[];
 }
 
 export async function createApp(o: AppOptions): Promise<NestFastifyApplication> {
@@ -33,6 +50,22 @@ export async function createApp(o: AppOptions): Promise<NestFastifyApplication> 
   const now = o.now ?? Date.now;
   const identity = new IdentityService(o.pool, logger, now);
   const clubs = new ClubService(o.pool, now);
+  const sink = o.messageSink ?? (() => undefined);
+  const simulated: ProviderFactory = (channel) => new SimulatedProvider(channel, sink);
+  const orange = o.orangeSms;
+  const factories: Partial<Record<string, ProviderFactory>> = {
+    simulated,
+    ...(orange ? { orange_sms: () => new OrangeSmsProvider(orange) } : {}),
+  };
+  const messaging = new Messaging(
+    o.pool,
+    {
+      factories,
+      allowSimulated: o.allowSimulatedMessaging ?? process.env['NODE_ENV'] !== 'production',
+    },
+    now,
+  );
+  const recovery = new RecoveryService(o.pool, messaging, logger, now);
 
   @Module({
     controllers: [HealthController, AuthController, ClubController, PlatformController],
@@ -40,6 +73,8 @@ export async function createApp(o: AppOptions): Promise<NestFastifyApplication> 
       { provide: PG_POOL, useValue: o.pool },
       { provide: IdentityService, useValue: identity },
       { provide: ClubService, useValue: clubs },
+      { provide: Messaging, useValue: messaging },
+      { provide: RecoveryService, useValue: recovery },
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: APP_FILTER, useValue: new ErrorFilter(logger) },
     ],
@@ -50,7 +85,8 @@ export async function createApp(o: AppOptions): Promise<NestFastifyApplication> 
   const adapter = new FastifyAdapter({
     ...(o.https ? { https: o.https } : {}),
     logger: false,
-    trustProxy: false,
+    // D40 : sans relais déclaré, l'adresse est celle de la connexion ; un client ne peut pas la falsifier.
+    trustProxy: o.trustProxy && o.trustProxy.length > 0 ? o.trustProxy : false,
     bodyLimit: 1_048_576,
     genReqId: () => randomUUID(),
   });

@@ -28,6 +28,19 @@ export interface Tokens {
   sessionKind: 'personal' | 'borrowed';
   replacedOtherDevice?: boolean;
 }
+/** D39 : identifiants vérifiés, session active sur un autre appareil : confirmation demandée (maquette 169). */
+export interface ReplaceRequired {
+  confirmRequired: 'replace_session';
+  displayName: string;
+  ticket: string;
+  expiresAt: string;
+  otherSession: { platform: string; kind: 'personal' | 'borrowed'; lastUsedAt: string };
+}
+export interface PendingReplace extends ReplaceRequired {
+  phone: string;
+  borrowed: boolean;
+  isPlatform: boolean;
+}
 export interface Membership {
   clubId: string;
   clubName: string;
@@ -44,6 +57,8 @@ export interface Me {
   sessionKind: 'personal' | 'borrowed';
   activeClubId: string | null;
   clubs: Membership[];
+  email?: string | null;
+  emailVerified?: boolean;
 }
 export interface SessionState {
   tokens: Tokens | null;
@@ -63,12 +78,18 @@ interface Ctx extends SessionState {
   ready: boolean;
   profiles: VaultRecord[];
   replacedOtherDevice: boolean;
+  /** D39 : connexion en attente de « Remplacer la session ». */
+  pendingReplace: PendingReplace | null;
+  /** Renvoie 'confirm' quand une session est active ailleurs : rien n'est fermé avant confirmation. */
   login(input: {
     phone: string;
     password: string;
     borrowed: boolean;
     totp?: string;
-  }): Promise<Tokens>;
+  }): Promise<Tokens | 'confirm'>;
+  confirmReplace(): Promise<Tokens>;
+  cancelReplace(): void;
+  reloadMe(): Promise<void>;
   activate(input: { invitationToken: string; password: string; phone?: string }): Promise<void>;
   createPin(pin: string): Promise<void>;
   unlock(accountId: string, pin: string): Promise<{ offline: boolean }>;
@@ -93,6 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [profiles, setProfiles] = useState<VaultRecord[]>([]);
   const [replaced, setReplaced] = useState(false);
+  const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
   const key = useRef<CryptoKey | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -126,6 +148,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } else if (
       e.code === 'SESSION_ENDED' ||
       e.code === 'SESSION_REVOKED' ||
+      e.code === 'SESSION_PASSWORD_RESET' ||
       e.code === 'ACCOUNT_DISABLED'
     ) {
       key.current = null;
@@ -212,23 +235,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [call]);
 
-  const login: Ctx['login'] = useCallback(
-    async ({ phone, password, borrowed, totp }) => {
-      const tokens = await api<Tokens>('/auth/login', {
-        body: {
-          phone,
-          password,
-          deviceId: deviceId(),
-          platform: platform(),
-          borrowed,
-          ...(totp ? { totp } : {}),
-        },
-      });
+  /** Suite commune d'une connexion réussie (directe ou après « Remplacer la session »). */
+  const afterLogin = useCallback(
+    async (tokens: Tokens, o: { phone: string; borrowed: boolean; isPlatform: boolean }) => {
       reportNetwork(true);
-      if (!borrowed) localStorage.setItem(LAST_PHONE, phone.replace('+224', ''));
+      if (!o.borrowed) localStorage.setItem(LAST_PHONE, o.phone.replace('+224', ''));
       key.current = null;
       setReplaced(tokens.replacedOtherDevice === true);
-      const isPlatform = Boolean(totp) || tokens.scope === 'mfa_setup';
+      const isPlatform = o.isPlatform || tokens.scope === 'mfa_setup';
       const s = await loadMe(tokens, isPlatform);
       // Un compte déjà enrôlé ici avec PIN : la clé locale reste valable, le PIN sera redemandé au prochain verrouillage.
       await persist({
@@ -239,6 +253,49 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [loadMe, persist],
   );
+
+  const login: Ctx['login'] = useCallback(
+    async ({ phone, password, borrowed, totp }) => {
+      const r = await api<Tokens | ReplaceRequired>('/auth/login', {
+        body: {
+          phone,
+          password,
+          deviceId: deviceId(),
+          platform: platform(),
+          borrowed,
+          ...(totp ? { totp } : {}),
+        },
+      });
+      reportNetwork(true);
+      const isPlatform = Boolean(totp);
+      if ('confirmRequired' in r) {
+        setPendingReplace({ ...r, phone, borrowed, isPlatform });
+        return 'confirm';
+      }
+      setPendingReplace(null);
+      return afterLogin(r, { phone, borrowed, isPlatform });
+    },
+    [afterLogin],
+  );
+
+  const confirmReplace: Ctx['confirmReplace'] = useCallback(async () => {
+    const p = pendingReplace;
+    if (!p) throw new ApiFailure(401, 'LOGIN_TICKET_INVALID', 'Demande expirée : reconnectez-vous');
+    const tokens = await api<Tokens>('/auth/login/confirm', {
+      body: { ticket: p.ticket, deviceId: deviceId() },
+    });
+    setPendingReplace(null);
+    return afterLogin(tokens, p);
+  }, [afterLogin, pendingReplace]);
+
+  const cancelReplace = useCallback(() => {
+    setPendingReplace(null);
+  }, []);
+
+  const reloadMe = useCallback(async () => {
+    const t = stateRef.current.tokens;
+    if (t?.accessToken) setState(await loadMe(t, stateRef.current.platform));
+  }, [loadMe]);
 
   const activate: Ctx['activate'] = useCallback(
     async ({ invitationToken, password, phone }) => {
@@ -393,7 +450,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ready,
       profiles,
       replacedOtherDevice: replaced,
+      pendingReplace,
       login,
+      confirmReplace,
+      cancelReplace,
+      reloadMe,
       activate,
       createPin,
       unlock,
@@ -408,7 +469,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ready,
       profiles,
       replaced,
+      pendingReplace,
       login,
+      confirmReplace,
+      cancelReplace,
+      reloadMe,
       activate,
       createPin,
       unlock,

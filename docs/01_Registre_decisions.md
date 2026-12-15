@@ -49,7 +49,9 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D35 | Durées et seuils de sécurité des comptes | ✅ | 2026-12-14 |
 | D36 | Qui consulte le diagnostic des droits | ✅ | 2026-12-14 |
 | D37 | Emplacements de stock du gérant principal | ✅ | 2026-12-14 |
-| D38 | Récupération du compte : fournisseur SMS et parcours | ❓ (à trancher) | — |
+| D38 | Récupération du compte : SMS, e-mail vérifié, procédure assistée | ✅ | 2026-12-15 |
+| D39 | « Remplacer la session » confirmé avant de fermer l'autre session | ✅ | 2026-12-15 |
+| D40 | Limitation des tentatives : par compte et par réseau (Wi-Fi partagé) | ✅ | 2026-12-15 |
 
 ---
 
@@ -372,11 +374,40 @@ Chaque utilisateur consulte aussi ses propres permissions. Dans le code, cette r
 - Le **patron** peut les **modifier ou les retirer une par une**. Personne d'autre ne touche aux affectations du gérant principal ni aux réserves privées.
 - Quand le gérant principal quitte cette fonction, ses affectations automatiques prennent fin.
 
-## Questions ouvertes à l'étape 0.11
+## Décisions validées à l'étape 0.11 (15/12/2026)
 
-### D38 · Récupération du compte par SMS ❓
-D11 réserve les SMS à la récupération du compte, mais **aucun fournisseur SMS n'est choisi**. L'écran « Mot de passe oublié » (maquette 042) existe. La route `POST /auth/recovery` répond honnêtement « envoi indisponible » (`SMS_UNAVAILABLE`) sans révéler si le numéro a un compte, et oriente vers une nouvelle invitation du gérant ou du patron.
-À trancher :
-1. **Fournisseur** : opérateur guinéen (Orange, MTN) en direct, ou agrégateur. Coût par SMS, fiabilité de nuit, données hébergées où (lien avec D13).
-2. **Parcours** : code à 6 chiffres valable 10 min, 3 essais, puis choix d'un nouveau mot de passe. La récupération ferme toutes les sessions et efface les PIN des appareils, mais **jamais** les saisies en attente (D21).
-3. **Repli sans SMS** : nouvelle invitation par le patron (déjà possible). Faut-il aussi une réinitialisation par le gérant principal ?
+### D38 · Récupération du compte ✅
+*Validée le 15/12/2026.* Trois méthodes, au choix de la personne :
+1. **SMS** au numéro du compte ;
+2. **e-mail** à une adresse **vérifiée** au préalable (code envoyé à l'adresse, depuis « Mon compte ») ;
+3. **procédure assistée** : un responsable vérifie l'identité de la personne **en face de lui**, puis lui remet un lien à usage unique (30 min). Son nom et son motif sont journalisés. Mêmes droits que pour inviter ce rôle (matrice S04 : le patron, ou le gérant principal sur accord du patron). Le responsable ne voit jamais le nouveau mot de passe. Le compte du patron ou d'un associé ne passe pas par cette voie : SMS, e-mail ou support NOCTIS (procédure du support à définir avec le module Super Admin).
+
+| Paramètre (versionné, D35) | Valeur | Bornes |
+|---|---|---|
+| Validité du code | **5 minutes** | 1 à 5 min |
+| Usage | **unique** (le code est effacé dès qu'il a servi) | — |
+| Essais par code | **5** | 1 à 5 |
+| Délai avant renvoi | **60 secondes** | 60 à 600 s |
+| Codes par demande | 3 | 1 à 5 |
+| Choix du nouveau mot de passe après le code | 10 min | 5 à 30 min |
+| Lien de la procédure assistée | 30 min | 10 à 120 min |
+
+- La réponse est **la même** que le numéro ait un compte ou non, et que l'adresse e-mail soit vérifiée ou non : rien ne permet de deviner qui a un compte.
+- Une récupération réussie **ferme toutes les sessions** du compte et débloque les PIN. Les **saisies hors ligne en attente ne sont jamais supprimées** (D21) : elles restent sur les téléphones et repartent après la reconnexion. Le message affiché sur l'ancien téléphone le dit.
+- **Fournisseurs** : un fournisseur par canal, choisi par le Super Admin depuis la plateforme. Chaque changement est une **version** avec motif, jamais modifiée. Les identifiants d'un fournisseur réel restent dans l'environnement du serveur, jamais dans la base.
+- **Développement** : un fournisseur **simulé** dépose les messages dans `.local/messages/` (hors dépôt). Aucun SMS réel, aucune dépense. Il est **refusé en production**, pour qu'aucun message ne se perde en silence.
+- **Orange Developer** (étude) : l'offre « SMS Guinée Conakry » envoie vers **tous les opérateurs guinéens**. Elle est payée à l'usage par lots de SMS achetés (paiement par Orange Money possible), avec une authentification OAuth 2. Le connecteur est écrit et testé sans réseau ; il reste inactif tant qu'il n'y a ni contrat ni identifiants. Les tarifs exacts sont à relever sur la page de l'offre avant tout engagement. Sources : [API SMS Guinée Conakry](https://developer.orange.com/apis/sms-gn), [tarifs](https://developer.orange.com/apis/sms-gn/pricing).
+
+### D39 · « Remplacer la session » ✅
+*Validée le 15/12/2026, d'après la maquette 169.* Quand une session est active sur un **autre** appareil, la connexion vérifie d'abord les identifiants (et la 2FA), puis **demande confirmation** : « Session active ailleurs », avec l'appareil et l'heure de sa dernière activité. L'autre session n'est fermée **qu'après** « Remplacer la session ». « Annuler » ne change rien.
+- La confirmation passe par un ticket à usage unique, valable 2 minutes et lié à l'appareil. Le mot de passe n'est jamais envoyé une seconde fois, et un code 2FA déjà vérifié ne peut pas resservir.
+- Une reconnexion sur le **même** appareil ne demande rien.
+- La règle vaut pour toute connexion (téléphone personnel ou emprunté), puisque la session est unique (S06).
+
+### D40 · Limitation des tentatives sur un Wi-Fi partagé ✅
+*Validée le 15/12/2026.* Des dizaines d'employés peuvent partager le même Wi-Fi, donc la même adresse vue par le serveur. Avant D40, cinq erreurs de n'importe qui bloquaient tout le réseau. Désormais :
+- **Par compte** : 5 échecs en 15 min bloquent **ce compte** pendant 15 min (D35, inchangé). Les collègues ne sont pas touchés.
+- **Par réseau** : seuil large (**100 échecs** en 15 min, réglable de 20 à 1 000). Au-delà, seuls les **appareils inconnus du compte visé** sont refusés. Les téléphones habituels, déjà liés au compte, continuent de se connecter.
+- Réussir sa propre connexion n'efface que le compteur de son compte, jamais celui du réseau.
+- L'adresse d'un téléphone n'est lue dans l'en-tête `X-Forwarded-For` que si elle vient d'un **relais déclaré** (le serveur local de l'application). Un client ne peut donc pas la falsifier.
+- Le PIN reste limité **par appareil** (5 erreurs) ; les liens d'invitation et de récupération, très difficiles à deviner, n'ont qu'une limite réseau large.
