@@ -11,7 +11,8 @@
  * Limite connue (docs/05_Securite.md) : un PIN de 6 chiffres ne résiste pas à une extraction
  * du stockage suivie d'une attaque hors ligne ; il protège contre l'accès opportuniste au téléphone.
  */
-import Dexie, { type Table } from 'dexie';
+import { Dexie, type Table } from 'dexie';
+import type { WebKey } from './protocol.ts';
 
 export interface VaultProfile {
   accountId: string;
@@ -43,7 +44,7 @@ class VaultDb extends Dexie {
 }
 
 export type UnlockResult =
-  | { ok: true; key: CryptoKey; record: VaultRecord }
+  | { ok: true; key: WebKey; record: VaultRecord }
   | { ok: false; reason: 'invalid'; remaining: number }
   | { ok: false; reason: 'locked' | 'not_enrolled' };
 
@@ -54,7 +55,7 @@ const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 /** Les API Web Crypto attendent des tampons « ArrayBuffer » stricts. */
 const buf = (u: Uint8Array): ArrayBuffer => u.slice().buffer;
 
-async function pinKey(pin: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+async function pinKey(pin: string, salt: Uint8Array, iterations: number): Promise<WebKey> {
   const base = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, [
     'deriveKey',
   ]);
@@ -84,7 +85,7 @@ export class DeviceVault {
   }
 
   /** Enrôlement après création du PIN validée par le serveur. Remplace un enrôlement précédent du compte. */
-  async enrol(profile: VaultProfile, pin: string): Promise<CryptoKey> {
+  async enrol(profile: VaultProfile, pin: string): Promise<WebKey> {
     if (!/^[0-9]{6}$/.test(pin)) throw new Error('PIN à 6 chiffres attendu');
     const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, [
       'encrypt',
@@ -118,7 +119,7 @@ export class DeviceVault {
     return usable;
   }
 
-  private async unwrap(rec: VaultRecord, pin: string): Promise<CryptoKey> {
+  private async unwrap(rec: VaultRecord, pin: string): Promise<WebKey> {
     const kek = await pinKey(pin, rec.salt, rec.iterations);
     const raw = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: buf(rec.wrapIv) },
@@ -152,14 +153,14 @@ export class DeviceVault {
   }
 
   /** Chiffre et conserve le jeton de rafraîchissement avec K. */
-  async storeRefresh(accountId: string, key: CryptoKey, refreshToken: string): Promise<void> {
+  async storeRefresh(accountId: string, key: WebKey, refreshToken: string): Promise<void> {
     const iv = bytes(12);
     const c = new Uint8Array(
       await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buf(iv) }, key, enc.encode(refreshToken)),
     );
     await this.db.accounts.update(accountId, { refreshIv: iv, refreshCipher: c });
   }
-  async readRefresh(accountId: string, key: CryptoKey): Promise<string | null> {
+  async readRefresh(accountId: string, key: WebKey): Promise<string | null> {
     const rec = await this.db.accounts.get(accountId);
     if (!rec?.refreshIv || !rec.refreshCipher) return null;
     const p = await crypto.subtle.decrypt(

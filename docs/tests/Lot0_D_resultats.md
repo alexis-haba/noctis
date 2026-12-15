@@ -1,99 +1,119 @@
-# Lot 0 — point D, étape 0.11 : interfaces d'accès (résultats intermédiaires)
+# Lot 0 — point D : interfaces d'accès (0.11) et synchronisation hors ligne (0.12)
 
-*15/12/2026. Étape 0.11 réalisée. L'étape 0.12 (synchronisation hors ligne et QR) reste à faire avant la validation du point D. Rien n'est déployé ni publié (D26).*
+*15/12/2026. Étapes 0.11 et 0.12 réalisées, avec les décisions D38 à D40. Les propositions D41 à D44 attendent votre validation. Les essais sur Android et iPhone réels restent à faire avant de valider le point D. Rien n'est déployé ni publié (D26).*
 
 ## 1. Ce qui est livré
 
 | Élément | Contenu |
 |---|---|
-| Design system `packages/ui` | Jetons G2 (Minuit, violet #9747FC, Menthe, Ambre, Corail), police Manrope servie localement, logo D6 vectoriel, 47 icônes au trait. Composants : boutons, champs (téléphone +224, mot de passe avec œil et jauge, code à 6 chiffres), case à cocher, pavé PIN, cartes, listes, badges d'état, étapes d'envoi, montants, bandeaux, état vide, squelette, dialogue de confirmation, notifications, segments, onglets, avatar, navigation basse, barre latérale. |
-| Application `apps/web` | PWA (manifeste et service worker), routeur hors ligne, écrans de la section 3, coque téléphone (navigation basse) et grand écran (barre latérale), catalogue vivant des composants (`#/catalogue`). |
-| Coffre local `packages/sync` | Clé de l'appareil protégée par le PIN (PBKDF2 + AES-GCM), jeton chiffré, compteur d'erreurs hors ligne, blocage après 5 erreurs, rien n'est effacé (D21). |
-| API | Code distinct `SESSION_REPLACED` ; `replacedOtherDevice` à la connexion ; aperçu d'invitation `POST /auth/invitation` (migration 0013) ; `POST /auth/recovery` (réponse honnête, D38). |
-| Visuels | Icônes de l'application générées depuis le seul tracé D6, au modèle de la planche 040. Photo d'ambiance de la maquette 043 **séparée de son logo** : le logo imprimé est effacé, et le logo D6 vectoriel est superposé, net à toute résolution. |
+| Design system `packages/ui` | Jetons G2 (Minuit, violet #9747FC, Menthe, Ambre, Corail), police Manrope servie localement, logo D6 vectoriel, 47 icônes au trait. Composants : boutons, champs (téléphone +224, mot de passe, code à 6 chiffres, **texte sur plusieurs lignes**), pavé PIN, cartes, listes, badges d'état, étapes d'envoi, bandeaux, dialogues, notifications, navigation basse et barre latérale. |
+| Application `apps/web` | PWA (manifeste et service worker), écrans d'accès (0.11), récupération du compte (D38), « Remplacer la session » (D39). Écrans 0.12 : **Synchronisation** (maquette 130), **Mémo de soirée**, **QR d'une saisie**, **Lire un QR**, **Avant de se déconnecter** (maquette 169, droite). |
+| Synchronisation `packages/sync` | Boîte d'envoi chiffrée (AES-GCM, clé du compte protégée par le PIN), saisies **signées par la clé de l'appareil** (ECDSA P-256, non exportable), QR signés, moteur d'envoi avec curseur des changements, transport interchangeable (D9). |
+| API et base | `POST /club/sync`, `GET /club/device-keys`, `POST /device/key` ; table `club.memo` (migration 0015, RLS, append-only) ; récupération du compte, ticket de connexion et fournisseurs de messages (migration 0014). |
 
-## 2. Exigences d'expérience : comment elles sont tenues
+## 2. Décisions D38 à D40 (validées)
 
-| Exigence | Réalisation |
+| Décision | Réalisation |
 |---|---|
-| Identité D6, couleurs, typographie | Un seul tracé du logo pour les icônes, les écrans et le catalogue ; jetons G2 ; Manrope locale (fonctionne hors ligne). |
-| Pas d'élément provisoire | Plus aucun pictogramme provisoire. Les images viennent des maquettes 040 et 043. |
-| Animations discrètes, transitions | Entrée des écrans par glissement de 16 px (sens inversé au retour) ; apparition des icônes ; respect de « réduire les animations » du téléphone. |
-| Retour immédiat | Bouton « occupé » pendant l'envoi ; points du PIN qui se remplissent ; secousse et vibration sur erreur ; notifications de confirmation. |
-| Clavier numérique pour le PIN | Pavé 3 × 4 de 68 px (pouce) ; clavier physique accepté ; le code 2FA ouvre le clavier numérique du téléphone (`inputmode=numeric`, `one-time-code`). |
-| Erreurs dans les formulaires | Message sous le champ concerné, avec icône (numéro, mot de passe, confirmation, PIN, essais restants, blocage avec compte à rebours). |
-| Petits et grands écrans | Vérifié à 320 px, 412 px (Pixel 7) et 1440 px. Aucune barre de défilement horizontale (mesurée). |
-| Cibles tactiles | 48 px minimum ; 56 à 68 px pour les actions principales. |
+| **D38 — Récupération du compte** | Trois méthodes : SMS, e-mail vérifié, procédure assistée (lien remis en personne par le patron). Code valable 5 min, à usage unique, 5 essais, renvoi après 60 s. Une récupération réussie ferme les sessions **sans effacer les saisies en attente**. Fournisseurs versionnés, changeables depuis la plateforme ; fournisseur **simulé** en développement (aucun SMS réel, aucune dépense, refusé en production). Orange Developer (Guinée) est préparé, sans identifiants. |
+| **D39 — « Remplacer la session »** | Confirmation demandée après la vérification des identifiants, seulement si une session existe sur un autre appareil ; l'ancienne session n'est fermée qu'après confirmation (ticket de 2 min, lié à l'appareil). |
+| **D40 — Wi-Fi partagé** | Blocage **par compte** (5 échecs) et seuil **réseau** large (100 échecs) qui ne vise que les appareils inconnus du compte. Une dizaine de collègues sur le même Wi-Fi ne se bloquent plus entre eux. |
 
-## 3. Captures réelles
+## 3. Synchronisation hors ligne (étape 0.12)
 
-Les captures viennent de Chromium, qui parcourt l'application servie en HTTPS local et branchée sur l'API et la base de développement. Elles sont dans [point-D/captures/](point-D/captures/). On les régénère avec `pnpm demo:captures`.
+| Exigence | Réalisation | Preuve |
+|---|---|---|
+| Saisie sans réseau | Identifiant UUIDv7 et numéro de séquence de l'appareil dès la saisie ; état « Sur ce téléphone ». | Test API 1, scénario 13a |
+| **Doubles envois** | Réponse perdue, relance de l'application, opération renvoyée **3 fois → 1 seul effet** (journal d'opérations). | Test API 1 (essai prioritaire du document 04) |
+| **Fermeture forcée** | La base locale est fermée puis rouverte ; les saisies sont intactes et partent une seule fois. Réouverture **sans réseau** grâce au service worker. | Test API 2, scénario 13f |
+| **QR signés** | Le QR contient la saisie signée. Le gérant la vérifie **hors ligne** (clés des appareils en cache) ; relu : « Déjà lue » ; modifié : refusé sur l'appareil **et** par le serveur. | Test API 3, scénario 13b à 13d |
+| **Conflits** | Une saisie transmise par le gérant puis renvoyée par le serveur : enregistrée une fois, marquée « QR », relayée par le gérant. Une saisie d'un autre compte « portée » par un téléphone : mise de côté pour examen (`CARRIED_BY_OTHER`), jamais perdue. | Tests API 3 et 4, scénario 14a, 14b |
+| **Téléphone emprunté** | Une portée et une clé par compte : l'emprunteur ne voit ni ne modifie les saisies du propriétaire ; elles restent et partent à son retour. Une saisie scellée par une autre clé est laissée intacte. | Test API 4 |
+| **Récupération des opérations en attente** | Révocation pendant la coupure : mode « envoi seulement », saisies transmises puis mises en quarantaine (`DEVICE_REVOKED`), affichées « À vérifier ». Session remplacée : l'écran donne le **nombre réel** de saisies restées sur le téléphone. Déconnexion avec saisies en attente : écran « Avant de se déconnecter ». | Test API 5, scénario 13e |
+| Durée hors ligne (D10) | Au-delà de la durée, lecture seule et envoi ; le retour du réseau rétablit la saisie. Décalage de l'horloge mesuré à chaque échange. | Test API 6 |
+| Mise à jour de l'application | Le service worker n'applique une mise à jour qu'une fois la boîte d'envoi vide (D21). | Test API 2 (comptage), `pwa.ts` |
+| Vocabulaire | « Sur ce téléphone » → « Envoyée » → « Reçue » → « À vérifier » ; « Reçue » seulement après l'accusé du serveur. | Captures 13a, 14b |
 
-| Écran demandé | Captures |
-|---|---|
-| Connexion sur ordinateur | [01](point-D/captures/01-connexion-ordinateur.png), avec ses erreurs : [01b](point-D/captures/01b-connexion-ordinateur-erreurs.png) |
-| Connexion sur mobile | [02](point-D/captures/02-connexion-mobile.png), identifiants refusés : [02b](point-D/captures/02b-connexion-mobile-refus.png), petit téléphone de 320 px : [02c](point-D/captures/02c-connexion-petit-telephone.png) |
-| Activation par invitation | Code : [03a](point-D/captures/03a-activation-code.png) ; invitation : [03](point-D/captures/03-activation-invitation.png) ; erreurs : [03b](point-D/captures/03b-activation-erreurs.png) ; prête : [03c](point-D/captures/03c-activation-prete.png) |
-| Création et confirmation du PIN | [04a](point-D/captures/04a-pin-creation.png), [04b](point-D/captures/04b-pin-confirmation.png), codes différents : [04c](point-D/captures/04c-pin-confirmation-differente.png), enregistré : [04d](point-D/captures/04d-pin-enregistre.png) |
-| Déverrouillage par PIN | [05](point-D/captures/05-deverrouillage-pin.png), erreur et essais restants : [05b](point-D/captures/05b-deverrouillage-erreur.png) |
-| Mot de passe oublié | [06](point-D/captures/06-mot-de-passe-oublie.png), réponse actuelle : [06b](point-D/captures/06b-mot-de-passe-oublie-reponse.png) |
-| Téléphone emprunté | Case cochée : [07a](point-D/captures/07a-telephone-emprunte-connexion.png) ; écran : [07](point-D/captures/07-telephone-emprunte.png) ; accueil : [07b](point-D/captures/07b-telephone-emprunte-accueil.png) |
-| Session remplacée | [08](point-D/captures/08-session-remplacee.png). C'est l'ancien téléphone, après la connexion sur le téléphone emprunté. |
-| Connexion hors ligne | [09](point-D/captures/09-connexion-hors-ligne.png), déverrouillage hors ligne : [09b](point-D/captures/09b-deverrouillage-hors-ligne.png), session hors ligne : [09c](point-D/captures/09c-accueil-hors-ligne.png) |
-| Double authentification du Super Admin | Code : [10](point-D/captures/10-double-authentification.png) ; espace plateforme : [10b](point-D/captures/10b-plateforme.png) ; première configuration avec QR : [10c](point-D/captures/10c-configuration-2fa.png)* |
-| Sessions et appareils | [11](point-D/captures/11-sessions-ordinateur.png), [11b](point-D/captures/11b-appareils-ordinateur.png) |
-| Catalogue des composants | [12](point-D/captures/12-catalogue-composants.png) |
+## 4. Scénario : deux appareils pendant une coupure Internet
 
-\* La clé 2FA visible sur la capture 10c appartient à un compte fictif local dont la configuration n'a pas été terminée. Elle est régénérée à chaque configuration et a été effacée après la capture (`demo:setup`) : elle ne permet aucun accès.
+`pnpm demo:scenario` (Chromium réel, API locale, base de développement, club Le Baobab) :
 
-## 4. Comparaison maquettes ↔ interfaces
+1. Le **serveur** (téléphone) et le **gérant principal** (grand écran) se connectent avec leur PIN. La clé publique de chaque téléphone est enregistrée.
+2. **Coupure Internet** sur les deux appareils.
+3. Le serveur saisit deux mémos : « 2 saisies à envoyer », « Le serveur ne les a pas encore reçues » ([13a](point-D/captures/13a-serveur-hors-ligne-2-saisies.png)).
+4. Il affiche le QR signé du premier ([13b](point-D/captures/13b-serveur-qr-signe.png)). Le gérant, **toujours hors ligne**, le lit : signature vérifiée, saisie récupérée ([13c](point-D/captures/13c-gerant-qr-lu-hors-ligne.png)). Relecture : « Déjà lue ». QR modifié : refusé ([13d](point-D/captures/13d-gerant-qr-modifie-refuse.png)).
+5. Le serveur veut se déconnecter : « Avant de se déconnecter », 2 saisies en attente ([13e](point-D/captures/13e-avant-de-se-deconnecter.png)). Il revient au service.
+6. **Fermeture forcée** de l'application ; réouverture **sans réseau** ; PIN : les 2 saisies sont là ([13f](point-D/captures/13f-reouverture-hors-ligne.png)).
+7. Le réseau revient chez le gérant : il transmet le mémo lu par QR ([14a](point-D/captures/14a-gerant-transmet-qr.png)).
+8. Le réseau revient chez le serveur : « 2 saisies reçues », « Aucun envoi en attente » ([14b](point-D/captures/14b-serveur-saisies-recues.png)). Le grand écran du gérant affiche les mémos de la soirée ([14c](point-D/captures/14c-gerant-memos-de-la-soiree.png)).
+9. Vérifications en base : **chaque mémo existe une seule fois** ; le premier est marqué « QR », relayé par le gérant ; le second est arrivé directement du téléphone. Aucune erreur JavaScript.
 
-Les planches sont dans [point-D/comparaisons/](point-D/comparaisons/) : maquette à gauche (cadrage seul, sans retouche), capture réelle à droite.
+## 5. Galerie locale, statuts et secrets
+
+- **Galerie** : [point-D/galerie.html](point-D/galerie.html), à ouvrir dans un navigateur sur ce poste (fichier autonome, rien n'est publié). Elle contient 61 images : 48 captures réelles et 13 comparaisons avec les maquettes. On peut agrandir une image, naviguer avec les flèches ou par balayage, zoomer, et filtrer par statut.
+- **Statuts** affichés sur chaque image : **Terminé** (51), **Simulé** (4 : SMS et e-mails du fournisseur simulé, 06a à 06c et 11d) et **Incomplet** (6) :
+  - accueil provisoire du Lot 0 (04e, 07d, 09c) ;
+  - lien de la procédure assistée (06f) ;
+  - espace plateforme réduit (10b) ;
+  - lecture du QR par la caméra, non essayée hors téléphone réel (13c).
+- **Capture 10c** : la clé 2FA affichée est **fictive** (« NOCTISDEMOFICTIVE… »), substituée pendant la capture. La vraie clé n'apparaît nulle part.
+- **Contrôle automatique des secrets** : chaque capture est refusée si un mot de passe, une clé 2FA, un jeton d'invitation ou un nouveau mot de passe y est visible (texte ou champ non masqué). Résultat : 39 captures vérifiées pour 13 secrets recherchés, aucun visible. Les 9 captures du scénario passent le même contrôle pour les mots de passe.
+
+## 6. Comparaison maquettes ↔ interfaces
 
 | Planche | Maquette | Écarts volontaires |
 |---|---|---|
-| [Connexion ordinateur](point-D/comparaisons/01-connexion-ordinateur.png) | 043 | Photo identique, logo D6 vectoriel séparé ; case « Téléphone emprunté » ajoutée (D35, d'après 161). |
-| [Connexion mobile](point-D/comparaisons/02-connexion-mobile.png) | 162 | Violet G2 et logo D6 au lieu du magenta de G3 (règle d'harmonisation : G2 pour les jetons). |
-| [Activation](point-D/comparaisons/03-activation.png) | 164 | Les deux écrans réunis en un ; pas de code SMS (D11 : SMS réservés à la récupération) ; mot de passe de 15 caractères minimum, avec jauge (D35). |
-| [Création du PIN](point-D/comparaisons/04-creation-pin.png) | 042 | Conforme ; étape de confirmation ajoutée. |
-| [Déverrouillage](point-D/comparaisons/05-deverrouillage.png) | 162 | **6 chiffres** (D11) au lieu de 4 ; essais restants affichés. |
-| [Mot de passe oublié](point-D/comparaisons/06-mot-de-passe-oublie.png) | 042 | Conforme ; l'envoi du SMS attend D38. |
-| [Téléphone emprunté](point-D/comparaisons/07-telephone-emprunte.png) | 169 | Pas d'interrupteur : le mode est choisi à la connexion. La fermeture de l'autre session est signalée **après** la connexion, voir la question ci-dessous. |
-| [Session remplacée](point-D/comparaisons/08-session-remplacee.png) | 128 | La maquette montre le nouvel appareil ; l'interface montre aussi l'ancien. |
-| [Connexion hors ligne](point-D/comparaisons/09-connexion-hors-ligne.png) | 162 | Conforme (badge « Hors ligne », « Connexion requise pour changer de compte »). |
-| [Sessions, grand écran](point-D/comparaisons/10-sessions.png) | 057 | Même barre latérale et même élément actif ; vue « mes sessions ». Le tableau plateforme complet viendra avec le module Super Admin. |
+| [Connexion ordinateur](point-D/comparaisons/01-connexion-ordinateur.png) | 043 | Logo D6 vectoriel ; case « Téléphone emprunté ». |
+| [Connexion mobile](point-D/comparaisons/02-connexion-mobile.png) | 162 | Violet G2 et logo D6 au lieu du magenta G3. |
+| [Activation](point-D/comparaisons/03-activation.png) | 164 | Deux écrans réunis ; pas de SMS (D11) ; 15 caractères minimum (D35). |
+| [Création du PIN](point-D/comparaisons/04-creation-pin.png) | 042 | Étape de confirmation ajoutée. |
+| [Déverrouillage](point-D/comparaisons/05-deverrouillage.png) | 162 | 6 chiffres (D11) ; essais restants. |
+| [Mot de passe oublié](point-D/comparaisons/06-mot-de-passe-oublie.png) | 042 | SMS ou e-mail vérifié ; procédure assistée (D38). |
+| [Remplacer la session](point-D/comparaisons/07-telephone-emprunte.png) | 169 (gauche) | Conforme (D39). |
+| [Session remplacée](point-D/comparaisons/08-session-remplacee.png) | 128 | L'ancien téléphone est montré aussi. |
+| [Connexion hors ligne](point-D/comparaisons/09-connexion-hors-ligne.png) | 162 | Conforme. |
+| [Sessions, grand écran](point-D/comparaisons/10-sessions.png) | 057 | Vue « mes sessions ». |
+| [Synchronisation hors ligne](point-D/comparaisons/13-synchronisation-hors-ligne.png) | 130 (gauche) | « Saisies » au lieu de « commandes » (mémo d'essai, D41) ; bouton QR (D9). |
+| [Synchronisation reçue](point-D/comparaisons/14-synchronisation-recue.png) | 130 (droite) | Conforme. |
+| [Avant de se déconnecter](point-D/comparaisons/15-avant-de-se-deconnecter.png) | 169 (droite) | « Se déconnecter quand même » ajouté (rien n'est effacé, D21). |
 
-## 5. Tests et vérification
+## 7. Tests et vérification
 
-`pnpm verify` est **entièrement vert** : environnement, secrets, formatage, lint, typage, tests (dont l'intégration PostgreSQL) et dépendances.
-
-| Paquet | Tests | Nouveautés de l'étape |
+| Paquet | Tests | Nouveautés |
 |---|---|---|
-| domaine | 49 | — |
-| moteur (`packages/db`) | 77 | — |
-| coffre local (`packages/sync`) | 5 | Bon PIN ; blocage à 5 erreurs, y compris pour le bon PIN ensuite, sans rien effacer ; remise à zéro ; refus d'oublier un compte avec des saisies en attente ; PIN invalide. |
-| API | 43 | `SESSION_REPLACED` (3 tests mis à jour) ; aperçu d'invitation sans numéro de téléphone ; mot de passe oublié. |
-| Parcours de bout en bout (Chromium) | 31 captures | Chaque capture est une étape réelle : activation, PIN, déverrouillage en ligne et hors ligne, téléphone emprunté, remplacement de session, 2FA. |
+| domaine | 49 | Droit du mémo (complément D41). |
+| moteur (`packages/db`) | 77 | Opération `memo.create`, relais QR, saisie portée. |
+| coffre local (`packages/sync`) | 5 | — |
+| API | 65 | **8 essais 0.12 de bout en bout** : moteur réel du téléphone (IndexedDB simulée), transport simulé qui coupe le réseau et perd les réponses, API et PostgreSQL réels. 14 essais D38 à D40. |
+| Parcours Chromium | 48 captures | 39 captures des écrans d'accès, plus le scénario à deux appareils (9 captures, 4 vérifications en base). |
 
-## 6. Démonstration locale
+Le typage, le lint et le formatage sont verts. `pnpm verify` est relancé avant le commit.
+
+## 8. Démonstration locale
 
 ```
 pnpm api:start          # API locale https://127.0.0.1:3180 (base de développement)
-pnpm demo:setup         # comptes fictifs, mots de passe générés dans .local/demo/comptes.json
-pnpm web:build
-pnpm demo:web           # https://127.0.0.1:5180
+pnpm demo:setup         # comptes fictifs (dont le gérant principal), dans .local/demo/comptes.json
+pnpm web:build && pnpm demo:web   # https://127.0.0.1:5180
+pnpm demo:captures      # captures, scénario 0.12, comparaisons, galerie
 ```
 
-Les identifiants de démonstration sont dans `.local/demo/comptes.json`, hors dépôt. Pour essayer sur un téléphone du réseau local, ajoutez `NOCTIS_WEB_HOST=0.0.0.0` et installez sur le téléphone le certificat `noctis-dev-ca.crt` (D30). Ce serveur n'est jamais exposé à Internet.
+## 9. Limites et suites
 
-## 7. Limites et suites
+- **Essais sur Android et iPhone réels**, indispensables avant la validation du point D :
+  - installation de la PWA ;
+  - mode avion et fermeture forcée ;
+  - lecture du QR par la **caméra** : le QR est dense, il faudra vérifier la distance de lecture ;
+  - stockage persistant sur iPhone ;
+  - rendu dans la lumière d'une salle.
+- **Saisie d'essai** : le mémo de soirée (D41) remplace les commandes jusqu'au Lot 1. Le même moteur portera les commandes, les remises et les encaissements.
+- **Durée hors ligne** : 16 h depuis le dernier contact (D42). La règle « fin de soirée + 8 h » de D10 viendra avec les soirées.
+- **Téléphone emprunté** : la clé locale n'est pas protégée par un PIN (D44).
+- **Relais local** : la démonstration passe par le serveur de l'application, déclaré comme relais (D40).
 
-- **Essais sur Android et iPhone réels** : indispensables avant la validation définitive du point D. Ils porteront sur l'installation de la PWA, le clavier numérique, la vibration, le mode avion, la fermeture forcée et le rendu à la lumière d'une salle.
-- **Étape 0.12** : boîte d'envoi chiffrée, synchronisation, QR signés, fermeture forcée, changement de téléphone, reprise après coupure, doublons. L'écran « Session remplacée » affichera alors le nombre réel de saisies en attente ; il n'y en a aucune à l'étape 0.11.
-- **Relais local** : l'API voit toutes les requêtes venir du serveur de démonstration. La limitation des tentatives par adresse IP y est donc commune à tous les téléphones de la démonstration. C'est à régler avec l'hébergement (D13).
-- **Coffre local** : voir [05_Securite.md](../05_Securite.md) §5.5. Le PIN protège contre l'usage opportuniste du téléphone, pas contre une analyse d'un téléphone volé.
+## 10. Questions pour le fondateur
 
-## 8. Questions pour le fondateur
-
-1. **D38 — Mot de passe oublié** : quel fournisseur SMS, quel parcours, et quel repli sans SMS ? Le détail est dans le registre.
-2. **Téléphone emprunté (maquette 169)** : la maquette demande une confirmation « Remplacer la session » **avant** de fermer l'autre téléphone. Aujourd'hui, la connexion ferme l'autre session (S06) et le signale ensuite. Faut-il ajouter cette étape de confirmation ? Elle demande un aller-retour de plus à la connexion.
+1. **D41** : garder le mémo de soirée comme fonction du produit (consignes d'équipe), ou le retirer quand les commandes existeront ?
+2. **D42** : la durée provisoire de 16 h depuis le dernier contact vous convient-elle jusqu'au Lot 1 ?
+3. **D43** : tout membre connecté peut-il relayer un QR, ou seulement les gérants ?
+4. **D44** : les saisies « Reçues » sont effacées du téléphone après 24 h. Ce délai vous convient-il ?

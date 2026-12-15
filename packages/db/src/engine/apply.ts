@@ -46,6 +46,7 @@ import {
   stockTransferSend,
 } from './handlers/stock.ts';
 import { priceSet, txReverse } from './handlers/admin.ts';
+import { memoCreate } from './handlers/memo.ts';
 import { approvalGrant } from './handlers/authorization.ts';
 import {
   deviceRevoke,
@@ -97,6 +98,7 @@ const HANDLERS: Record<OperationType, Handler> = {
   'stock.assign_defaults': stockAssignDefaults,
   'approval.grant': approvalGrant,
   'device.revoke': deviceRevoke,
+  'memo.create': memoCreate,
 };
 
 export type ApplyStatus = 'applied' | 'rejected' | 'quarantined';
@@ -142,7 +144,21 @@ async function stored(c: Client, clubId: string, id: string) {
   return r.rows[0];
 }
 
-export async function applyOperation(pool: pg.Pool, raw: unknown): Promise<ApplyResult> {
+export interface ApplyOptions {
+  /** Étape 0.12 : membre dont l'appareil a transmis cette opération lue par QR (signature déjà vérifiée). */
+  relayedBy?: string;
+  /**
+   * Étape 0.12 : saisie d'une autre personne restée sur l'appareil qui l'envoie (session de son auteur
+   * terminée). Jamais appliquée d'office : quarantaine pour examen (D21).
+   */
+  carried?: boolean;
+}
+
+export async function applyOperation(
+  pool: pg.Pool,
+  raw: unknown,
+  opts: ApplyOptions = {},
+): Promise<ApplyResult> {
   const parsed = envelopeSchema.safeParse(raw);
   if (!parsed.success) {
     const id = (raw as { id?: unknown }).id;
@@ -216,6 +232,7 @@ export async function applyOperation(pool: pg.Pool, raw: unknown): Promise<Apply
         )
       ).rowCount ?? 0) > 0;
     const ctx = new OpContext(c, env);
+    ctx.relayedBy = opts.relayedBy ?? null;
     let status: ApplyStatus = 'applied';
     let result: Record<string, unknown>;
     let errorCode: ErrorCode | null = null;
@@ -227,6 +244,11 @@ export async function applyOperation(pool: pg.Pool, raw: unknown): Promise<Apply
       if (author.rows[0]?.status === 'left')
         throw new OpError('MEMBER_INACTIVE', 'Membre retiré de cet établissement');
       if (revokedDevice) throw new OpError('DEVICE_REVOKED', 'Appareil révoqué');
+      if (opts.carried)
+        throw new OpError(
+          'CARRIED_BY_OTHER',
+          'Saisie restée sur un appareil après la fin de la session de son auteur : à vérifier',
+        );
       if (new Date(env.occurredAt).getTime() - Date.now() > MAX_FUTURE_MS)
         throw new OpError('CLOCK_SKEW', 'Heure de saisie dans le futur');
       if (env.deviceId !== undefined && env.deviceSeq !== undefined) {

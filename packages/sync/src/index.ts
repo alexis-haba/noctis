@@ -1,2 +1,5 @@
-// Moteur de synchronisation hors ligne — étapes 0.11/0.12. Preuve technique préalable : labs/offline-proof (étape 0.3).
+// Synchronisation hors ligne : coffre local (PIN), boîte d'envoi chiffrée, moteur, protocole et QR signés.
 export * from './vault.ts';
+export * from './protocol.ts';
+export * from './outbox.ts';
+export * from './engine.ts';

@@ -71,6 +71,9 @@ importers:
       '@noctis/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@noctis/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -90,6 +93,9 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      fake-indexeddb:
+        specifier: 6.2.9
+        version: 6.2.9
       fastify:
         specifier: 5.12.9
         version: 5.12.9
@@ -213,6 +219,9 @@ importers:
 
   packages/sync:
     dependencies:
+      '@noctis/domain':
+        specifier: workspace:*
+        version: link:../domain
       dexie:
         specifier: 4.4.7
         version: 4.4.7

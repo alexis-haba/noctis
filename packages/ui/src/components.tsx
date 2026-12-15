@@ -13,6 +13,7 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type TextareaHTMLAttributes,
 } from 'react';
 import { OWL_PATH, OWL_VIEWBOX } from './assets/owl-d6.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -162,6 +163,47 @@ export function TextField({ label, icon, hint, error, onValue, end, id, ...rest 
           {...rest}
         />
         {end}
+      </div>
+    </FieldShell>
+  );
+}
+
+/** Champ sur plusieurs lignes (mémo, motif) : même gabarit que TextField, avec compteur si maxLength. */
+export function TextAreaField({
+  label,
+  icon,
+  hint,
+  error,
+  onValue,
+  id,
+  value,
+  maxLength,
+  rows = 3,
+  ...rest
+}: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'value'> & {
+  label: ReactNode;
+  icon?: IconName;
+  hint?: ReactNode;
+  error?: string | null | undefined;
+  value: string;
+  onValue?: (v: string) => void;
+}) {
+  const auto = useId();
+  const fid = id ?? auto;
+  const help = hint ?? (maxLength ? `${String(value.length)} / ${String(maxLength)}` : undefined);
+  return (
+    <FieldShell label={label} hint={help} error={error} id={fid} {...(icon ? { icon } : {})}>
+      <div className="nx-input nx-input--area" data-invalid={error ? 'true' : undefined}>
+        <textarea
+          id={fid}
+          rows={rows}
+          value={value}
+          maxLength={maxLength}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${fid}-err` : help ? `${fid}-hint` : undefined}
+          onChange={(e) => onValue?.(e.target.value)}
+          {...rest}
+        />
       </div>
     </FieldShell>
   );

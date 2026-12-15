@@ -37,9 +37,11 @@ import { PLATFORM_LABEL } from '../lib/device.ts';
 import { useOnline } from '../lib/online.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { useSession } from '../lib/session.tsx';
+import { useSync } from '../lib/sync.tsx';
 
 const NAV: NavEntry[] = [
   { href: '#/accueil', label: 'Accueil', icon: 'home' },
+  { href: '#/envois', label: 'Envois', icon: 'cloudUp' },
   { href: '#/compte', label: 'Compte', icon: 'user' },
   { href: '#/catalogue', label: 'Composants', icon: 'palette' },
 ];
@@ -48,11 +50,17 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
   const s = useSession();
   const online = useOnline();
   const { path, dir } = useRoute();
+  const sync = useSync();
   const current = `#${path}`;
+  const waiting = sync.items.filter((o) => o.status === 'local' || o.status === 'sent').length;
   const name = s.me?.displayName ?? '';
+  const base = NAV.map((e) => (e.href === '#/envois' && waiting ? { ...e, count: waiting } : e));
   const nav = s.platform
-    ? [{ href: '#/plateforme', label: 'Plateforme', icon: 'shield' as const }, ...NAV.slice(1)]
-    : NAV;
+    ? [
+        { href: '#/plateforme', label: 'Plateforme', icon: 'shield' as const },
+        ...base.filter((e) => e.href !== '#/accueil' && e.href !== '#/envois'),
+      ]
+    : base;
   return (
     <div className="nx-shell">
       <Sidebar
@@ -108,7 +116,7 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
   );
 }
 
-function useGuard() {
+export function useGuard() {
   const s = useSession();
   useEffect(() => {
     if (s.ready && !s.tokens)
@@ -119,6 +127,10 @@ function useGuard() {
 
 export function HomeScreen() {
   const s = useGuard();
+  const sync = useSync();
+  const waiting = sync.items.filter((o) => o.status === 'local' || o.status === 'sent').length;
+  const review = sync.items.filter((o) => o.status === 'review').length;
+  const online = useOnline();
   if (!s.me) return null;
   const first = s.me.displayName.replace(/\s*\(fictif\)/, '').split(/\s+/)[0] ?? '';
   return (
@@ -153,11 +165,35 @@ export function HomeScreen() {
               <ListItem
                 icon={<Icon name="cloudUp" />}
                 title="Boîte d’envoi"
-                subtitle="Aucune saisie en attente"
-                end={<StatusBadge status="confirmed" />}
+                subtitle={
+                  sync.status === 'needs_pin'
+                    ? 'PIN requis pour lire et envoyer vos saisies'
+                    : waiting
+                      ? `${String(waiting)} saisie${waiting > 1 ? 's' : ''} sur ce téléphone, en attente d’envoi`
+                      : review
+                        ? `${String(review)} saisie${review > 1 ? 's' : ''} à vérifier`
+                        : 'Aucune saisie en attente'
+                }
+                end={
+                  <StatusBadge status={waiting ? (online ? 'pending' : 'offline') : 'confirmed'} />
+                }
+                onClick={() => go('/envois')}
               />
             </li>
           </ul>
+          <div className="nx-stack" style={{ marginTop: 16 }}>
+            <Button
+              block
+              icon="receipt"
+              disabled={sync.status !== 'ready'}
+              onClick={() => go('/memo')}
+            >
+              Mémo de soirée
+            </Button>
+            <Button variant="secondary" block icon="qr" onClick={() => go('/qr/lire')}>
+              Lire le QR d’un collègue
+            </Button>
+          </div>
         </Card>
       </div>
       <EmptyState icon="sparkle" title="Les écrans de service arrivent avec le Lot 1">
@@ -354,6 +390,8 @@ export function AccountScreen() {
   const [forget, setForget] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
+  const sync = useSync();
+  const waiting = sync.items.filter((o) => o.status === 'local' || o.status === 'sent').length;
 
   const load = () =>
     s
@@ -394,7 +432,11 @@ export function AccountScreen() {
             <p className="nx-subtle">{s.roleLine()}</p>
           </div>
         </div>
-        <Button variant="danger" icon="logout" onClick={() => setLeaving(true)}>
+        <Button
+          variant="danger"
+          icon="logout"
+          onClick={() => (waiting ? go('/avant-deconnexion') : setLeaving(true))}
+        >
           Se déconnecter
         </Button>
       </header>

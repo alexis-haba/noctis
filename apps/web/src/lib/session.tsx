@@ -95,6 +95,12 @@ interface Ctx extends SessionState {
   unlock(accountId: string, pin: string): Promise<{ offline: boolean }>;
   selectClub(clubId: string): Promise<void>;
   logout(): Promise<void>;
+  /** Verrouille sans se déconnecter : le PIN sera redemandé ; rien n'est effacé (maquette 169). */
+  lock(): void;
+  /** Clé du compte (coffre déverrouillé par le PIN) : chiffre les saisies locales ; null avant le PIN. */
+  accountKey: CryptoKey | null;
+  /** Dernier compte de la session (écran « Session remplacée » : saisies restées sur ce téléphone). */
+  lastAccountId: string | null;
   call<T>(path: string, body?: unknown): Promise<T>;
   refreshProfiles(): Promise<void>;
   roleLine(): string;
@@ -116,6 +122,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [replaced, setReplaced] = useState(false);
   const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
   const key = useRef<CryptoKey | null>(null);
+  const [accountKey, setAccountKey] = useState<CryptoKey | null>(null);
+  const setKey = useCallback((k: CryptoKey | null) => {
+    key.current = k;
+    setAccountKey(k);
+  }, []);
+  const [lastAccountId, setLastAccountId] = useState<string | null>(null);
+  useEffect(() => {
+    if (state.me?.accountId) setLastAccountId(state.me.accountId);
+  }, [state.me?.accountId]);
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -141,7 +156,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!(e instanceof ApiFailure)) return;
     if (e.offline) reportNetwork(false);
     if (e.code === 'SESSION_REPLACED') {
-      key.current = null;
+      setKey(null);
       setState(empty);
       sessionStorage.removeItem(PENDING);
       go('/session-remplacee', { replace: true });
@@ -151,7 +166,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       e.code === 'SESSION_PASSWORD_RESET' ||
       e.code === 'ACCOUNT_DISABLED'
     ) {
-      key.current = null;
+      setKey(null);
       setState(empty);
       sessionStorage.removeItem(PENDING);
       go(`/connexion?raison=${e.code}`, { replace: true });
@@ -162,8 +177,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const call = useCallback(
     async <T,>(path: string, body?: unknown): Promise<T> => {
       const s = stateRef.current;
-      const t = s.tokens;
+      let t = s.tokens;
       if (!t) throw new ApiFailure(401, 'UNAUTHENTICATED', 'Authentification requise');
+      // Déverrouillée hors ligne : pas encore de jeton d'accès ; on le renouvelle au retour du réseau.
+      if (!t.accessToken && t.refreshToken) {
+        try {
+          const next = await api<Tokens>('/auth/refresh', {
+            body: { refreshToken: t.refreshToken },
+          });
+          reportNetwork(true);
+          let fresh: SessionState = { ...stateRef.current, tokens: next };
+          try {
+            const me = await api<Me>('/me', { token: next.accessToken });
+            fresh = { ...fresh, me, offline: false };
+          } catch {
+            /* accès limité (appareil retiré…) : on garde l'état local, l'envoi reste possible */
+          }
+          stateRef.current = fresh;
+          await persist(fresh);
+          t = next;
+        } catch (e) {
+          handleAuthError(e);
+          throw e;
+        }
+      }
       try {
         const r = await api<T>(path, {
           token: t.accessToken,
@@ -240,7 +277,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (tokens: Tokens, o: { phone: string; borrowed: boolean; isPlatform: boolean }) => {
       reportNetwork(true);
       if (!o.borrowed) localStorage.setItem(LAST_PHONE, o.phone.replace('+224', ''));
-      key.current = null;
+      setKey(null);
       setReplaced(tokens.replacedOtherDevice === true);
       const isPlatform = o.isPlatform || tokens.scope === 'mfa_setup';
       const s = await loadMe(tokens, isPlatform);
@@ -308,7 +345,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           ...(phone ? { phone } : {}),
         },
       });
-      key.current = null;
+      setKey(null);
       setReplaced(tokens.replacedOtherDevice === true);
       await persist(await loadMe(tokens, false));
     },
@@ -333,7 +370,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         { accountId: s.me.accountId, displayName: s.me.displayName, subtitle: roleLine() },
         pin,
       );
-      key.current = k;
+      setKey(k);
       await vault.storeRefresh(s.me.accountId, k, s.tokens.refreshToken);
       sessionStorage.removeItem(PENDING);
       await refreshProfiles();
@@ -351,7 +388,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         });
         reportNetwork(true);
         const local = await vault.unlock(accountId, pin, max);
-        key.current = local.ok ? local.key : null;
+        setKey(local.ok ? local.key : null);
         const s = await loadMe(tokens, false);
         await persist(s);
         if (local.ok) await vault.storeRefresh(accountId, local.key, tokens.refreshToken);
@@ -395,7 +432,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             remaining: 'remaining' in local ? local.remaining : 0,
           });
         }
-        key.current = local.key;
+        setKey(local.key);
         const refreshToken = (await vault.readRefresh(accountId, local.key)) ?? '';
         setState({
           tokens: {
@@ -438,15 +475,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       /* la session locale est fermée de toute façon */
     }
-    key.current = null;
+    setKey(null);
     sessionStorage.removeItem(PENDING);
     setState(empty);
     go('/connexion', { replace: true });
   }, [call]);
 
+  const lock = useCallback(() => {
+    // Le jeton reste dans le coffre (chiffré par K) ; les saisies restent sur ce téléphone.
+    setKey(null);
+    sessionStorage.removeItem(PENDING);
+    setState(empty);
+    go('/deverrouiller', { replace: true });
+  }, [setKey]);
+
   const value = useMemo<Ctx>(
     () => ({
       ...state,
+      lock,
+      accountKey,
+      lastAccountId,
       ready,
       profiles,
       replacedOtherDevice: replaced,
@@ -466,6 +514,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }),
     [
       state,
+      lock,
+      accountKey,
+      lastAccountId,
       ready,
       profiles,
       replaced,

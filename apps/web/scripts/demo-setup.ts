@@ -85,6 +85,7 @@ const b = fx.clubs.baobab;
 const waiter = person('baobab', b.waiters[0] ?? '');
 const waiter2 = person('baobab', b.waiters[1] ?? '');
 const owner = person('baobab', b.owner);
+const manager = person('baobab', b.headManager);
 const multi = person('prestige', fx.clubs.prestige.owner);
 const accounts: Record<string, Account> = {
   serveur: await withPassword('serveur', 'Serveur — Le Baobab', waiter.accountId, waiter.phone),
@@ -95,6 +96,12 @@ const accounts: Record<string, Account> = {
     waiter2.phone,
   ),
   patron: await withPassword('patron', 'Patron — Le Baobab', owner.accountId, owner.phone),
+  gerant: await withPassword(
+    'gerant',
+    'Gérant principal — Le Baobab',
+    manager.accountId,
+    manager.phone,
+  ),
   multi: await withPassword('multi', 'Patronne de deux clubs', multi.accountId, multi.phone),
   superAdmin: await staff('superAdmin', 'Super Admin (fictif)', '+224699000001', true),
   superAdminNew: await staff(

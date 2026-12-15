@@ -1,0 +1,637 @@
+// Écrans de l'étape 0.12 : Synchronisation (maquette 130), mémo de soirée (saisie d'essai de bout en bout),
+// QR signé d'une saisie (afficher, lire et relayer), « Avant de se déconnecter » (maquette 169, droite).
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  EmptyState,
+  Icon,
+  ListItem,
+  SendSteps,
+  TextAreaField,
+  useToast,
+  type IconName,
+} from '@noctis/ui';
+import type { OpView } from '@noctis/sync';
+import jsQR from 'jsqr';
+import { useEffect, useRef, useState } from 'react';
+import { renderSVG } from 'uqr';
+import { useOnline } from '../lib/online.ts';
+import { go, useRoute } from '../lib/router.tsx';
+import { useSession } from '../lib/session.tsx';
+import { useSync } from '../lib/sync.tsx';
+import { AppShell, useGuard } from './home.tsx';
+
+const time = (ms: number | string) =>
+  new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Africa/Conakry',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(ms));
+
+const STATUS_LABEL: Record<OpView['status'], string> = {
+  local: 'Sur ce téléphone',
+  sent: 'Envoyée',
+  received: 'Reçue',
+  review: 'À vérifier',
+};
+const STATUS_ICON: Record<OpView['status'], IconName> = {
+  local: 'clock',
+  sent: 'cloudUp',
+  received: 'check',
+  review: 'alert',
+};
+const plural = (n: number, one: string, many: string) => `${String(n)} ${n > 1 ? many : one}`;
+
+function describe(op: OpView): string {
+  if (op.type === 'memo.create') {
+    const raw = (op.env.payload as { body?: unknown }).body;
+    const body = typeof raw === 'string' ? raw : '';
+    return `Mémo · ${body.length > 34 ? `${body.slice(0, 33)}…` : body}`;
+  }
+  return op.type;
+}
+const isPending = (o: OpView) => o.status === 'local' || o.status === 'sent';
+
+/** Bandeaux d'état du moteur : lecture seule (D10), envoi seulement (révocation), PIN requis. */
+function SyncBanners() {
+  const sync = useSync();
+  const s = useSession();
+  if (sync.status === 'needs_pin')
+    return (
+      <Banner
+        tone="pending"
+        title="PIN requis pour vos saisies"
+        icon="lock"
+        action={
+          <Button variant="ghost" icon="lock" onClick={() => s.lock()}>
+            Saisir mon PIN
+          </Button>
+        }
+      >
+        Vos saisies sont protégées par votre PIN. Verrouillez puis déverrouillez la session pour les
+        envoyer ou en ajouter.
+      </Banner>
+    );
+  const st = sync.state;
+  if (!st) return null;
+  return (
+    <>
+      {st.mode === 'drain' && (
+        <Banner tone="error" title="Nouvelles saisies bloquées" icon="shield">
+          Cet appareil n’a plus accès au club. Les saisies en attente sont tout de même transmises,
+          pour examen : rien n’est supprimé.
+        </Banner>
+      )}
+      {st.mode !== 'drain' && st.readOnly && (
+        <Banner tone="offline" title="Hors ligne depuis trop longtemps" icon="hourglass">
+          Consultation et envoi seulement. Reconnectez-vous à Internet pour saisir à nouveau.
+        </Banner>
+      )}
+    </>
+  );
+}
+
+function OpRow({ op, onQr }: { op: OpView; onQr?: () => void }) {
+  return (
+    <li>
+      <ListItem
+        icon={
+          <span data-tone={op.status} className="nx-op-icon">
+            <Icon name={STATUS_ICON[op.status]} />
+          </span>
+        }
+        title={describe(op)}
+        subtitle={
+          <>
+            {STATUS_LABEL[op.status]} · {time(op.env.occurredAt)}
+            {op.relayed ? ' · reçue par QR' : ''}
+            {op.status === 'review' && op.message ? ` · ${op.message}` : ''}
+          </>
+        }
+        end={
+          onQr && isPending(op) && !op.relayed ? (
+            <Button variant="ghost" icon="qr" onClick={onQr} aria-label="Afficher le QR">
+              QR
+            </Button>
+          ) : undefined
+        }
+      />
+    </li>
+  );
+}
+
+/** Maquette 130 : état de la boîte d'envoi, saisies une à une, envoi automatique et « Réessayer ». */
+export function SyncScreen() {
+  const s = useGuard();
+  const sync = useSync();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const st = sync.state;
+  const pending = sync.items.filter(isPending);
+  const received = sync.items.filter((o) => o.status === 'received');
+  const review = sync.items.filter((o) => o.status === 'review');
+  const first = (s.me?.displayName ?? '').replace(/\s*\(fictif\)/, '').split(/\s+/)[0] ?? '';
+
+  async function retry() {
+    setBusy(true);
+    const r = await sync.flush();
+    setBusy(false);
+    if (r?.error) toast('pending', 'Toujours hors ligne : vos saisies restent sur ce téléphone');
+    else if (r)
+      toast('confirmed', r.received ? 'Saisies reçues par le serveur' : 'Tout est à jour');
+  }
+
+  return (
+    <AppShell title="Synchronisation">
+      <span className="nx-eyebrow">
+        {first}
+        {sync.scope ? ` · ${sync.scope.clubName}` : ''}
+      </span>
+      <SyncBanners />
+      {sync.status === 'off' ? (
+        <EmptyState icon="cloudOff" title="Choisissez d’abord un club">
+          La boîte d’envoi est propre à chaque club.
+        </EmptyState>
+      ) : (
+        <>
+          <div className="nx-sync-hero" data-tone={pending.length ? 'pending' : 'confirmed'}>
+            <Icon name={pending.length ? 'cloudUp' : 'download'} size={30} />
+            <strong>
+              {pending.length
+                ? `${plural(pending.length, 'saisie', 'saisies')} à envoyer`
+                : plural(received.length, 'saisie reçue', 'saisies reçues')}
+            </strong>
+          </div>
+          {sync.items.length > 0 && (
+            <ul className="nx-list" aria-label="Mes saisies">
+              {sync.items.map((op) => (
+                <OpRow
+                  key={op.id}
+                  op={op}
+                  onQr={() => go(`/qr/afficher?id=${encodeURIComponent(op.id)}`)}
+                />
+              ))}
+            </ul>
+          )}
+          {review.length > 0 && (
+            <Banner
+              tone="pending"
+              title={`${plural(review.length, 'saisie', 'saisies')} à vérifier`}
+            >
+              Reçue{review.length > 1 ? 's' : ''} par le serveur mais mise
+              {review.length > 1 ? 's' : ''} de côté pour examen par un responsable. Rien n’est
+              supprimé.
+            </Banner>
+          )}
+          {pending.length > 0 ? (
+            <>
+              <Banner tone="pending" title="Le serveur ne les a pas encore reçues." icon="alert" />
+              <p className="nx-subtle nx-center">
+                Envoi automatique au retour du réseau. Ne ressaisissez pas ces saisies.
+              </p>
+            </>
+          ) : (
+            <>
+              <Banner tone="confirmed" title="Aucun envoi en attente" />
+              {st?.lastContactAt && (
+                <p className="nx-subtle nx-center">Dernière synchro à {time(st.lastContactAt)}</p>
+              )}
+            </>
+          )}
+          {sync.othersPending > 0 && (
+            <Banner tone="info" title="Saisies d’une autre personne sur ce téléphone">
+              {plural(sync.othersPending, 'saisie', 'saisies')} d’un autre compte, chiffrée
+              {sync.othersPending > 1 ? 's' : ''} : elle{sync.othersPending > 1 ? 's' : ''} partir
+              {sync.othersPending > 1 ? 'ont' : 'a'} à sa prochaine connexion ici.
+            </Banner>
+          )}
+          <div className="nx-stack">
+            <Button
+              size="lg"
+              block
+              icon="receipt"
+              disabled={sync.status !== 'ready' || st?.readOnly === true || st?.mode === 'drain'}
+              onClick={() => go('/memo')}
+            >
+              Nouveau mémo
+            </Button>
+            <Button
+              variant="secondary"
+              block
+              icon="refresh"
+              busy={busy}
+              onClick={() => void retry()}
+            >
+              Réessayer
+            </Button>
+            <Button variant="ghost" block icon="qr" onClick={() => go('/qr/lire')}>
+              Lire le QR d’un collègue
+            </Button>
+          </div>
+        </>
+      )}
+    </AppShell>
+  );
+}
+
+/** Mémo de soirée : saisie d'essai qui traverse toute la chaîne (signature, envoi, flux des collègues). */
+export function MemoScreen() {
+  useGuard();
+  const sync = useSync();
+  const toast = useToast();
+  const [body, setBody] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: { preventDefault(): void }) {
+    e.preventDefault();
+    const text = body.trim();
+    if (!text) {
+      setError('Écrivez le mémo avant de l’enregistrer.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await sync.captureMemo(text);
+      setBody('');
+      toast('pending', 'Sur ce téléphone, en attente d’envoi');
+      go('/envois');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Enregistrement impossible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AppShell title="Mémo de soirée">
+      <header className="nx-stack nx-stack--sm">
+        <span className="nx-eyebrow">{sync.scope?.clubName ?? ''}</span>
+        <h1 className="nx-title">Mémo de soirée</h1>
+        <p className="nx-lead">
+          Note visible par l’équipe. Elle est enregistrée sur ce téléphone, même sans réseau, puis
+          envoyée automatiquement.
+        </p>
+      </header>
+      <SyncBanners />
+      <Card>
+        <form className="nx-stack" onSubmit={(e) => void save(e)} noValidate>
+          <TextAreaField
+            label="Mémo"
+            value={body}
+            onValue={setBody}
+            maxLength={280}
+            rows={4}
+            error={error}
+            placeholder="Ex. : fût de bière à changer au comptoir principal"
+          />
+          <Button
+            type="submit"
+            size="lg"
+            block
+            busy={busy}
+            icon="check"
+            disabled={sync.status !== 'ready'}
+          >
+            Enregistrer
+          </Button>
+        </form>
+      </Card>
+      <Card title="Mémos reçus par le serveur">
+        {sync.feed.length === 0 ? (
+          <EmptyState icon="receipt" title="Aucun mémo pour l’instant" />
+        ) : (
+          <ul className="nx-list">
+            {sync.feed.map((m) => (
+              <li key={m.id}>
+                <ListItem
+                  icon={<Icon name="check" />}
+                  title={m.body}
+                  subtitle={`${m.authorName} · ${time(m.writtenAt)}${m.relayedByName ? ` · transmis par QR par ${m.relayedByName}` : ''}`}
+                  end={<Badge tone="confirmed">Reçu</Badge>}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </AppShell>
+  );
+}
+
+/** QR d'une saisie en attente : un collègue le lit et la transmet ; elle ne sera enregistrée qu'une fois. */
+export function QrShowScreen() {
+  useGuard();
+  const sync = useSync();
+  const { params } = useRoute();
+  const id = params.get('id') ?? '';
+  const [qr, setQr] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const op = sync.items.find((o) => o.id === id);
+  useEffect(() => {
+    sync
+      .qrFor(id)
+      .then(setQr)
+      .catch(() => setError('Saisie introuvable sur ce téléphone.'));
+  }, [id, sync.status]);
+
+  return (
+    <AppShell title="QR de la saisie">
+      <header className="nx-stack nx-stack--sm">
+        <h1 className="nx-title">Transmettre par QR</h1>
+        <p className="nx-lead">
+          Montrez ce code à un gérant connecté : il transmettra cette saisie à votre place. Elle ne
+          sera enregistrée qu’une fois, même si votre téléphone l’envoie aussi.
+        </p>
+      </header>
+      {error ? (
+        <Banner tone="error" title="QR indisponible">
+          {error}
+        </Banner>
+      ) : (
+        <Card>
+          <div className="nx-stack" style={{ alignItems: 'center' }}>
+            {qr && (
+              <div
+                className="nx-qr nx-qr--large"
+                role="img"
+                aria-label="QR signé de la saisie"
+                data-qr={qr}
+                dangerouslySetInnerHTML={{ __html: renderSVG(qr, { border: 2 }) }}
+              />
+            )}
+            {op && (
+              <>
+                <strong>{describe(op)}</strong>
+                <SendSteps step={op.status} />
+              </>
+            )}
+            <p className="nx-subtle nx-center">
+              Signé par ce téléphone : un code modifié est refusé.
+            </p>
+          </div>
+        </Card>
+      )}
+      <Button
+        variant="secondary"
+        block
+        icon="arrowLeft"
+        onClick={() => go('/envois', { back: true })}
+      >
+        Retour aux envois
+      </Button>
+    </AppShell>
+  );
+}
+
+interface Detector {
+  detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
+}
+type DetectorCtor = new (o: { formats: string[] }) => Detector;
+
+/** Lecture d'un QR de saisie : caméra (BarcodeDetector, sinon jsQR) ou collage du texte. */
+export function QrScanScreen() {
+  useGuard();
+  const sync = useSync();
+  const toast = useToast();
+  const video = useRef<HTMLVideoElement>(null);
+  const [camera, setCamera] = useState<'off' | 'on' | 'denied'>('off');
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<{
+    tone: 'confirmed' | 'pending' | 'error';
+    title: string;
+    text: string;
+  } | null>(null);
+  const handled = useRef(new Set<string>());
+
+  async function submit(raw: string) {
+    const value = raw.trim();
+    if (!value || handled.current.has(value)) return;
+    handled.current.add(value);
+    const r = await sync.relay(value);
+    const map = {
+      stored: {
+        tone: 'confirmed',
+        title: 'Saisie récupérée',
+        text: 'Signature vérifiée. Elle part avec vos envois ; le serveur ne l’enregistrera qu’une fois.',
+      },
+      duplicate: {
+        tone: 'pending',
+        title: 'Déjà lue',
+        text: 'Cette saisie est déjà sur ce téléphone : elle ne sera pas comptée deux fois.',
+      },
+      invalid: {
+        tone: 'error',
+        title: 'QR refusé',
+        text: 'Code illisible ou modifié : la signature du téléphone d’origine ne correspond pas.',
+      },
+      other_club: {
+        tone: 'error',
+        title: 'Autre club',
+        text: 'Cette saisie appartient à un autre club.',
+      },
+      unknown_device: {
+        tone: 'error',
+        title: 'Téléphone inconnu',
+        text: 'Le téléphone d’origine n’est pas encore connu ici. Réessayez avec du réseau.',
+      },
+    } as const;
+    const m = map[r.status];
+    setResult({ ...m });
+    toast(
+      m.tone === 'confirmed' ? 'confirmed' : m.tone === 'pending' ? 'pending' : 'error',
+      m.title,
+    );
+  }
+
+  useEffect(() => {
+    if (camera !== 'on') return;
+    let stream: MediaStream | null = null;
+    let timer = 0;
+    const ctl = { stop: false };
+    void (async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+        });
+      } catch {
+        setCamera('denied');
+        return;
+      }
+      const v = video.current;
+      if (!v || ctl.stop) return;
+      v.srcObject = stream;
+      await v.play().catch(() => undefined);
+      const Ctor = (window as unknown as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
+      const detector = Ctor ? new Ctor({ formats: ['qr_code'] }) : null;
+      const canvas = document.createElement('canvas');
+      const tick = async () => {
+        if (ctl.stop || !v.videoWidth) {
+          timer = window.setTimeout(() => void tick(), 250);
+          return;
+        }
+        let found: string | null = null;
+        if (detector) found = (await detector.detect(v).catch(() => []))[0]?.rawValue ?? null;
+        else {
+          canvas.width = v.videoWidth;
+          canvas.height = v.videoHeight;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(v, 0, 0);
+            const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            found = jsQR(img.data, img.width, img.height)?.data ?? null;
+          }
+        }
+        if (found) await submit(found);
+        timer = window.setTimeout(() => void tick(), 300);
+      };
+      void tick();
+    })();
+    return () => {
+      ctl.stop = true;
+      clearTimeout(timer);
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, [camera]);
+
+  return (
+    <AppShell title="Lire un QR">
+      <header className="nx-stack nx-stack--sm">
+        <h1 className="nx-title">Lire le QR d’un collègue</h1>
+        <p className="nx-lead">
+          Sa saisie est vérifiée sur ce téléphone, même sans réseau, puis transmise avec vos envois.
+        </p>
+      </header>
+      <SyncBanners />
+      {result && (
+        <Banner tone={result.tone} title={result.title}>
+          {result.text}
+        </Banner>
+      )}
+      <Card title="Caméra">
+        {camera === 'on' ? (
+          <div className="nx-stack">
+            <video ref={video} className="nx-video" muted playsInline aria-label="Caméra" />
+            <Button variant="secondary" block icon="x" onClick={() => setCamera('off')}>
+              Arrêter la caméra
+            </Button>
+          </div>
+        ) : (
+          <div className="nx-stack">
+            {camera === 'denied' && (
+              <Banner tone="error" title="Caméra indisponible">
+                Autorisez la caméra dans le navigateur, ou collez le contenu du QR ci-dessous.
+              </Banner>
+            )}
+            <Button
+              block
+              icon="qr"
+              disabled={sync.status !== 'ready'}
+              onClick={() => setCamera('on')}
+            >
+              Scanner un QR
+            </Button>
+          </div>
+        )}
+      </Card>
+      <Card title="Ou coller le contenu du QR">
+        <form
+          className="nx-stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handled.current.delete(text.trim());
+            void submit(text);
+          }}
+        >
+          <TextAreaField
+            label="Contenu (commence par NX1:)"
+            value={text}
+            onValue={setText}
+            rows={3}
+          />
+          <Button
+            type="submit"
+            variant="secondary"
+            block
+            disabled={!text.trim() || sync.status !== 'ready'}
+          >
+            Vérifier et récupérer
+          </Button>
+        </form>
+      </Card>
+    </AppShell>
+  );
+}
+
+/** Maquette 169, droite : déconnexion demandée alors que des saisies attendent leur envoi. */
+export function BeforeLogoutScreen() {
+  const s = useSession();
+  const sync = useSync();
+  const online = useOnline();
+  const pending = sync.items.filter(isPending);
+  const borrowed = s.tokens?.sessionKind === 'borrowed';
+  useEffect(() => {
+    if (s.ready && !s.tokens) go('/connexion', { replace: true });
+  }, [s.ready, s.tokens]);
+
+  return (
+    <main className="nx-page nx-screen">
+      <div className="nx-row nx-row--between">
+        <Button
+          variant="ghost"
+          icon="arrowLeft"
+          aria-label="Retour"
+          onClick={() => go('/envois', { back: true })}
+        />
+        {!(online && !s.offline) && (
+          <Badge tone="pending" icon="wifiOff">
+            Hors ligne
+          </Badge>
+        )}
+      </div>
+      <h1 className="nx-title">Avant de se déconnecter</h1>
+      <div className="nx-hero-icon nx-pop" data-tone="pending">
+        <Icon name="cloudOff" />
+      </div>
+      <Banner
+        tone="pending"
+        title={`${plural(pending.length, 'saisie', 'saisies')} en attente`}
+        icon="alertCircle"
+      />
+      <ul className="nx-list">
+        {pending.map((op) => (
+          <OpRow key={op.id} op={op} />
+        ))}
+      </ul>
+      <p className="nx-lead">
+        Ces saisies sont encore sur ce téléphone. Reconnectez-vous à Internet pour les envoyer.
+      </p>
+      <div className="nx-stack">
+        {borrowed ? (
+          <Button size="lg" block icon="qr" onClick={() => go('/envois')}>
+            Transmettre par QR à un gérant
+          </Button>
+        ) : (
+          <Button size="lg" block icon="lock" onClick={() => s.lock()}>
+            Verrouiller maintenant
+          </Button>
+        )}
+        <Button variant="secondary" block onClick={() => go('/accueil', { back: true })}>
+          Retour au service
+        </Button>
+        <Button variant="danger" block icon="logout" onClick={() => void s.logout()}>
+          Se déconnecter quand même
+        </Button>
+      </div>
+      <p className="nx-subtle nx-center nx-row" style={{ justifyContent: 'center', gap: 8 }}>
+        <Icon name="info" size={18} />
+        {borrowed
+          ? 'Elles restent chiffrées ici et partiront à votre prochaine connexion sur ce téléphone.'
+          : 'Les données restent protégées par votre PIN.'}
+      </p>
+    </main>
+  );
+}

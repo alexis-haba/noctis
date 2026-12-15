@@ -5,10 +5,19 @@ import {
   decideFor,
   rightsReport,
   roleAt,
+  securityPolicy,
   withClub,
+  type ApplyOptions,
   type ApplyResult,
 } from '@noctis/db';
-import { fg, waiterPosition } from '@noctis/domain';
+import { envelopeSchema, fg, waiterPosition } from '@noctis/domain';
+import {
+  importPublicKey,
+  verifyEnvelope,
+  type MemoChange,
+  type SyncResponse,
+  type SyncResult,
+} from '@noctis/sync/protocol';
 import type pg from 'pg';
 import { ApiError, forbidden, notFound } from './errors.ts';
 import type { AuthContext } from './identity.ts';
@@ -228,6 +237,152 @@ export class ClubService {
       if (!role) throw notFound();
       return { accountId: m.account_id, role };
     });
+  }
+
+  /**
+   * Étape 0.12 : synchronisation. Chaque opération signée est vérifiée avec la clé publique de son appareil
+   * d'origine, puis appliquée par le moteur (droits revérifiés, idempotence). Trois cas :
+   * - saisie de la personne connectée sur son appareil (cas courant) ;
+   * - saisie d'un autre appareil lue par QR et relayée : appliquée au nom de son auteur, relais noté ;
+   * - saisie d'une autre personne restée sur cet appareil (sa session est finie) : quarantaine (D21).
+   */
+  async sync(
+    auth: AuthContext,
+    ctx: ClubContext,
+    ops: { env: unknown; sig: string }[],
+    cursor: string | null,
+  ): Promise<SyncResponse> {
+    const keys = new Map<string, string | null>();
+    const keyOf = async (deviceId: string) => {
+      if (!keys.has(deviceId)) {
+        const r = await this.pool.query<{ public_key: string | null }>(
+          'SELECT public_key FROM platform.device WHERE id = $1',
+          [deviceId],
+        );
+        keys.set(deviceId, r.rows[0]?.public_key ?? null);
+      }
+      return keys.get(deviceId) ?? null;
+    };
+    const results: SyncResult[] = [];
+    const refuse = (id: string, code: string, message: string) =>
+      results.push({ id, status: 'rejected', errorCode: code, replay: false, message });
+    for (const raw of ops) {
+      const parsed = envelopeSchema.safeParse(raw.env);
+      if (!parsed.success) {
+        const id = (raw.env as { id?: unknown } | null)?.id;
+        refuse(typeof id === 'string' ? id : '', 'VALIDATION', 'Opération illisible');
+        continue;
+      }
+      const env = parsed.data;
+      if (env.clubId !== ctx.clubId) throw notFound();
+      const own = env.deviceId === undefined || env.deviceId === auth.deviceId;
+      const pub = env.deviceId ? await keyOf(env.deviceId) : null;
+      if (pub) {
+        if (!(await verifyEnvelope(pub, env, raw.sig))) {
+          refuse(env.id, 'SIGNATURE_INVALID', 'Signature de l’appareil invalide : contenu modifié');
+          continue;
+        }
+      } else if (!own) {
+        refuse(env.id, 'SIGNATURE_INVALID', 'Appareil d’origine inconnu : signature invérifiable');
+        continue;
+      }
+      const opts: ApplyOptions = {};
+      if (!own) opts.relayedBy = ctx.memberId;
+      else if (env.memberId !== ctx.memberId) opts.carried = true;
+      const r = await applyOperation(this.pool, own ? env : { ...env, source: 'qr' }, opts);
+      const message = r.result['message'];
+      results.push({
+        id: r.id,
+        status: r.status,
+        errorCode: r.errorCode,
+        replay: r.replay,
+        ...(typeof message === 'string' ? { message } : {}),
+      });
+    }
+    const after = /^[0-9]{1,18}$/.test(cursor ?? '') ? Number(cursor) : 0;
+    const changes = await withClub(this.pool, ctx.clubId, (c) =>
+      c.query<{
+        id: string;
+        received_seq: string;
+        body: string;
+        author_id: string;
+        author_name: string;
+        written_at: Date;
+        source: string;
+        relayed_name: string | null;
+      }>(
+        `SELECT m.id, m.received_seq, m.body, m.author_id, a.display_name AS author_name, m.written_at, m.source,
+                r.display_name AS relayed_name
+           FROM club.memo m
+           JOIN club.member a ON a.club_id = m.club_id AND a.id = m.author_id
+           LEFT JOIN club.member r ON r.club_id = m.club_id AND r.id = m.relayed_by
+          WHERE m.club_id = $1 AND m.received_seq > $2
+          ORDER BY m.received_seq LIMIT 200`,
+        [ctx.clubId, after],
+      ),
+    );
+    const items: MemoChange[] = changes.rows.map((m) => ({
+      kind: 'memo',
+      id: m.id,
+      seq: Number(m.received_seq),
+      body: m.body,
+      authorId: m.author_id,
+      authorName: m.author_name,
+      writtenAt: m.written_at.toISOString(),
+      source: m.source,
+      relayedByName: m.relayed_name,
+    }));
+    const p = await securityPolicy(this.pool, new Date(this.now()));
+    return {
+      results,
+      changes: items,
+      cursor: String(items.at(-1)?.seq ?? after),
+      serverTime: this.at(),
+      offlineUntil: new Date(this.now() + p.offlineMaxHours * 3600_000).toISOString(),
+      mode: auth.drainOnly || ctx.status === 'left' ? 'drain' : 'normal',
+    };
+  }
+
+  /** Clés publiques des appareils liés aux membres de l'établissement (vérification des QR hors ligne). */
+  async deviceKeys(ctx: ClubContext): Promise<Record<string, string>> {
+    const r = await withClub(this.pool, ctx.clubId, (c) =>
+      c.query<{ id: string; public_key: string }>(
+        `SELECT DISTINCT d.id, d.public_key
+           FROM club.member m
+           JOIN platform.device_binding b ON b.account_id = m.account_id
+           JOIN platform.device d ON d.id = b.device_id
+          WHERE m.club_id = $1 AND d.public_key IS NOT NULL`,
+        [ctx.clubId],
+      ),
+    );
+    return Object.fromEntries(r.rows.map((x) => [x.id, x.public_key]));
+  }
+
+  /** Clé publique de l'appareil de la session : enregistrée une fois, jamais remplacée en silence. */
+  async registerDeviceKey(auth: AuthContext, publicKey: string): Promise<{ registered: true }> {
+    try {
+      await importPublicKey(publicKey);
+    } catch {
+      throw new ApiError(400, 'VALIDATION', 'Clé publique illisible');
+    }
+    const r = await this.pool.query(
+      `UPDATE platform.device SET public_key = $2, key_registered_at = $3
+        WHERE id = $1 AND public_key IS NULL`,
+      [auth.deviceId, publicKey, new Date(this.now())],
+    );
+    if (!r.rowCount) {
+      const cur = await this.pool.query<{ public_key: string | null }>(
+        'SELECT public_key FROM platform.device WHERE id = $1',
+        [auth.deviceId],
+      );
+      if (cur.rows[0]?.public_key !== publicKey)
+        throw new ApiError(
+          409,
+          'DEVICE_KEY_MISMATCH',
+          'Une autre clé est déjà enregistrée pour cet appareil : faites-le oublier puis reconnectez-le',
+        );
+    }
+    return { registered: true };
   }
 
   async assertCanInvite(ctx: ClubContext, role: string): Promise<void> {

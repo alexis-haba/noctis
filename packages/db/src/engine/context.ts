@@ -42,6 +42,8 @@ export class OpContext {
   readonly contentHash: string;
   /** Opération arrivée après la fin de service de sa soirée (D28). */
   late = false;
+  /** Étape 0.12 : membre dont l'appareil a transmis l'opération lue par QR (null : envoyée par son auteur). */
+  relayedBy: string | null = null;
   private roleCache: permissions.Role | null | undefined;
 
   readonly c: Client;

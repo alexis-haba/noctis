@@ -42,6 +42,11 @@ export const securityPolicySchema = z.strictObject({
   recoveryResetMinutes: bounded(5, 30, 10),
   /** D38 : lien de récupération remis par un responsable (procédure assistée) (min). */
   recoveryAssistedMinutes: bounded(10, 120, 30),
+  /**
+   * D10 : durée de travail hors ligne depuis le dernier contact avec le serveur (h). Au-delà : lecture seule et
+   * envoi. Valeur provisoire « soirée + 8 h » tant que l'heure de fin prévue des soirées n'existe pas (Lot 1).
+   */
+  offlineMaxHours: bounded(1, 48, 16),
   /** D34 : code d'accord à usage unique (min). */
   approvalCodeMinutes: bounded(1, 5, 5),
   /** D34 : confirmation personnelle, liée à l'opération exacte (min). */

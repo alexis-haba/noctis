@@ -101,6 +101,11 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Procédure assistée (lien remis par un responsable, D38) | Déblocage manuel | `assisted` (canal de `recovery`) |
 | Remplacer la session (confirmation, D39) | Forcer la connexion | `replace_session`, `login_ticket` |
 | Fournisseur de messages (SMS, e-mail) | Passerelle | `messaging`, `provider` |
+| Mémo de soirée (note d'équipe, D41) | Message, post-it | `memo` |
+| Synchronisation (envoi de la boîte d'envoi, flux des changements) | Sync, rafraîchissement | `sync`, `cursor` |
+| QR d'une saisie (transmise par un collègue, D43) | Code-barres, ticket | `qr`, `relay`, `relayed_by` |
+| Saisie portée par un autre compte (D43) | Saisie étrangère | `carried`, `CARRIED_BY_OTHER` |
+| Clé de l'appareil (signature des saisies, D43) | Certificat | `device key`, `public_key` |
 | Invitation | Lien d'inscription, parrainage | `invitation` |
 | Appareil, code d'appareil (D12) | Téléphone, terminal | `device`, `short_code` |
 | Session (une seule par compte) | Connexion | `session` |

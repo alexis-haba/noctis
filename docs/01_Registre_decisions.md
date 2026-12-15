@@ -52,6 +52,10 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D38 | Récupération du compte : SMS, e-mail vérifié, procédure assistée | ✅ | 2026-12-15 |
 | D39 | « Remplacer la session » confirmé avant de fermer l'autre session | ✅ | 2026-12-15 |
 | D40 | Limitation des tentatives : par compte et par réseau (Wi-Fi partagé) | ✅ | 2026-12-15 |
+| D41 | Mémo de soirée : opération d'essai de la synchronisation (étape 0.12) | 🟡 | 2026-12-15 |
+| D42 | Durée hors ligne provisoire : 16 h depuis le dernier contact (application de D10) | 🟡 | 2026-12-15 |
+| D43 | QR signés, saisies relayées et saisies « portées » par un autre compte | 🟡 | 2026-12-15 |
+| D44 | Saisies d'un téléphone emprunté et purge après accusé de réception | 🟡 | 2026-12-15 |
 
 ---
 
@@ -411,3 +415,26 @@ Chaque utilisateur consulte aussi ses propres permissions. Dans le code, cette r
 - Réussir sa propre connexion n'efface que le compteur de son compte, jamais celui du réseau.
 - L'adresse d'un téléphone n'est lue dans l'en-tête `X-Forwarded-For` que si elle vient d'un **relais déclaré** (le serveur local de l'application). Un client ne peut donc pas la falsifier.
 - Le PIN reste limité **par appareil** (5 erreurs) ; les liens d'invitation et de récupération, très difficiles à deviner, n'ont qu'une limite réseau large.
+
+## Propositions de l'étape 0.12 (15/12/2026, en attente de validation)
+
+### D41 · Mémo de soirée 🟡
+Pour éprouver la synchronisation de bout en bout avant le Lot 1, une opération simple est ajoutée : le **mémo de soirée** (`memo.create`), une note de 1 à 280 caractères visible par toute l'équipe du club.
+- Droit `e012.ecrire_un_memo_de_soiree` : tous les rôles du club, pas le Super Admin (complément de la matrice, fiche 0.12).
+- Comme toute écriture, il passe par le journal d'opérations ; il est append-only (aucune modification).
+- À confirmer : le garder comme fonction du produit (consignes de soirée) ou le retirer une fois les commandes en place.
+
+### D42 · Durée hors ligne provisoire 🟡
+D10 propose « fin de la soirée en cours + 8 h ». Les soirées n'étant pas encore synchronisées sur l'appareil, l'étape 0.12 applique **16 h depuis le dernier contact avec le serveur** (paramètre `offlineMaxHours`, réglable de 1 à 48 h par le Super Admin). Au-delà : lecture seule et envoi, comme le prévoit D10.
+- La règle complète de D10 sera branchée au Lot 1, avec les soirées.
+
+### D43 · QR signés et saisies relayées 🟡
+- Chaque appareil a une clé de signature (ECDSA P-256) créée sur place, **non exportable** ; sa clé publique est enregistrée une fois. Une autre clé pour le même appareil est refusée.
+- Une saisie peut être montrée en **QR** ; n'importe quel membre connecté du club peut la lire et la transmettre (D9). La signature est vérifiée **sur l'appareil qui lit, même hors ligne**, puis par le serveur. Un QR modifié est refusé.
+- Une saisie relayée garde son auteur ; le serveur note le relais (source « QR », membre qui a transmis). Lue puis renvoyée par plusieurs appareils, elle n'est enregistrée **qu'une fois**.
+- Une saisie d'un autre membre envoyée par la session du propriétaire de l'appareil (téléphone prêté puis repris) est **mise de côté pour examen** (`CARRIED_BY_OTHER`), jamais appliquée en silence ni supprimée.
+
+### D44 · Téléphone emprunté et purge 🟡
+- Sur un téléphone emprunté (pas de PIN), les saisies sont chiffrées par une **clé locale non exportable propre au compte** : elles survivent à une fermeture forcée et partent à la prochaine connexion de ce compte sur ce téléphone. Limite assumée : cette clé n'est pas protégée par un PIN.
+- Les saisies des autres comptes présents sur le téléphone ne sont ni lues ni modifiées ; elles sont seulement comptées.
+- Une saisie « Reçue » (accusé du serveur) est effacée du téléphone après **24 h** ; une saisie non confirmée ne l'est jamais (D21).

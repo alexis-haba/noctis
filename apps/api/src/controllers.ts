@@ -36,12 +36,15 @@ export class HealthController {
 export class AuthController {
   readonly identity: IdentityService;
   readonly recovery: RecoveryService;
+  readonly clubs: ClubService;
   constructor(
     @Inject(IdentityService) identity: IdentityService,
     @Inject(RecoveryService) recovery: RecoveryService,
+    @Inject(ClubService) clubs: ClubService,
   ) {
     this.identity = identity;
     this.recovery = recovery;
+    this.clubs = clubs;
   }
 
   @Public()
@@ -252,6 +255,15 @@ export class AuthController {
     return this.identity.selectClub(auth, b.clubId);
   }
 
+  /** Étape 0.12 : clé publique de signature de cet appareil (QR signés). */
+  @AllowDrain()
+  @Post('device/key')
+  @HttpCode(200)
+  deviceKey(@Auth() auth: AuthContext, @Body() body: unknown) {
+    const b = parse(z.object({ publicKey: z.string().min(40).max(400) }), body);
+    return this.clubs.registerDeviceKey(auth, b.publicKey);
+  }
+
   @Post('device/pin')
   @HttpCode(200)
   setPin(@Auth() auth: AuthContext, @Body() body: unknown) {
@@ -337,6 +349,35 @@ export class ClubController {
     const ctx = await this.clubs.context(auth);
     if (nightId !== undefined && !uuid.safeParse(nightId).success) throw notFound();
     return this.clubs.position(ctx, nightId);
+  }
+
+  /**
+   * Étape 0.12 : envoi des saisies signées et flux de changements. Ouverte aussi en mode « envoi seulement »
+   * (appareil révoqué, membre retiré) : les saisies en attente sont reçues puis examinées, jamais perdues.
+   */
+  @AllowDrain()
+  @Post('sync')
+  @HttpCode(200)
+  async sync(@Auth() auth: AuthContext, @Body() body: unknown) {
+    const b = parse(
+      z.object({
+        operations: z.array(z.object({ env: z.unknown(), sig: z.string().max(200) })).max(100),
+        cursor: z.string().max(20).nullable().default(null),
+      }),
+      body,
+    );
+    const ctx = await this.clubs.context(auth, { allowLeft: true });
+    return this.clubs.sync(
+      auth,
+      ctx,
+      b.operations.map((o) => ({ env: o.env, sig: o.sig })),
+      b.cursor,
+    );
+  }
+
+  @Get('device-keys')
+  async deviceKeys(@Auth() auth: AuthContext) {
+    return { keys: await this.clubs.deviceKeys(await this.clubs.context(auth)) };
   }
 
   @AllowDrain()

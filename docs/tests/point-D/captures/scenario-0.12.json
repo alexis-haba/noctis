@@ -1,0 +1,52 @@
+{
+  "when": "2026-12-15T12:01:30.875Z",
+  "steps": [
+    "Serveur et gérant connectés, clés des téléphones enregistrées",
+    "✔ Service worker actif sur le téléphone du serveur (application disponible hors ligne)",
+    "Coupure Internet sur les deux appareils",
+    "✔ QR signé affiché par le téléphone du serveur",
+    "✔ Relecture du même QR : « Déjà lue », stockée une seule fois",
+    "✔ Chaque mémo enregistré une seule fois en base",
+    "✔ Le premier mémo est marqué « QR », relayé par le gérant",
+    "✔ Le second mémo est arrivé directement du téléphone du serveur",
+    "✔ Aucune erreur JavaScript (0)"
+  ],
+  "shots": [
+    {
+      "file": "13a-serveur-hors-ligne-2-saisies.png",
+      "title": "Serveur hors ligne : 2 saisies sur ce téléphone"
+    },
+    {
+      "file": "13b-serveur-qr-signe.png",
+      "title": "QR signé d’une saisie en attente"
+    },
+    {
+      "file": "13c-gerant-qr-lu-hors-ligne.png",
+      "title": "Gérant hors ligne : QR vérifié, saisie récupérée"
+    },
+    {
+      "file": "13d-gerant-qr-modifie-refuse.png",
+      "title": "QR modifié : signature invalide, refusé"
+    },
+    {
+      "file": "13e-avant-de-se-deconnecter.png",
+      "title": "Avant de se déconnecter : 2 saisies en attente"
+    },
+    {
+      "file": "13f-reouverture-hors-ligne.png",
+      "title": "Fermeture forcée, réouverture hors ligne : rien n’est perdu"
+    },
+    {
+      "file": "14a-gerant-transmet-qr.png",
+      "title": "Retour du réseau (gérant) : mémo transmis par QR"
+    },
+    {
+      "file": "14b-serveur-saisies-recues.png",
+      "title": "Retour du réseau (serveur) : 2 saisies reçues, aucune en double"
+    },
+    {
+      "file": "14c-gerant-memos-de-la-soiree.png",
+      "title": "Grand écran du gérant : les mémos de la soirée"
+    }
+  ]
+}

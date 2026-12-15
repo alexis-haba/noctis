@@ -2,7 +2,7 @@
 // Un seul fichier, à ouvrir dans un navigateur depuis le disque : aucune publication (D26).
 // Chaque écran porte un statut : Terminé, Simulé (fonction réelle, envoi simulé) ou Incomplet.
 // Usage : node apps/web/scripts/gallery.ts (après demo:captures)
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,7 +33,7 @@ const STATUS: Record<string, [Status, string]> = {
   '11d': ['simulated', 'Vérification réelle de l’adresse ; e-mail simulé.'],
   '04e': [
     'partial',
-    'Accueil provisoire du Lot 0 : le service (commandes, encaissements) arrive au Lot 1. Boîte d’envoi branchée à l’étape 0.12.',
+    'Accueil provisoire du Lot 0 : le service (commandes, encaissements) arrive au Lot 1. La boîte d’envoi y est réelle depuis l’étape 0.12.',
   ],
   '07d': ['partial', 'Accueil provisoire du Lot 0 (voir 04e).'],
   '09c': ['partial', 'Accueil provisoire du Lot 0 (voir 04e).'],
@@ -42,6 +42,14 @@ const STATUS: Record<string, [Status, string]> = {
     'Espace plateforme réduit aux paramètres de sécurité ; le module Super Admin complet est prévu plus tard.',
   ],
   '10c': ['done', 'Clé 2FA FICTIVE affichée pour la capture (la vraie clé n’apparaît nulle part).'],
+  '13a': [
+    'done',
+    'Synchronisation réelle (signature, chiffrement, envoi). Saisie d’essai : mémo de soirée ; les commandes arrivent au Lot 1.',
+  ],
+  '13c': [
+    'partial',
+    'Vérification réelle de la signature, hors ligne. Le scénario colle le texte du QR : la lecture par la caméra reste à essayer sur téléphones réels.',
+  ],
 };
 
 function groupOf(file: string): string {
@@ -60,8 +68,8 @@ function groupOf(file: string): string {
       '10': 'Super Admin',
       '11': 'Compte',
       '12': 'Composants',
-      '13': 'Hors ligne (0.12)',
-      '14': 'Hors ligne (0.12)',
+      '13': 'Scénario 0.12 : deux appareils, coupure Internet',
+      '14': 'Scénario 0.12 : deux appareils, coupure Internet',
     }[n] ?? 'Autres'
   );
 }
@@ -70,6 +78,13 @@ const shots = JSON.parse(readFileSync(join(DIR, 'captures/index.json'), 'utf8'))
   file: string;
   title: string;
 }[];
+// Scénario 0.12 (deux appareils pendant une coupure) : captures ajoutées si le scénario a été joué.
+const scenario = join(DIR, 'captures/scenario-0.12.json');
+if (existsSync(scenario))
+  shots.push(
+    ...(JSON.parse(readFileSync(scenario, 'utf8')) as { shots: { file: string; title: string }[] })
+      .shots,
+  );
 const pairs = JSON.parse(readFileSync(join(DIR, 'comparaisons/index.json'), 'utf8')) as {
   file: string;
   title: string;

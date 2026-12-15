@@ -126,6 +126,14 @@ L'heure déclarée par un téléphone **date** une saisie (date métier, rapport
 - **Fournisseur simulé** : il écrit les codes en clair dans `.local/messages/` (poste de développement, hors dépôt). Il est refusé en production.
 - **Wi-Fi partagé** : un attaquant présent sur le même réseau ne peut plus bloquer tout le personnel. Il ne bloque que les comptes qu'il vise (protection par compte) ; au-delà du seuil réseau, ses propres appareils inconnus sont refusés, et les téléphones habituels passent toujours. L'adresse n'est lue dans `X-Forwarded-For` que si elle vient d'un relais déclaré.
 
+### 5.7 Synchronisation hors ligne et QR signés (étape 0.12, D43, D44)
+
+- **Signature** : chaque saisie est signée par une clé ECDSA P-256 créée sur l'appareil et **non exportable**. Le serveur ne connaît que la clé publique, enregistrée une seule fois ; une autre clé pour le même appareil est refusée. Un QR modifié est rejeté sur l'appareil qui le lit, même hors ligne, puis par le serveur.
+- **Ce que la signature ne fait pas** : elle prouve l'appareil d'origine, pas la personne. Un téléphone compromis (§5.3) peut signer ce qu'il veut. Les droits restent donc vérifiés par le serveur, et une saisie « portée » par le compte d'un autre membre est mise de côté pour examen.
+- **Chiffrement local** : les saisies et le flux des changements sont chiffrés (AES-GCM) par la clé du compte, protégée par le PIN (§5.5). Sur un téléphone emprunté, la clé locale du compte n'est pas protégée par un PIN : elle protège contre la lecture directe des fichiers, pas contre l'usage du navigateur ouvert.
+- **Conservation** : une saisie non confirmée n'est jamais effacée, y compris en cas de révocation, de déconnexion, de remplacement de session ou de mise à jour (D21). Les saisies d'un appareil révoqué sont reçues et mises en quarantaine.
+- **QR** : il contient la saisie en clair (pas de secret, pas de jeton). À montrer seulement à un collègue du club.
+
 ## 6. Signaler un problème de sécurité
 
 Pendant le développement, une faille découverte est notée immédiatement dans `docs/tests/securite.md` (date, gravité, correction) et corrigée avant la suite du lot. Une faille critique interrompt le lot.

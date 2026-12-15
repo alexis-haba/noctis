@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ApiFailure, errorText } from '../lib/api.ts';
 import { PLATFORM_LABEL, ROLE_LABEL } from '../lib/device.ts';
 import { useOnline } from '../lib/online.ts';
+import { outbox } from '../lib/outbox.ts';
 import { go } from '../lib/router.tsx';
 import { useSession, vault } from '../lib/session.tsx';
 import { AuthLayout, SessionNote } from './layout.tsx';
@@ -131,6 +132,12 @@ export function BorrowedScreen() {
 
 export function ReplacedScreen() {
   const online = useOnline();
+  const s = useSession();
+  // Saisies du compte restées sur ce téléphone (comptage sans clé : elles restent chiffrées, D21).
+  const [pending, setPending] = useState<number | null>(null);
+  useEffect(() => {
+    void outbox.unconfirmed(s.lastAccountId ? { accountId: s.lastAccountId } : {}).then(setPending);
+  }, [s.lastAccountId]);
   return (
     <AuthLayout hero="compact" foot={<SessionNote />}>
       <div className="nx-hero-icon nx-pop" data-tone="pending">
@@ -147,8 +154,18 @@ export function ReplacedScreen() {
         <ListItem
           icon={<Icon name="smartphone" />}
           title="Ce téléphone"
-          subtitle="Aucune saisie en attente : rien n’est perdu."
-          end={<Badge tone="confirmed">À jour</Badge>}
+          subtitle={
+            pending
+              ? `${String(pending)} saisie${pending > 1 ? 's' : ''} en attente, conservée${pending > 1 ? 's' : ''} ici : elle${pending > 1 ? 's' : ''} partir${pending > 1 ? 'ont' : 'a'} à votre reconnexion.`
+              : 'Aucune saisie en attente : rien n’est perdu.'
+          }
+          end={
+            pending ? (
+              <Badge tone="pending">En attente</Badge>
+            ) : (
+              <Badge tone="confirmed">À jour</Badge>
+            )
+          }
         />
       </Card>
       <Banner tone="info" title="Ce n’était pas vous ?">

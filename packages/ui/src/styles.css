@@ -355,6 +355,21 @@ textarea {
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+.nx-input--area {
+  align-items: stretch;
+}
+.nx-input textarea {
+  flex: 1;
+  min-width: 0;
+  padding: var(--nx-s3) var(--nx-s4);
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  font-size: var(--nx-fs-lg);
+  line-height: 1.45;
+}
+.nx-input textarea::placeholder,
 .nx-input input::placeholder {
   color: var(--nx-text-subtle);
   font-weight: 500;
@@ -1647,4 +1662,36 @@ button.nx-item:hover {
 .nx-auth,
 .nx-shell {
   overflow-x: clip;
+}
+
+/* ---------------------------------------------------------- synchronisation (0.12, maquette 130) */
+.nx-sync-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s4);
+  min-height: var(--nx-touch-lg);
+  padding: var(--nx-s3) var(--nx-s5);
+  border-radius: var(--nx-r-lg);
+  background: linear-gradient(90deg, var(--nx-violet-600), var(--nx-violet-400));
+  color: #fff;
+  font-size: var(--nx-fs-lg);
+  box-shadow: 0 8px 28px rgb(151 71 252 / 0.28);
+}
+.nx-sync-hero svg {
+  flex: none;
+}
+.nx-op-icon {
+  display: grid;
+  place-items: center;
+}
+.nx-op-icon[data-tone='local'],
+.nx-op-icon[data-tone='sent'],
+.nx-op-icon[data-tone='review'] {
+  color: var(--nx-amber);
+}
+.nx-op-icon[data-tone='received'] {
+  color: var(--nx-mint);
+}
+.nx-qr--large {
+  width: min(100%, 360px);
 }

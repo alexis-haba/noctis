@@ -41,6 +41,22 @@ export const SUPPLEMENT: readonly MatrixRow[] = [
     conditions:
       'Chacun consulte les siens. Associé : sur délégation expresse du patron. Gérant principal : en lecture seule, pour son équipe (serveurs et gérants).',
   },
+  {
+    key: 'e012.ecrire_un_memo_de_soiree',
+    fiche: 'D41',
+    domain: 'Soirée',
+    action: 'Écrire un mémo de soirée (opération d’essai de la synchronisation, D41)',
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Oui',
+      manager: 'Oui',
+      waiter: 'Oui',
+    },
+    plan: 'Toutes',
+    conditions:
+      'Proposition D41 (étape 0.12) : éprouve la chaîne hors ligne sans attendre le Lot 1. Aucune incidence sur l’argent ni le stock.',
+  },
 ];
 
 export const MATRIX: readonly MatrixRow[] = [...matrix, ...SUPPLEMENT];

@@ -242,6 +242,12 @@ export const PAYLOADS = {
     validMinutes: z.number().int().min(1).max(15).default(15),
   }),
   'device.revoke': z.object({ deviceId: anyId, reason }),
+  // Étape 0.12 : mémo de soirée, opération de démonstration de la chaîne hors ligne (saisie, QR, envoi).
+  'memo.create': z.object({
+    memoId: id,
+    body: z.string().trim().min(1).max(280),
+    nightId: anyId.optional(),
+  }),
   'tab.transfer': z.object({
     tabTransferId: id,
     tabId: id,
@@ -343,5 +349,9 @@ export const ERROR_CODES = [
   'RIGHTS_CHANGED',
   'DEVICE_REVOKED',
   'APPROVAL_MISSING',
+  /** Étape 0.12 : saisie d'une autre personne restée sur cet appareil après la fin de sa session (à vérifier). */
+  'CARRIED_BY_OTHER',
+  /** Étape 0.12 : signature de l'appareil d'origine absente ou invalide (contenu modifié). */
+  'SIGNATURE_INVALID',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

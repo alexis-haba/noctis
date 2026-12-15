@@ -102,6 +102,30 @@ const PAIRS: Pair[] = [
     shot: '11-sessions-ordinateur.png',
     note: 'Barre latérale et élément actif violet de 057 ; vue « mes sessions » (la vue plateforme complète viendra avec le module Super Admin).',
   },
+  {
+    file: '13-synchronisation-hors-ligne',
+    title: 'Synchronisation hors ligne (0.12)',
+    mock: '130_Synchronisation_Noctis_hors_ligne_et_en_ligne.png',
+    crop: [160, 0, 570, 1024],
+    shot: '13a-serveur-hors-ligne-2-saisies.png',
+    note: 'Conforme à 130 : « 2 saisies à envoyer », une ligne par saisie « Sur ce téléphone », « Le serveur ne les a pas encore reçues », Réessayer. Saisie d’essai : mémo de soirée (les commandes arrivent au Lot 1). Bouton QR ajouté (D9).',
+  },
+  {
+    file: '14-synchronisation-recue',
+    title: 'Synchronisation au retour du réseau (0.12)',
+    mock: '130_Synchronisation_Noctis_hors_ligne_et_en_ligne.png',
+    crop: [800, 0, 570, 1024],
+    shot: '14b-serveur-saisies-recues.png',
+    note: 'Conforme à 130 : « 2 saisies reçues », coches, « Aucun envoi en attente », heure de la dernière synchro. « Reçue » seulement après l’accusé du serveur.',
+  },
+  {
+    file: '15-avant-de-se-deconnecter',
+    title: 'Avant de se déconnecter (0.12)',
+    mock: '169_Deux_etats_du_telephone_emprunte.png',
+    crop: [800, 60, 560, 930],
+    shot: '13e-avant-de-se-deconnecter.png',
+    note: 'Conforme à 169 (droite) : saisies en attente, « Verrouiller maintenant », « Retour au service », données protégées par le PIN. Ajout : « Se déconnecter quand même » (rien n’est effacé, D21).',
+  },
 ];
 
 const { chromium } = await import('playwright-core');
