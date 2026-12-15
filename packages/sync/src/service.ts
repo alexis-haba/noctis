@@ -1,0 +1,220 @@
+/**
+ * Lot 1 : vue « service » d'une soirée, lue par l'API et gardée (chiffrée) sur l'appareil pour travailler
+ * hors ligne. Montants en francs guinéens entiers ; quantités entières. Aucune donnée personnelle hors du
+ * nom affiché des membres.
+ */
+import type { BillLine, LineStatus } from '@noctis/domain';
+
+export type Role = 'owner' | 'partner' | 'head_manager' | 'manager' | 'waiter';
+
+export interface ServiceNight {
+  id: string;
+  label: string;
+  businessDate: string;
+  status: 'operating' | 'service_ended' | 'closed_provisional' | 'closed_final';
+  openedAt: string;
+  openedByName: string;
+  openingMode: 'manager' | 'designated_waiter' | 'exceptional';
+}
+
+export interface ServiceCounter {
+  id: string;
+  name: string;
+  shift: { id: string; holderId: string; holderName: string; openedAt: string } | null;
+}
+
+export interface ServiceArea {
+  id: string;
+  name: string;
+  sort: number;
+  active: boolean;
+}
+
+export interface ServiceTable {
+  id: string;
+  label: string;
+  areaId: string;
+  vipSectionId: string | null;
+  capacity: number | null;
+  active: boolean;
+}
+
+export interface PriceRule {
+  scope: 'general' | 'area' | 'vip';
+  scopeId: string | null;
+  priceFg: number;
+}
+
+export interface CatalogItem {
+  formatId: string;
+  productId: string;
+  name: string;
+  category: string;
+  format: string;
+  prices: PriceRule[];
+  /** Unités libres à l'étagère du comptoir (null : comptoir inconnu). */
+  freeUnits: number | null;
+}
+
+export interface ServiceLine extends BillLine {
+  orderId: string;
+  tabId: string | null;
+  counterId: string;
+  productId: string;
+  formatId: string;
+  name: string;
+  status: LineStatus;
+  reservedQty: number;
+  deliveredQty: number;
+  refuseReason: string | null;
+  decidedBy: string | null;
+  decidedByName: string | null;
+}
+
+export interface ServiceOrder {
+  id: string;
+  number: number;
+  kind: 'table' | 'direct';
+  tabId: string | null;
+  counterId: string;
+  waiterId: string;
+  waiterName: string;
+  occurredAt: string;
+  capturedOffline: boolean;
+  /** Voie d'arrivée : application, ou QR relayé par un collègue. */
+  source: 'app' | 'qr' | 'paper_backup' | 'server';
+}
+
+export interface ServiceTab {
+  id: string;
+  number: number;
+  tableId: string | null;
+  customerLabel: string | null;
+  holderId: string;
+  holderName: string;
+  status: 'open' | 'closed';
+  openedAt: string;
+  /** Lignes visibles (titulaire, comptoir, supervision) ; sinon seulement l'occupation de la table. */
+  detail: boolean;
+  billedFg: number;
+  pendingFg: number;
+  paidFg: number;
+  dueFg: number;
+}
+
+export interface CancelRequestView {
+  id: string;
+  lineId: string;
+  qty: number;
+  reason: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt: string;
+  status: 'pending' | 'approved' | 'declined';
+  decidedByName: string | null;
+  declineReason: string | null;
+}
+
+export interface TransferView {
+  id: string;
+  kind: 'cash_handover' | 'safe_deposit';
+  declaredBy: string;
+  declaredByName: string;
+  toShiftId: string | null;
+  amountDeclaredFg: number;
+  amountReceivedFg: number | null;
+  varianceFg: number | null;
+  status: 'declared' | 'received' | 'to_review';
+  declaredAt: string;
+  receivedAt: string | null;
+  receivedByName: string | null;
+  note: string | null;
+}
+
+export interface PaymentView {
+  id: string;
+  tabId: string | null;
+  orderId: string | null;
+  method: string;
+  amountFg: number;
+  receivedBy: string;
+  receivedByName: string;
+  shiftId: string | null;
+  status: string;
+  occurredAt: string;
+}
+
+export interface WaiterSummary {
+  memberId: string;
+  name: string;
+  billedFg: number;
+  /** Espèces encaissées et encore détenues par le serveur (S14). */
+  heldFg: number;
+  inTransitFg: number;
+}
+
+export interface Supervision {
+  salesFg: number;
+  drawersFg: number;
+  heldByWaitersFg: number;
+  inTransitFg: number;
+  cashVarianceFg: number;
+  pendingLines: number;
+  toDeliverLines: number;
+  openTabs: number;
+  occupiedTables: number;
+  waiters: WaiterSummary[];
+}
+
+export interface ServiceCaps {
+  /** Ouvrir la soirée (gérant, patron, ou serveur désigné en mission d'ouverture). */
+  openNight: boolean;
+  /** Ouvrir un poste à un comptoir (« ouvrir sa caisse »). */
+  openShift: boolean;
+  takeOrders: boolean;
+  /** Travailler au comptoir : file, acceptation, remise, vente directe, encaissement, remises d'argent. */
+  counter: boolean;
+  supervise: boolean;
+  configure: boolean;
+}
+
+export interface ServiceSnapshot {
+  stamp: string;
+  serverTime: string;
+  me: { memberId: string; name: string; role: Role | null; missions: string[] };
+  caps: ServiceCaps;
+  night: ServiceNight | null;
+  myShift: { id: string; counterId: string } | null;
+  counters: ServiceCounter[];
+  areas: ServiceArea[];
+  tables: ServiceTable[];
+  catalog: CatalogItem[];
+  tabs: ServiceTab[];
+  orders: ServiceOrder[];
+  lines: ServiceLine[];
+  cancelRequests: CancelRequestView[];
+  transfers: TransferView[];
+  payments: PaymentView[];
+  /** Serveur : espèces détenues et à remettre (D33). */
+  position: { heldFg: number; inTransitFg: number } | null;
+  supervision: Supervision | null;
+  /** Gérant à son comptoir : ventes du comptoir, espèces de sa caisse, reste à encaisser (maquette 091). */
+  myCounter: { salesFg: number; drawerFg: number; toCollectFg: number } | null;
+  /** Équipe active (nom et rôle) : supervision et comptoir seulement. */
+  staff: { memberId: string; name: string; role: Role }[];
+}
+
+/** Tarif affiché pour une table : carré VIP > espace > tarif général (même ordre que le moteur, S34). */
+export function displayPrice(
+  item: CatalogItem,
+  table: Pick<ServiceTable, 'areaId' | 'vipSectionId'> | null,
+): number | null {
+  const pick = (scope: PriceRule['scope'], id: string | null) =>
+    item.prices.find((p) => p.scope === scope && p.scopeId === id)?.priceFg;
+  return (
+    (table?.vipSectionId ? pick('vip', table.vipSectionId) : undefined) ??
+    (table ? pick('area', table.areaId) : undefined) ??
+    pick('general', null) ??
+    null
+  );
+}

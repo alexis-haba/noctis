@@ -335,8 +335,14 @@ export class Outbox {
   }
 
   /** Téléphone emprunté, fin de session : copies locales du flux (données du club) effacées pour ce compte. */
+  /** Fin d'une session empruntée : flux du club et vues de service copiées (chiffrées) effacés. */
   async purgeFeed(scope: string): Promise<void> {
     await this.db.feed.where('scope').equals(scope).delete();
+    await this.db.meta
+      .where('key')
+      .startsWith('view:')
+      .and((m) => m.key.endsWith(`:${scope}`))
+      .delete();
   }
 
   // ---------------------------------------------------------------- flux de changements (chiffré)

@@ -17,6 +17,8 @@ import { OpContext } from './context.ts';
 import { OpError, fromPg } from './errors.ts';
 import {
   lineCancel,
+  lineCancelDecline,
+  lineCancelRequest,
   lineDecide,
   lineDeliver,
   orderCreate,
@@ -47,6 +49,7 @@ import {
 } from './handlers/stock.ts';
 import { priceSet, txReverse } from './handlers/admin.ts';
 import { memoCreate } from './handlers/memo.ts';
+import { areaSave, tableSave } from './handlers/config.ts';
 import { approvalGrant } from './handlers/authorization.ts';
 import {
   deviceRevoke,
@@ -78,6 +81,10 @@ const HANDLERS: Record<OperationType, Handler> = {
   'line.decide': lineDecide,
   'line.deliver': lineDeliver,
   'line.cancel': lineCancel,
+  'line.cancel_request': lineCancelRequest,
+  'line.cancel_decline': lineCancelDecline,
+  'area.save': areaSave,
+  'table.save': tableSave,
   'sale.direct': saleDirect,
   'payment.record': paymentRecord,
   'payment.confirm': paymentConfirm,

@@ -124,7 +124,34 @@ export const PAYLOADS = {
       .min(1)
       .max(50),
   }),
-  'line.cancel': z.object({ cancellationId: id, lineId: id, qty, reason }),
+  /** S19 : requestId rattache l'annulation à la demande du serveur qu'elle valide (gérant d'origine). */
+  'line.cancel': z.object({
+    cancellationId: id,
+    lineId: id,
+    qty,
+    reason,
+    requestId: id.optional(),
+  }),
+  /** S19 : le serveur demande l'annulation d'une ligne déjà acceptée ; rien ne bouge avant la validation. */
+  'line.cancel_request': z.object({ requestId: id, lineId: id, qty, reason }),
+  /** S19 : le gérant d'origine refuse la demande, avec un motif renvoyé au serveur. */
+  'line.cancel_decline': z.object({ requestId: id, reason }),
+  /** D46 : espace de la salle (créé ou modifié ; désactivé, jamais supprimé). */
+  'area.save': z.object({
+    areaId: anyId,
+    name: z.string().trim().min(1).max(60),
+    sort: z.number().int().min(0).max(999),
+    active: z.boolean(),
+  }),
+  /** D46 : table ordinaire ou VIP d'un espace (désactivée, jamais supprimée). */
+  'table.save': z.object({
+    tableId: anyId,
+    areaId: anyId,
+    label: z.string().trim().min(1).max(20),
+    capacity: z.number().int().min(1).max(100).optional(),
+    vip: z.boolean(),
+    active: z.boolean(),
+  }),
   'sale.direct': z.object({
     orderId: id,
     nightId: id,

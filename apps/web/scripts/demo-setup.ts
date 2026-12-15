@@ -2,7 +2,18 @@
 // mots de passe générés, Super Admin avec et sans 2FA, invitation fraîche. Rien n'est écrit dans le dépôt :
 // les identifiants vont dans .local/demo/comptes.json (non versionné). Rejouable.
 // Usage : node apps/web/scripts/demo-setup.ts
-import { adminUrl, buildFixtures, createPool, ROOT, seal } from '@noctis/db';
+import type { OperationEnvelope } from '@noctis/domain';
+import {
+  adminUrl,
+  applyOperation,
+  appUrl,
+  buildFixtures,
+  createPool,
+  Device,
+  newId,
+  ROOT,
+  seal,
+} from '@noctis/db';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -123,6 +134,41 @@ await db.query(
     WHERE account_id = ANY($1)`,
   [ids],
 );
+// Lot 1 — point de départ de la première démonstration (Le Baobab), par le moteur d'opérations comme
+// n'importe quel appareil : la soirée en cours est mise en fin de service par le gérant principal, puis le
+// patron désigne le serveur de démonstration pour la mission d'ouverture (12 h). Rien n'est effacé.
+const app = createPool(appUrl('dev'), 2);
+const gp = new Device(b.id, b.headManager);
+const boss = new Device(b.id, b.owner);
+const must = async (op: OperationEnvelope) => {
+  const r = await applyOperation(app, op);
+  if (r.status !== 'applied') throw new Error(`${op.type} refusée : ${r.errorCode ?? ''}`);
+};
+const running = await db.query<{ id: string }>(
+  "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating'",
+  [b.id],
+);
+for (const n of running.rows) await must(gp.op('night.end_service', { nightId: n.id }));
+const opener = b.waiters[0] ?? '';
+const mission = await db.query(
+  `SELECT 1 FROM club.mission WHERE club_id = $1 AND member_id = $2 AND kind = 'opening'
+      AND ended_at IS NULL AND valid @> now() + interval '6 hours'`,
+  [b.id, opener],
+);
+if (mission.rowCount === 0) {
+  const now = Date.now();
+  await must(
+    boss.op('mission.assign', {
+      missionId: newId(),
+      memberId: opener,
+      kind: 'opening',
+      validFrom: new Date(now - 60_000).toISOString(),
+      validTo: new Date(now + 12 * 3600_000).toISOString(),
+      reason: 'Ouverture de la démonstration',
+    }),
+  );
+}
+await app.end();
 await db.end();
 mkdirSync(join(ROOT, '.local/demo'), { recursive: true });
 writeFileSync(OUT, JSON.stringify({ base: 'noctis_dev', accounts }, null, 2));

@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./protocol": "./src/protocol.ts"
+    "./protocol": "./src/protocol.ts",
+    "./service": "./src/service.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

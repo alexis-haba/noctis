@@ -1,0 +1,205 @@
+// Lot 1 : vue de service (GET /club/service) et réveil des appareils (GET /club/service/wait).
+// Visibilité : le serveur voit ses factures en détail et seulement l'occupation des tables des collègues ;
+// le comptoir et la supervision voient tout. Les capacités ne font que masquer : le moteur revérifie.
+import type { ServiceSnapshot } from '@noctis/sync/service';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { call, Device, fx, loginToClub, newId, startApp, type TestApp } from './helpers.ts';
+
+let t: TestApp;
+const club = fx.clubs.baobab;
+const counter = club.counters[0]!;
+const vip = club.tables.find((x) => x.vip)!;
+type S = Awaited<ReturnType<typeof loginToClub>>;
+let gp: S;
+let owner: S;
+let w1: S;
+let w2: S;
+const dev = (s: S) => new Device(s.clubId, s.memberId, s.deviceId);
+let gpDev: Device;
+let ownerDev: Device;
+let w1Dev: Device;
+let w2Dev: Device;
+
+async function send(s: S, op: unknown) {
+  const r = await call(t, 'POST', '/club/operations', {
+    token: s.accessToken,
+    body: { operations: [op] },
+  });
+  const res = (r.body['results'] as { status: string; errorCode: string | null }[])[0]!;
+  expect(res.status, JSON.stringify(r.body)).toBe('applied');
+}
+async function snap(s: S): Promise<ServiceSnapshot> {
+  const r = await call(t, 'GET', '/club/service', { token: s.accessToken });
+  expect(r.status).toBe(200);
+  return r.body as unknown as ServiceSnapshot;
+}
+
+beforeAll(async () => {
+  t = await startApp();
+  gp = await loginToClub(t, 'baobab', club.headManager);
+  owner = await loginToClub(t, 'baobab', club.owner);
+  w1 = await loginToClub(t, 'baobab', club.waiters[0]!);
+  w2 = await loginToClub(t, 'baobab', club.waiters[1]!);
+  gpDev = dev(gp);
+  ownerDev = dev(owner);
+  w1Dev = dev(w1);
+  w2Dev = dev(w2);
+  const running = await t.admin.query<{ id: string }>(
+    "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating'",
+    [club.id],
+  );
+  for (const r of running.rows) await send(gp, gpDev.op('night.end_service', { nightId: r.id }));
+});
+afterAll(async () => {
+  await t.close();
+});
+
+describe('vue de service', () => {
+  let nightId = '';
+  const tab1 = newId();
+  const tab2 = newId();
+  const line1 = newId();
+
+  it('sans soirée : le serveur désigné peut ouvrir, pas un serveur ordinaire', async () => {
+    expect((await snap(w1)).caps.openNight).toBe(false);
+    await send(
+      owner,
+      ownerDev.op('mission.assign', {
+        missionId: newId(),
+        memberId: club.waiters[0]!,
+        kind: 'opening',
+        validFrom: new Date(Date.now() - 60_000).toISOString(),
+        validTo: new Date(Date.now() + 3600_000).toISOString(),
+        reason: 'Ouverture de la soirée',
+      }),
+    );
+    const s = await snap(w1);
+    expect(s.night).toBeNull();
+    expect(s.caps.openNight).toBe(true);
+    expect(s.me.missions).toContain('opening');
+    expect((await snap(w2)).caps.openNight).toBe(false);
+    // Catalogue lu en base : tarif général et tarif du carré VIP.
+    const skol = s.catalog.find((c) => c.name.startsWith('Skol'))!;
+    expect(skol.prices).toEqual(
+      expect.arrayContaining([
+        { scope: 'general', scopeId: null, priceFg: 15_000 },
+        { scope: 'vip', scopeId: expect.any(String) as unknown, priceFg: 20_000 },
+      ]),
+    );
+    expect(s.tables).toHaveLength(club.tables.length);
+  });
+
+  it('ouverture, prise de poste, commandes de deux serveurs sur la même table VIP', async () => {
+    nightId = newId();
+    await send(
+      w1,
+      w1Dev.op('night.open', { nightId, label: 'Vendredi', openingMode: 'designated_waiter' }),
+    );
+    const before = await snap(gp);
+    expect(before.night?.openingMode).toBe('designated_waiter');
+    expect(before.caps.openShift).toBe(true);
+    expect(before.caps.counter).toBe(false);
+    await send(
+      gp,
+      gpDev.op('shift.open', {
+        shiftId: newId(),
+        nightId,
+        counterId: counter.id,
+        holderMemberId: club.headManager,
+        kind: 'regular',
+      }),
+    );
+    const skol = club.products.find((p) => p.key === 'skol')!;
+    const coca = club.products.find((p) => p.key === 'coca')!;
+    await send(
+      w1,
+      w1Dev.op('order.create', {
+        orderId: newId(),
+        nightId,
+        counterId: counter.id,
+        tab: {
+          tabId: tab1,
+          isNew: true,
+          tableId: vip.id,
+          customerLabel: 'Client en chemise blanche',
+        },
+        lines: [{ lineId: line1, saleFormatId: skol.formatId, qty: 2 }],
+      }),
+    );
+    await send(
+      w2,
+      w2Dev.op('order.create', {
+        orderId: newId(),
+        nightId,
+        counterId: counter.id,
+        tab: { tabId: tab2, isNew: true, tableId: vip.id },
+        lines: [{ lineId: newId(), saleFormatId: coca.formatId, qty: 1 }],
+      }),
+    );
+    const g = await snap(gp);
+    expect(g.caps.counter).toBe(true);
+    expect(g.myShift?.counterId).toBe(counter.id);
+    expect(g.lines.filter((l) => l.status === 'pending')).toHaveLength(2);
+    expect(g.tabs.filter((x) => x.tableId === vip.id && x.detail)).toHaveLength(2);
+    expect(g.supervision?.occupiedTables).toBe(1);
+    expect(g.supervision?.pendingLines).toBe(2);
+
+    const s1 = await snap(w1);
+    const mine = s1.tabs.find((x) => x.id === tab1)!;
+    const theirs = s1.tabs.find((x) => x.id === tab2)!;
+    expect(mine).toMatchObject({ detail: true, pendingFg: 2 * 20_000, holderId: w1.memberId });
+    // La facture du collègue : occupation de la table seulement, sans lignes ni montants.
+    expect(theirs).toMatchObject({ detail: false, pendingFg: 0, tableId: vip.id });
+    expect(s1.lines.every((l) => l.tabId === tab1)).toBe(true);
+    expect(s1.supervision).toBeNull();
+    expect(s1.caps.counter).toBe(false);
+  });
+
+  it('acceptation, remise, paiement au comptoir : montants et états à jour', async () => {
+    await send(gp, gpDev.op('line.decide', { decisions: [{ lineId: line1, accept: true }] }));
+    await send(
+      gp,
+      gpDev.op('line.deliver', { deliveries: [{ deliveryId: newId(), lineId: line1, qty: 2 }] }),
+    );
+    await send(
+      gp,
+      gpDev.op('payment.record', {
+        paymentId: newId(),
+        tabId: tab1,
+        method: 'cash',
+        amountFg: 40_000,
+        allocations: [{ lineId: line1, amountFg: 40_000 }],
+      }),
+    );
+    const s1 = await snap(w1);
+    const line = s1.lines.find((l) => l.lineId === line1)!;
+    expect(line).toMatchObject({ status: 'delivered', deliveredQty: 2, paidFg: 40_000 });
+    expect(line.decidedByName).toBeTruthy();
+    expect(s1.tabs.find((x) => x.id === tab1)).toMatchObject({ billedFg: 40_000, dueFg: 0 });
+    const o = await snap(owner);
+    expect(o.caps.supervise).toBe(true);
+    expect(o.supervision?.salesFg).toBe(40_000);
+    expect(o.supervision?.drawersFg).toBe(40_000);
+  });
+});
+
+describe('réveil des appareils', () => {
+  it('l’attente se termine dès qu’une écriture change le tampon', async () => {
+    const first = await call(t, 'GET', '/club/service/wait?stamp=0.0', { token: w1.accessToken });
+    const stamp = first.body['stamp'] as string;
+    expect(first.body['changed']).toBe(true);
+    const started = Date.now();
+    const waiting = call(t, 'GET', `/club/service/wait?stamp=${stamp}`, {
+      token: w1.accessToken,
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    await send(
+      gp,
+      gpDev.op('area.save', { areaId: newId(), name: 'Terrasse haute', sort: 5, active: true }),
+    );
+    const r = await waiting;
+    expect(r.body['changed']).toBe(true);
+    expect(r.body['stamp']).not.toBe(stamp);
+    expect(Date.now() - started).toBeLessThan(3_000);
+  });
+});

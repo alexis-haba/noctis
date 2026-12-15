@@ -17,7 +17,7 @@ import {
   type OperationType,
   type Payload,
 } from '@noctis/domain';
-import { scopeOf, type OpView, type Outbox } from './outbox.ts';
+import { scopeOf, seal, unseal, type OpView, type Outbox } from './outbox.ts';
 import {
   decodeQr,
   encodeQr,
@@ -319,6 +319,23 @@ export class SyncEngine {
     });
     this.changed();
     return { status, env: op.env };
+  }
+
+  // ---------------------------------------------------------------- vues copiées
+  /** Copie locale CHIFFRÉE d'une vue lue sur le serveur (lecture hors ligne). */
+  async saveView(name: string, value: unknown): Promise<void> {
+    await this.o.outbox.setMeta(this.meta(`view:${name}`), await seal(this.o.key, value));
+  }
+  async loadView<T>(name: string): Promise<T | undefined> {
+    const v = await this.o.outbox.getMeta<{ iv: Uint8Array; data: Uint8Array }>(
+      this.meta(`view:${name}`),
+    );
+    if (!v) return undefined;
+    try {
+      return await unseal<T>(this.o.key, v.iv, v.data);
+    } catch {
+      return undefined;
+    }
   }
 
   list(): Promise<OpView[]> {

@@ -36,15 +36,40 @@ import { ApiFailure, errorText } from '../lib/api.ts';
 import { PLATFORM_LABEL } from '../lib/device.ts';
 import { useOnline } from '../lib/online.ts';
 import { go, useRoute } from '../lib/router.tsx';
+import { useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
 
-const NAV: NavEntry[] = [
-  { href: '#/accueil', label: 'Accueil', icon: 'home' },
-  { href: '#/envois', label: 'Envois', icon: 'cloudUp' },
-  { href: '#/compte', label: 'Compte', icon: 'user' },
-  { href: '#/catalogue', label: 'Composants', icon: 'palette' },
-];
+/** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
+function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] } {
+  const home: NavEntry = { href: '#/accueil', label: 'Accueil', icon: 'home' };
+  const orders: NavEntry = { href: '#/commandes', label: 'Commandes', icon: 'cart' };
+  const money: NavEntry = { href: '#/argent', label: 'Argent', icon: 'wallet' };
+  const counter: NavEntry = { href: '#/comptoir', label: 'Comptoir', icon: 'register' };
+  const sup: NavEntry = { href: '#/supervision', label: 'Supervision', icon: 'grid' };
+  const floor: NavEntry = { href: '#/salle', label: 'Salle', icon: 'table' };
+  const sends: NavEntry = { href: '#/envois', label: 'Envois', icon: 'cloudUp' };
+  const account: NavEntry = { href: '#/compte', label: 'Compte', icon: 'user' };
+  switch (role) {
+    case 'waiter':
+      return {
+        service: [home, orders, money, floor],
+        phone: [home, orders, money, sends, account],
+      };
+    case 'manager':
+      return { service: [home, counter, floor], phone: [home, counter, floor, sends, account] };
+    case 'head_manager':
+      return {
+        service: [home, counter, sup, floor],
+        phone: [counter, sup, floor, sends, account],
+      };
+    case 'owner':
+    case 'partner':
+      return { service: [home, sup, floor], phone: [home, sup, floor, sends, account] };
+    default:
+      return { service: [home], phone: [home, sends, account] };
+  }
+}
 
 export function AppShell({ children, title }: { children: ReactNode; title: string }) {
   const s = useSession();
@@ -54,17 +79,33 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
   const current = `#${path}`;
   const waiting = sync.items.filter((o) => o.status === 'local' || o.status === 'sent').length;
   const name = s.me?.displayName ?? '';
-  const base = NAV.map((e) => (e.href === '#/envois' && waiting ? { ...e, count: waiting } : e));
-  const nav = s.platform
-    ? [
-        { href: '#/plateforme', label: 'Plateforme', icon: 'shield' as const },
-        ...base.filter((e) => e.href !== '#/accueil' && e.href !== '#/envois'),
-      ]
-    : base;
+  const svc = useService();
+  const role = svc.snap?.me.role ?? sync.scope?.role ?? null;
+  const counted = (e: NavEntry) =>
+    e.href === '#/envois' && waiting ? { ...e, count: waiting } : e;
+  const plan = navFor(s.platform ? null : role);
+  const tools: NavEntry[] = (
+    [
+      { href: '#/envois', label: 'Envois', icon: 'cloudUp' },
+      { href: '#/compte', label: 'Compte', icon: 'user' },
+      { href: '#/catalogue', label: 'Composants', icon: 'palette' },
+    ] satisfies NavEntry[]
+  ).map(counted);
+  const platform: NavEntry[] = [
+    { href: '#/plateforme', label: 'Plateforme', icon: 'shield' },
+    { href: '#/compte', label: 'Compte', icon: 'user' },
+  ];
+  const groups = s.platform
+    ? [{ title: 'Plateforme', items: platform }]
+    : [
+        { title: sync.scope?.clubName ?? 'Service', items: plan.service },
+        { title: 'Espace', items: tools },
+      ];
+  const nav = s.platform ? platform : plan.phone.map(counted);
   return (
     <div className="nx-shell">
       <Sidebar
-        groups={[{ title: 'Espace', items: nav }]}
+        groups={groups}
         current={current}
         footer={
           <div className="nx-row" style={{ gap: 12 }}>

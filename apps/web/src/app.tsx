@@ -3,9 +3,14 @@ import { ToastProvider } from '@noctis/ui';
 import { useEffect } from 'react';
 import { go, useRoute } from './lib/router.tsx';
 import { SessionProvider, useSession } from './lib/session.tsx';
+import { ServiceProvider } from './lib/service.tsx';
 import { SyncProvider } from './lib/sync.tsx';
 import { LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
 import { AccountScreen, CatalogueScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
+import { CounterScreen, DirectSaleScreen } from './screens/counter.tsx';
+import { OpenNightScreen, ServiceHomeScreen } from './screens/night.tsx';
+import { MoneyScreen, MyTabsScreen, NewOrderScreen, TabScreen } from './screens/order.tsx';
+import { FloorScreen, SupervisionScreen } from './screens/supervision.tsx';
 import { ActivateScreen, PinCreateScreen, UnlockScreen } from './screens/pin.tsx';
 import { ForgotScreen, RecoverLinkScreen } from './screens/recovery.tsx';
 import {
@@ -23,6 +28,12 @@ import {
   SyncScreen,
 } from './screens/sync.tsx';
 
+/** Accueil : service de la soirée (club) ou tableau de la plateforme (Super Admin). */
+function Home() {
+  const s = useSession();
+  return s.platform ? <HomeScreen /> : <ServiceHomeScreen />;
+}
+
 const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/connexion': LoginScreen,
   '/mot-de-passe-oublie': ForgotScreen,
@@ -37,7 +48,16 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/telephone-emprunte': BorrowedScreen,
   '/session-remplacee': ReplacedScreen,
   '/club': ClubScreen,
-  '/accueil': HomeScreen,
+  '/accueil': Home,
+  '/soiree/ouvrir': OpenNightScreen,
+  '/commande': NewOrderScreen,
+  '/commandes': MyTabsScreen,
+  '/facture': TabScreen,
+  '/argent': MoneyScreen,
+  '/comptoir': CounterScreen,
+  '/comptoir/vente': DirectSaleScreen,
+  '/supervision': SupervisionScreen,
+  '/salle': FloorScreen,
   '/compte': AccountScreen,
   '/envois': SyncScreen,
   '/memo': MemoScreen,
@@ -67,7 +87,9 @@ export function App() {
     <ToastProvider>
       <SessionProvider>
         <SyncProvider>
-          <Root />
+          <ServiceProvider>
+            <Root />
+          </ServiceProvider>
         </SyncProvider>
       </SessionProvider>
     </ToastProvider>

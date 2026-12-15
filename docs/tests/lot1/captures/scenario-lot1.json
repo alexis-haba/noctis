@@ -1,0 +1,169 @@
+{
+  "when": "2026-12-15T16:14:28.442Z",
+  "steps": [
+    "Quatre appareils connectés : deux téléphones de serveurs, grand écran du gérant, patron",
+    "✔ 1. Soirée ouverte par le serveur désigné",
+    "✔ 2. Le gérant a rejoint la soirée et ouvert sa caisse",
+    "✔ 3. Prix VIP figé sur la ligne (Skol 20 000 FG)",
+    "✔ 4. Commande acceptée puis remise ; le serveur voit « Remise »",
+    "✔ 5. Deuxième serveur servi sur la même table",
+    "✔ 6. T7 porte deux factures, de deux titulaires",
+    "✔ 7. Vente directe enregistrée (servie et encaissée au comptoir)",
+    "✔ 8. Facture du serveur 2 réglée au comptoir",
+    "✔ 9. Encaissement par le serveur, remise déclarée (en transit)",
+    "✔ 10. Remise reçue avec un écart de -5 000 FG, à examiner",
+    "✔ 11. Annulation validée par le gérant qui avait accepté",
+    "Coupure Internet : serveur 1 et gérant",
+    "✔ 12. QR signé de la commande affiché",
+    "✔ Code de secours affiché (K8H2-Z2SR)",
+    "✔ 12. Opération enregistrée une fois, arrivée par QR",
+    "✔ 12. Une seule commande en base après la double transmission",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "L1-00-serveur-accueil-sans-soiree.png",
+      "title": "Serveur désigné : accueil avant la soirée"
+    },
+    {
+      "file": "L1-01a-ouvrir-la-soiree.png",
+      "title": "Ouvrir la soirée : serveur désigné (maquette 093)"
+    },
+    {
+      "file": "L1-01b-serveur-soiree-ouverte.png",
+      "title": "Soirée ouverte : accueil du serveur"
+    },
+    {
+      "file": "L1-02a-gerant-rejoint-la-soiree.png",
+      "title": "Gérant : la soirée est ouverte, caisse à ouvrir"
+    },
+    {
+      "file": "L1-02b-gerant-caisse-ouverte.png",
+      "title": "Gérant : caisse ouverte"
+    },
+    {
+      "file": "L1-03a-table-vip-libre.png",
+      "title": "Serveur 1 : table VIP T7 libre"
+    },
+    {
+      "file": "L1-03b-panier-tarif-vip.png",
+      "title": "Serveur 1 : 4 Skol au tarif VIP"
+    },
+    {
+      "file": "L1-03c-commande-recue.png",
+      "title": "Serveur 1 : commande reçue, en attente du comptoir"
+    },
+    {
+      "file": "L1-04a-comptoir-nouvelle-commande.png",
+      "title": "Comptoir : nouvelle commande (maquette 096)"
+    },
+    {
+      "file": "L1-04b-comptoir-a-remettre.png",
+      "title": "Comptoir : commande acceptée, à remettre"
+    },
+    {
+      "file": "L1-04c-serveur-commande-remise.png",
+      "title": "Serveur 1 : boissons remises, reste dû"
+    },
+    {
+      "file": "L1-05a-table-occupee-collegue.png",
+      "title": "Serveur 2 : T7 occupée, facture d’un collègue"
+    },
+    {
+      "file": "L1-06-salle-t7-deux-factures.png",
+      "title": "Salle : T7 occupée, deux factures (maquette 088)"
+    },
+    {
+      "file": "L1-07a-vente-directe.png",
+      "title": "Vente directe : client debout (maquette 099)"
+    },
+    {
+      "file": "L1-08a-paiement-au-comptoir.png",
+      "title": "Comptoir : le client paie directement"
+    },
+    {
+      "file": "L1-09a-facture-reglee.png",
+      "title": "Serveur 1 : facture réglée en espèces"
+    },
+    {
+      "file": "L1-09b-remettre-argent.png",
+      "title": "Serveur 1 : remise d’argent au gérant"
+    },
+    {
+      "file": "L1-09c-argent-en-transit.png",
+      "title": "Serveur 1 : argent en transit à son nom"
+    },
+    {
+      "file": "L1-10a-reception-avec-ecart.png",
+      "title": "Gérant : montant compté, écart signalé"
+    },
+    {
+      "file": "L1-11a-annulation-demandee.png",
+      "title": "Serveur 2 : annulation demandée au gérant"
+    },
+    {
+      "file": "L1-11b-gerant-valide-annulation.png",
+      "title": "Gérant d’origine : valider l’annulation"
+    },
+    {
+      "file": "L1-11c-ligne-annulee.png",
+      "title": "Serveur 2 : ligne annulée"
+    },
+    {
+      "file": "L1-12a-commande-hors-ligne.png",
+      "title": "Hors ligne : commande « Sur ce téléphone »"
+    },
+    {
+      "file": "L1-12b-qr-et-code-de-secours.png",
+      "title": "QR signé et code de secours (D45)"
+    },
+    {
+      "file": "L1-12c-qr-plein-ecran.png",
+      "title": "QR en plein écran, lisible dans le noir"
+    },
+    {
+      "file": "L1-12d-gerant-lit-le-qr.png",
+      "title": "Gérant hors ligne : QR vérifié, commande récupérée"
+    },
+    {
+      "file": "L1-12e-comptoir-commande-par-qr.png",
+      "title": "Retour du réseau : commande arrivée par QR"
+    },
+    {
+      "file": "L1-12f-serveur-synchronise.png",
+      "title": "Retour du réseau (serveur) : rien en double"
+    },
+    {
+      "file": "L1-13a-supervision-grand-ecran.png",
+      "title": "Patron : supervision (maquette 064)"
+    },
+    {
+      "file": "L1-13b-supervision-serveurs.png",
+      "title": "Patron : argent détenu par serveur"
+    },
+    {
+      "file": "L1-13c-supervision-ecart.png",
+      "title": "Patron : remise avec écart, à examiner"
+    },
+    {
+      "file": "L1-14a-salle-grand-ecran.png",
+      "title": "Patron : salle, factures de T7"
+    },
+    {
+      "file": "L1-14b-configuration-tables.png",
+      "title": "Configuration des espaces et tables (D46)"
+    },
+    {
+      "file": "L1-15a-patron-telephone.png",
+      "title": "Patron : supervision au format téléphone"
+    },
+    {
+      "file": "L1-15b-gerant-comptoir-telephone.png",
+      "title": "Gérant principal : comptoir sur téléphone"
+    },
+    {
+      "file": "L1-15c-gerant-supervision-telephone.png",
+      "title": "Gérant principal : supervision sur téléphone"
+    }
+  ]
+}

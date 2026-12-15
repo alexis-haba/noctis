@@ -1,0 +1,138 @@
+// Briques communes des écrans de service (Lot 1).
+import { Banner, Button, EmptyState, Skeleton, StatePill } from '@noctis/ui';
+import type { OpView } from '@noctis/sync';
+import type { ReactNode } from 'react';
+import { go } from '../lib/router.tsx';
+import { fgText, timeText, useService } from '../lib/service.tsx';
+import { SEND_STATE } from '../lib/view.ts';
+
+const OP_TITLE: Record<string, string> = {
+  'night.open': 'Ouverture de la soirée',
+  'shift.open': 'Ouverture de votre caisse',
+  'order.create': 'Commande',
+  'sale.direct': 'Vente directe',
+  'line.decide': 'Décision',
+  'line.deliver': 'Remise des boissons',
+  'line.cancel': 'Annulation',
+  'line.cancel_request': 'Demande d’annulation',
+  'line.cancel_decline': 'Refus de l’annulation',
+  'payment.record': 'Encaissement',
+  'money.transfer.declare': 'Remise d’argent',
+  'money.transfer.confirm': 'Réception d’argent',
+  'mission.assign': 'Désignation',
+  'area.save': 'Espace',
+  'table.save': 'Table',
+};
+
+/** Saisies de cette personne pas encore reçues par le serveur (ou à vérifier), au vocabulaire officiel. */
+export function PendingStrip({ types }: { types?: readonly string[] }) {
+  const svc = useService();
+  const items = svc.pending.filter((o) => !types || types.includes(o.type));
+  if (items.length === 0) return null;
+  return (
+    <div className="nx-rows" aria-label="Saisies en attente">
+      {items.slice(0, 4).map((o) => (
+        <PendingRow key={o.id} op={o} />
+      ))}
+    </div>
+  );
+}
+
+function PendingRow({ op }: { op: OpView }) {
+  const st = SEND_STATE[op.status];
+  const amount = (op.env.payload as { amountFg?: unknown }).amountFg;
+  return (
+    <button
+      type="button"
+      className="nx-orow"
+      onClick={() => go(op.status === 'review' ? '/envois' : `/qr/afficher?id=${op.id}`)}
+    >
+      <span>
+        <span className="nx-orow__title">{OP_TITLE[op.type] ?? op.type}</span>
+        <span className="nx-orow__sub" style={{ display: 'block' }}>
+          Saisie à {timeText(new Date(op.createdAt).toISOString())}
+          {op.message ? ` · ${op.message}` : ''}
+        </span>
+      </span>
+      <span className="nx-orow__end">
+        <StatePill tone={st.tone}>{st.label}</StatePill>
+        {typeof amount === 'number' && <span className="nx-orow__amount">{fgText(amount)}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** Origine de la vue : en direct, ou copie de ce téléphone (hors ligne). */
+export function ViewBanner() {
+  const svc = useService();
+  if (svc.error && svc.source !== 'live')
+    return (
+      <Banner
+        tone="error"
+        title="Lecture impossible"
+        action={
+          <Button variant="ghost" onClick={() => void svc.refresh()}>
+            Réessayer
+          </Button>
+        }
+      >
+        {svc.error}
+      </Banner>
+    );
+  if (svc.source === 'cache')
+    return (
+      <Banner tone="offline" title="Copie de ce téléphone" icon="cloudOff">
+        Dernière lecture {svc.snap ? `à ${timeText(svc.snap.serverTime)}` : 'inconnue'}. Les
+        nouvelles saisies partiront au retour du réseau.
+      </Banner>
+    );
+  return null;
+}
+
+/** Contenu d'un écran de service : squelette tant que rien n'est lu, sinon la vue. */
+export function WithSnap({ children }: { children: (ready: true) => ReactNode }) {
+  const svc = useService();
+  if (!svc.snap)
+    return svc.error ? (
+      <ViewBanner />
+    ) : (
+      <div className="nx-stack" aria-busy="true">
+        <Skeleton height={96} radius={20} />
+        <Skeleton height={72} radius={14} />
+        <Skeleton height={72} radius={14} />
+      </div>
+    );
+  return <>{children(true)}</>;
+}
+
+export function NoNight({ action }: { action?: ReactNode }) {
+  return (
+    <EmptyState icon="clock" title="Soirée non ouverte">
+      Les commandes s’ouvrent avec la soirée.
+      {action && <div style={{ marginTop: 16 }}>{action}</div>}
+    </EmptyState>
+  );
+}
+
+export function PageHead({
+  eyebrow,
+  title,
+  sub,
+  action,
+}: {
+  eyebrow?: string | undefined;
+  title: string;
+  sub?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <header className="nx-row nx-row--between nx-row--wrap" style={{ alignItems: 'flex-end' }}>
+      <div className="nx-stack nx-stack--sm" style={{ minWidth: 0 }}>
+        {eyebrow && <span className="nx-eyebrow">{eyebrow}</span>}
+        <h1 className="nx-title">{title}</h1>
+        {sub && <p className="nx-lead">{sub}</p>}
+      </div>
+      {action}
+    </header>
+  );
+}

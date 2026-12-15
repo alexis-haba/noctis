@@ -1,0 +1,767 @@
+// Lot 1 — comptoir du gérant (maquettes 091 et 096 : liste + détail sur grand écran ; 099 : vente directe).
+// Recevoir, accepter (réservation, D16) ou refuser avec motif, remettre (sortie au coût figé, D17), encaisser
+// le client au comptoir, compter une remise d'argent (D6 : écart examiné, jamais effacé), valider ou refuser
+// une demande d'annulation quand on est le gérant d'origine (S19). Le moteur revérifie chaque droit.
+import { allocatePayment, changeDue, fg } from '@noctis/domain';
+import {
+  displayPrice,
+  type CancelRequestView,
+  type ServiceOrder,
+  type ServiceSnapshot,
+  type TransferView,
+} from '@noctis/sync/service';
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Chips,
+  ConfirmDialog,
+  EmptyState,
+  Stat,
+  StatePill,
+  Stepper,
+  TextField,
+  useToast,
+} from '@noctis/ui';
+import { useEffect, useState } from 'react';
+import { uuidv7 } from '../lib/device.ts';
+import { go, useRoute } from '../lib/router.tsx';
+import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
+import { lineAmount, lineState, linesOf, orderState, tabPlace } from '../lib/view.ts';
+import { AppShell, useGuard } from './home.tsx';
+import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+
+const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
+const amountText = (v: number) => (v ? new Intl.NumberFormat('fr-FR').format(v) : '');
+
+type Filter = 'new' | 'deliver' | 'done' | 'cancel' | 'money' | 'all';
+
+export function CounterScreen() {
+  useGuard();
+  return (
+    <AppShell title="Comptoir">
+      <ViewBanner />
+      <WithSnap>{() => <Counter />}</WithSnap>
+    </AppShell>
+  );
+}
+
+function Counter() {
+  const svc = useService();
+  const snap = svc.snap as ServiceSnapshot;
+  const { params } = useRoute();
+  const [filter, setFilter] = useState<Filter>((params.get('f') as Filter | null) ?? 'new');
+  const [sel, setSel] = useState<string | null>(params.get('id'));
+  // Lien vers un autre filtre alors que l'écran est déjà ouvert : on suit l'adresse.
+  const fParam = params.get('f') as Filter | null;
+  const idParam = params.get('id');
+  useEffect(() => {
+    if (fParam) setFilter(fParam);
+    setSel(idParam);
+  }, [fParam, idParam]);
+  if (!snap.night) return <NoNight />;
+  if (!snap.myShift)
+    return (
+      <EmptyState icon="register" title="Caisse non ouverte">
+        Ouvrez votre caisse depuis l’accueil pour recevoir les commandes.
+        <div style={{ marginTop: 16 }}>
+          <Button icon="home" onClick={() => go('/accueil')}>
+            Accueil
+          </Button>
+        </div>
+      </EmptyState>
+    );
+  const counterId = snap.myShift.counterId;
+  const counter = snap.counters.find((c) => c.id === counterId);
+  const orders = snap.orders
+    .filter((o) => o.counterId === counterId)
+    .sort((a, b) => b.number - a.number);
+  const withLines = orders.map((o) => ({ o, lines: linesOf(snap, o) }));
+  const pendingReqs = snap.cancelRequests.filter((r) => r.status === 'pending');
+  const reqLineIds = new Set(pendingReqs.map((r) => r.lineId));
+  const toConfirm = snap.transfers.filter(
+    (t) => t.status === 'declared' && t.toShiftId === snap.myShift?.id,
+  );
+  const groups: Record<Exclude<Filter, 'money'>, typeof withLines> = {
+    new: withLines.filter(({ lines }) => lines.some((l) => l.status === 'pending')),
+    deliver: withLines.filter(({ lines }) =>
+      lines.some((l) => l.status === 'accepted' && l.reservedQty > 0),
+    ),
+    done: withLines.filter(
+      ({ lines }) =>
+        lines.length > 0 &&
+        lines.every(
+          (l) => l.status !== 'pending' && !(l.status === 'accepted' && l.reservedQty > 0),
+        ),
+    ),
+    cancel: withLines.filter(({ lines }) => lines.some((l) => reqLineIds.has(l.lineId))),
+    all: withLines,
+  };
+  const list = filter === 'money' ? [] : groups[filter];
+  const current =
+    sel && filter !== 'money' ? (withLines.find((x) => x.o.id === sel) ?? null) : (list[0] ?? null);
+  const transfer =
+    filter === 'money' ? (toConfirm.find((t) => t.id === sel) ?? toConfirm[0] ?? null) : null;
+
+  return (
+    <div className="nx-stack nx-stack--lg">
+      <PageHead
+        eyebrow={`${counter?.name ?? 'Comptoir'} · caisse ouverte à ${counter?.shift ? timeText(counter.shift.openedAt) : '—'}`}
+        title="Commandes"
+        action={
+          <Button size="lg" icon="plus" onClick={() => go('/comptoir/vente')}>
+            Vente directe
+          </Button>
+        }
+      />
+      <div className="nx-stats">
+        <Stat label="Ventes" value={fgText(snap.myCounter?.salesFg ?? 0)} icon="cart" />
+        <Stat
+          label="Encaissé en caisse"
+          value={fgText(snap.myCounter?.drawerFg ?? 0)}
+          icon="coins"
+          tone="positive"
+        />
+        <Stat
+          label="À encaisser"
+          value={fgText(snap.myCounter?.toCollectFg ?? 0)}
+          icon="clock"
+          tone="pending"
+        />
+      </div>
+      <Chips
+        label="Filtrer les commandes"
+        value={filter}
+        onChange={(f) => {
+          setFilter(f);
+          setSel(null);
+        }}
+        items={[
+          {
+            value: 'new',
+            label: 'Nouvelles',
+            count: groups.new.length,
+            alert: groups.new.length > 0,
+          },
+          { value: 'deliver', label: 'À remettre', count: groups.deliver.length },
+          { value: 'done', label: 'Remises', count: groups.done.length },
+          {
+            value: 'cancel',
+            label: 'Annulations',
+            count: groups.cancel.length,
+            alert: groups.cancel.length > 0,
+          },
+          {
+            value: 'money',
+            label: 'Remises d’argent',
+            count: toConfirm.length,
+            alert: toConfirm.length > 0,
+          },
+          { value: 'all', label: 'Toutes' },
+        ]}
+      />
+      <PendingStrip
+        types={[
+          'line.decide',
+          'line.deliver',
+          'line.cancel',
+          'line.cancel_decline',
+          'payment.record',
+          'money.transfer.confirm',
+          'sale.direct',
+        ]}
+      />
+      <div className="nx-split">
+        <Card>
+          {filter === 'money' ? (
+            toConfirm.length === 0 ? (
+              <EmptyState icon="coins" title="Aucune remise d’argent à compter" />
+            ) : (
+              <div className="nx-rows">
+                {toConfirm.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="nx-orow"
+                    aria-current={transfer?.id === t.id || undefined}
+                    onClick={() => setSel(t.id)}
+                  >
+                    <span>
+                      <span className="nx-orow__title">{plainName(t.declaredByName)}</span>
+                      <span className="nx-orow__sub" style={{ display: 'block' }}>
+                        Déclarée à {timeText(t.declaredAt)}
+                      </span>
+                    </span>
+                    <span className="nx-orow__end">
+                      <StatePill tone="new">À compter</StatePill>
+                      <span className="nx-orow__amount">{fgText(t.amountDeclaredFg)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )
+          ) : list.length === 0 ? (
+            <EmptyState icon="receipt" title="Aucune commande ici">
+              Les commandes des serveurs arrivent en direct.
+            </EmptyState>
+          ) : (
+            <div className="nx-rows">
+              {list.map(({ o, lines }) => {
+                const st = orderState(lines, snap.cancelRequests);
+                const tab = snap.tabs.find((t) => t.id === o.tabId);
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    className="nx-orow"
+                    aria-current={current?.o.id === o.id || undefined}
+                    onClick={() => setSel(o.id)}
+                  >
+                    <span>
+                      <span className="nx-orow__title">
+                        #{o.number} ·{' '}
+                        {o.kind === 'direct' ? 'Client debout' : tab ? tabPlace(snap, tab) : '—'}
+                      </span>
+                      <span className="nx-orow__sub" style={{ display: 'block' }}>
+                        {plainName(o.waiterName)} · {timeText(o.occurredAt)}
+                        {o.source === 'qr' ? ' · par QR' : ''}
+                      </span>
+                    </span>
+                    <span className="nx-orow__end">
+                      <StatePill tone={st.tone}>{st.label}</StatePill>
+                      <span className="nx-orow__amount">
+                        {fgText(lines.reduce((a, l) => a + lineAmount(l), 0))}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+        <div className="nx-split__detail">
+          {filter === 'money' ? (
+            transfer ? (
+              <TransferDetail key={transfer.id} t={transfer} />
+            ) : null
+          ) : current ? (
+            <OrderDetail key={current.o.id} order={current.o} />
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrderDetail({ order }: { order: ServiceOrder }) {
+  const svc = useService();
+  const toast = useToast();
+  const snap = svc.snap as ServiceSnapshot;
+  const lines = linesOf(snap, order);
+  const tab = snap.tabs.find((t) => t.id === order.tabId) ?? null;
+  const tabAllLines = tab ? snap.lines.filter((l) => l.tabId === tab.id) : [];
+  const [busy, setBusy] = useState(false);
+  const [refuse, setRefuse] = useState(false);
+  const [reason, setReason] = useState('');
+  const [pay, setPay] = useState(false);
+  const [amount, setAmount] = useState(0);
+  const [given, setGiven] = useState(0);
+  const [decline, setDecline] = useState<CancelRequestView | null>(null);
+  const pending = lines.filter((l) => l.status === 'pending');
+  const toDeliver = lines.filter((l) => l.status === 'accepted' && l.reservedQty > 0);
+  const reqs = snap.cancelRequests.filter(
+    (r) => r.status === 'pending' && lines.some((l) => l.lineId === r.lineId),
+  );
+  const payPending = svc.pending.some(
+    (o) => o.type === 'payment.record' && (o.env.payload as { tabId?: string }).tabId === tab?.id,
+  );
+
+  async function run(label: string, fn: () => Promise<unknown>) {
+    setBusy(true);
+    try {
+      await fn();
+      toast('pending', label);
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Saisie impossible');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const accept = () =>
+    run('Commande acceptée · stock réservé à la confirmation', () =>
+      svc.capture('line.decide', {
+        decisions: pending.map((l) => ({ lineId: l.lineId, accept: true })),
+      }),
+    );
+  const doRefuse = () =>
+    run('Refus envoyé au serveur avec le motif', async () => {
+      await svc.capture('line.decide', {
+        decisions: pending.map((l) => ({ lineId: l.lineId, accept: false, reason: reason.trim() })),
+      });
+      setRefuse(false);
+    });
+  const deliver = () =>
+    run('Remise envoyée · sortie de stock à la confirmation', () =>
+      svc.capture('line.deliver', {
+        deliveries: toDeliver.map((l) => ({
+          deliveryId: uuidv7(),
+          lineId: l.lineId,
+          qty: l.reservedQty,
+        })),
+      }),
+    );
+  const doPay = () =>
+    run(`Encaissement de ${fgText(amount)} envoyé`, async () => {
+      if (!tab) return;
+      await svc.capture('payment.record', {
+        paymentId: uuidv7(),
+        tabId: tab.id,
+        method: 'cash',
+        amountFg: amount,
+        allocations: allocatePayment(fg(amount), tabAllLines),
+      });
+      setPay(false);
+    });
+  const approve = (r: CancelRequestView) =>
+    run('Annulation validée · stock libéré à la confirmation', () =>
+      svc.capture('line.cancel', {
+        cancellationId: uuidv7(),
+        lineId: r.lineId,
+        qty: r.qty,
+        reason: r.reason,
+        requestId: r.id,
+      }),
+    );
+  const doDecline = () =>
+    run('Refus de l’annulation envoyé au serveur', async () => {
+      if (!decline) return;
+      await svc.capture('line.cancel_decline', { requestId: decline.id, reason: reason.trim() });
+      setDecline(null);
+    });
+
+  return (
+    <Card
+      title={`Commande #${String(order.number)}`}
+      action={
+        tab && tab.billedFg > 0 ? (
+          tab.dueFg > 0 ? (
+            <Badge tone="pending">À régler</Badge>
+          ) : (
+            <Badge tone="confirmed">Réglée</Badge>
+          )
+        ) : undefined
+      }
+    >
+      <div className="nx-stack">
+        <p className="nx-muted">
+          {order.kind === 'direct' ? 'Client debout' : tab ? tabPlace(snap, tab) : '—'} ·{' '}
+          {plainName(order.waiterName)}
+          {tab ? ` · facture n° ${String(tab.number)}` : ''} · reçue à {timeText(order.occurredAt)}
+        </p>
+        {(order.source === 'qr' || order.capturedOffline) && (
+          <div className="nx-row nx-row--wrap">
+            {order.capturedOffline && (
+              <Badge tone="offline" icon="wifiOff">
+                Saisie hors ligne
+              </Badge>
+            )}
+            {order.source === 'qr' && (
+              <Badge tone="violet" icon="qr">
+                Transmise par QR
+              </Badge>
+            )}
+          </div>
+        )}
+        <div className="nx-lines">
+          {lines.map((l) => {
+            const req = snap.cancelRequests.filter((r) => r.lineId === l.lineId).at(-1);
+            const st = lineState(l, req, 'counter');
+            return (
+              <div
+                key={l.lineId}
+                className="nx-line"
+                data-struck={l.status === 'cancelled' || l.status === 'refused' || undefined}
+              >
+                <span className="nx-line__name">
+                  {l.qty} × {l.name}
+                </span>
+                <span className="nx-num" style={{ fontWeight: 750 }}>
+                  {fgText(lineAmount(l))}
+                </span>
+                <span className="nx-line__meta">
+                  <StatePill tone={st.tone}>{st.label}</StatePill>
+                  {l.decidedByName && l.status !== 'pending' && (
+                    <span>par {plainName(l.decidedByName)}</span>
+                  )}
+                  {l.refuseReason && <span>Motif : {l.refuseReason}</span>}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="nx-total">
+          <span>Total</span>
+          <span className="nx-num">{fgText(lines.reduce((a, l) => a + lineAmount(l), 0))}</span>
+        </div>
+        {reqs.map((r) => {
+          const line = lines.find((l) => l.lineId === r.lineId);
+          const origin = line?.decidedBy === snap.me.memberId;
+          return (
+            <Banner
+              key={r.id}
+              tone="error"
+              title={`Annulation demandée · ${String(r.qty)} × ${line?.name ?? ''}`}
+              icon="alert"
+            >
+              <div className="nx-stack nx-stack--sm">
+                <span>
+                  {plainName(r.requestedByName)} · « {r.reason} » · {timeText(r.requestedAt)}
+                </span>
+                {origin ? (
+                  <div className="nx-row nx-row--wrap">
+                    <Button busy={busy} icon="check" onClick={() => void approve(r)}>
+                      Valider l’annulation
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setReason('');
+                        setDecline(r);
+                      }}
+                    >
+                      Refuser
+                    </Button>
+                  </div>
+                ) : (
+                  <span>
+                    Validation réservée à {plainName(line?.decidedByName ?? 'au gérant d’origine')}.
+                  </span>
+                )}
+              </div>
+            </Banner>
+          );
+        })}
+        {pending.length > 0 && (
+          <>
+            <Button block size="lg" icon="check" busy={busy} onClick={() => void accept()}>
+              Accepter la commande
+            </Button>
+            <Button
+              variant="secondary"
+              block
+              icon="x"
+              disabled={busy}
+              onClick={() => {
+                setReason('');
+                setRefuse(true);
+              }}
+            >
+              Refuser
+            </Button>
+          </>
+        )}
+        {toDeliver.length > 0 && (
+          <>
+            <Button block size="lg" icon="checkCircle" busy={busy} onClick={() => void deliver()}>
+              Confirmer la remise
+            </Button>
+            <p className="nx-subtle nx-center">Le paiement reste à encaisser.</p>
+          </>
+        )}
+        {tab && tab.dueFg > 0 && !payPending && (
+          <Button
+            variant={pending.length || toDeliver.length ? 'secondary' : 'primary'}
+            block
+            size="lg"
+            icon="coins"
+            onClick={() => {
+              setAmount(tab.dueFg);
+              setGiven(0);
+              setPay(true);
+            }}
+          >
+            Le client paie au comptoir · {fgText(tab.dueFg)}
+          </Button>
+        )}
+      </div>
+      <ConfirmDialog
+        open={refuse}
+        tone="danger"
+        icon="x"
+        title="Refuser la commande"
+        confirmLabel="Refuser et prévenir le serveur"
+        busy={busy}
+        confirmDisabled={reason.trim().length < 3}
+        onCancel={() => setRefuse(false)}
+        onConfirm={() => void doRefuse()}
+      >
+        <TextField
+          label="Motif renvoyé au serveur"
+          value={reason}
+          onValue={setReason}
+          placeholder="Ex. : rupture de Guinness"
+        />
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={decline !== null}
+        tone="danger"
+        icon="x"
+        title="Refuser l’annulation"
+        confirmLabel="Refuser la demande"
+        busy={busy}
+        confirmDisabled={reason.trim().length < 3}
+        onCancel={() => setDecline(null)}
+        onConfirm={() => void doDecline()}
+      >
+        <TextField
+          label="Motif renvoyé au serveur"
+          value={reason}
+          onValue={setReason}
+          placeholder="Ex. : bouteille déjà ouverte"
+        />
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={pay}
+        icon="coins"
+        title="Le client paie au comptoir"
+        confirmLabel={`Encaisser ${fgText(amount)}`}
+        busy={busy}
+        confirmDisabled={!tab || amount <= 0 || amount > tab.dueFg || (given > 0 && given < amount)}
+        onCancel={() => setPay(false)}
+        onConfirm={() => void doPay()}
+      >
+        <div className="nx-stack" style={{ textAlign: 'left' }}>
+          <TextField
+            label="Montant réglé (FG)"
+            inputMode="numeric"
+            value={amountText(amount)}
+            onValue={(v) => setAmount(digits(v))}
+            hint={tab ? `Reste dû sur la facture : ${fgText(tab.dueFg)}` : undefined}
+            error={tab && amount > tab.dueFg ? 'Supérieur au reste dû.' : null}
+          />
+          <TextField
+            label="Billets reçus (FG, facultatif)"
+            inputMode="numeric"
+            value={amountText(given)}
+            onValue={(v) => setGiven(digits(v))}
+            hint={
+              given >= amount && given > 0
+                ? `Monnaie à rendre : ${fgText(changeDue(fg(amount), fg(given)))}`
+                : undefined
+            }
+          />
+          <p>L’argent entre dans votre caisse.</p>
+        </div>
+      </ConfirmDialog>
+    </Card>
+  );
+}
+
+function TransferDetail({ t }: { t: TransferView }) {
+  const svc = useService();
+  const toast = useToast();
+  const [counted, setCounted] = useState(t.amountDeclaredFg);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const variance = counted - t.amountDeclaredFg;
+  async function confirm() {
+    setBusy(true);
+    try {
+      await svc.capture('money.transfer.confirm', {
+        transferId: t.id,
+        amountReceivedFg: counted,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      });
+      toast(
+        variance === 0 ? 'pending' : 'error',
+        variance === 0
+          ? 'Réception envoyée'
+          : `Écart de ${fgText(variance)} : remise mise à examiner`,
+      );
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Saisie impossible');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card title="Remise d’argent" action={<Badge tone="pending">En transit</Badge>}>
+      <div className="nx-stack">
+        <dl className="nx-kv">
+          <dt>Remise par</dt>
+          <dd>{plainName(t.declaredByName)}</dd>
+          <dt>Déclarée à</dt>
+          <dd>{timeText(t.declaredAt)}</dd>
+          <dt>Montant déclaré</dt>
+          <dd className="nx-num">{fgText(t.amountDeclaredFg)}</dd>
+        </dl>
+        <TextField
+          label="Montant compté (FG)"
+          inputMode="numeric"
+          value={amountText(counted)}
+          onValue={(v) => setCounted(digits(v))}
+        />
+        {variance !== 0 && (
+          <Banner tone="error" title={`Écart : ${fgText(variance)}`} icon="alert">
+            L’écart restera visible au nom de {plainName(t.declaredByName)} et du vôtre, à examiner.
+            Aucun montant n’est corrigé.
+          </Banner>
+        )}
+        <TextField
+          label="Note (facultatif)"
+          value={note}
+          onValue={setNote}
+          maxLength={200}
+          placeholder="Ex. : billet de 10 000 manquant"
+        />
+        <Button block size="lg" icon="checkCircle" busy={busy} onClick={() => void confirm()}>
+          Confirmer la réception · {fgText(counted)}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+// ============================================================================ vente directe (099)
+export function DirectSaleScreen() {
+  useGuard();
+  return (
+    <AppShell title="Vente directe">
+      <ViewBanner />
+      <WithSnap>{() => <DirectSale />}</WithSnap>
+    </AppShell>
+  );
+}
+
+function DirectSale() {
+  const svc = useService();
+  const toast = useToast();
+  const snap = svc.snap as ServiceSnapshot;
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [given, setGiven] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  if (!snap.night) return <NoNight />;
+  if (!snap.myShift)
+    return (
+      <EmptyState icon="register" title="Caisse non ouverte">
+        La vente directe passe par votre caisse.
+      </EmptyState>
+    );
+  const night = snap.night;
+  const shift = snap.myShift;
+  const items = snap.catalog;
+  const picked = Object.entries(cart).filter(([, q]) => q > 0);
+  const total = picked.reduce((s, [fid, q]) => {
+    const it = items.find((i) => i.formatId === fid);
+    return s + (it ? (displayPrice(it, null) ?? 0) * q : 0);
+  }, 0);
+  async function sell() {
+    setBusy(true);
+    try {
+      await svc.capture('sale.direct', {
+        orderId: uuidv7(),
+        nightId: night.id,
+        counterId: shift.counterId,
+        paymentId: uuidv7(),
+        method: 'cash',
+        lines: picked.map(([saleFormatId, qty]) => ({ lineId: uuidv7(), saleFormatId, qty })),
+      });
+      toast('pending', `Vente directe de ${fgText(total)} envoyée`);
+      setCart({});
+      setGiven(0);
+      setConfirm(false);
+      go('/comptoir?f=done', { back: true });
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Saisie impossible');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="nx-stack">
+      <PageHead eyebrow="Client debout · servi et encaissé au comptoir" title="Vente directe" />
+      <div className="nx-products">
+        {items.map((it) => {
+          const q = cart[it.formatId] ?? 0;
+          const out = it.freeUnits !== null && it.freeUnits <= 0;
+          return (
+            <div key={it.formatId} className="nx-product" data-picked={q > 0 || undefined}>
+              <span>
+                <span className="nx-product__name" style={{ display: 'block' }}>
+                  {it.name}
+                </span>
+                <span className="nx-product__price">
+                  {fgText(displayPrice(it, null) ?? 0)}
+                  {it.freeUnits !== null ? ` · ${String(it.freeUnits)} en stock` : ''}
+                </span>
+              </span>
+              <Stepper
+                label={it.name}
+                value={q}
+                max={out ? q : Math.min(50, it.freeUnits ?? 50)}
+                onChange={(v) => setCart((c) => ({ ...c, [it.formatId]: v }))}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="nx-cartbar">
+        <div className="nx-cartbar__total">
+          <span>Total</span>
+          <span className="nx-num" style={{ color: 'var(--nx-mint)' }}>
+            {fgText(total)}
+          </span>
+        </div>
+        <Button
+          block
+          size="lg"
+          icon="coins"
+          disabled={picked.length === 0}
+          onClick={() => setConfirm(true)}
+        >
+          Encaisser {fgText(total)}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        icon="coins"
+        title={`Encaisser ${fgText(total)} en espèces`}
+        confirmLabel="Encaisser et servir"
+        busy={busy}
+        confirmDisabled={given > 0 && given < total}
+        onCancel={() => setConfirm(false)}
+        onConfirm={() => void sell()}
+      >
+        <div className="nx-stack" style={{ textAlign: 'left' }}>
+          <ul className="nx-list">
+            {picked.map(([fid, q]) => (
+              <li key={fid} className="nx-row nx-row--between">
+                <span>
+                  {q} × {items.find((i) => i.formatId === fid)?.name}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <TextField
+            label="Billets reçus (FG, facultatif)"
+            inputMode="numeric"
+            value={amountText(given)}
+            onValue={(v) => setGiven(digits(v))}
+            hint={
+              given >= total && given > 0
+                ? `Monnaie à rendre : ${fgText(changeDue(fg(total), fg(given)))}`
+                : undefined
+            }
+          />
+          <p>
+            Une seule opération : vente, sortie de stock et encaissement dans votre caisse. Aucun
+            serveur n’est crédité.
+          </p>
+        </div>
+      </ConfirmDialog>
+    </div>
+  );
+}

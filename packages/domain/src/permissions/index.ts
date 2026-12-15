@@ -57,6 +57,22 @@ export const SUPPLEMENT: readonly MatrixRow[] = [
     conditions:
       'Proposition D41 (étape 0.12) : éprouve la chaîne hors ligne sans attendre le Lot 1. Aucune incidence sur l’argent ni le stock.',
   },
+  {
+    key: 'd46.configurer_les_espaces_et_les_tables',
+    fiche: 'D46',
+    domain: 'Service',
+    action: 'Configurer les espaces et les tables (ordinaires et VIP)',
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Oui',
+      manager: 'Non',
+      waiter: 'Non',
+    },
+    plan: 'Toutes',
+    conditions:
+      'D46 : créer, renommer, ordonner, activer ou désactiver un espace ou une table. Rien n’est supprimé ; une table qui porte une facture ouverte ne se désactive pas.',
+  },
 ];
 
 export const MATRIX: readonly MatrixRow[] = [...matrix, ...SUPPLEMENT];

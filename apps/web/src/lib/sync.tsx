@@ -4,7 +4,7 @@
 // - Chaque saisie est signée par la clé de l'appareil : son QR peut être relayé par un collègue (D9).
 // - Envoi : à l'ouverture, au retour au premier plan, au retour du réseau, toutes les 15 s et sur « Réessayer ».
 //   Un seul onglet envoie à la fois (Web Locks). Purge locale seulement après accusé du serveur (D21).
-import type { OperationEnvelope } from '@noctis/domain';
+import type { OperationEnvelope, OperationType, Payload } from '@noctis/domain';
 import {
   generateDeviceKey,
   scopeOf,
@@ -91,6 +91,11 @@ interface Ctx {
   storageLow: boolean;
   flush(): Promise<FlushReport | null>;
   captureMemo(body: string): Promise<OperationEnvelope>;
+  /** Saisie métier (Lot 1) : identifiant dès la saisie, signée, chiffrée, envoyée dès que possible. */
+  capture<T extends OperationType>(type: T, payload: Payload<T>): Promise<OperationEnvelope>;
+  /** Copie locale chiffrée d'une vue (lecture hors ligne). */
+  saveView(name: string, value: unknown): Promise<void>;
+  loadView<T>(name: string): Promise<T | undefined>;
   qrFor(id: string): Promise<string>;
   relay(text: string): ReturnType<SyncEngine['relay']>;
 }
@@ -237,6 +242,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const flush = useCallback(async () => {
     if (!engine) return null;
     const r = await engine.flush();
+    if (r.received || r.review)
+      window.dispatchEvent(new CustomEvent('noctis-flushed', { detail: r }));
     const st = await engine.state();
     reportNetwork(st.online);
     if (!r.error) {
@@ -311,6 +318,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         } catch (e) {
           throw storageError(e) ?? e;
         }
+      },
+      async capture(type, payload) {
+        if (!engine) throw new Error('Saisie indisponible : déverrouillez votre session');
+        try {
+          const env = await engine.capture(type, payload);
+          void flush();
+          return env;
+        } catch (e) {
+          throw storageError(e) ?? e;
+        }
+      },
+      async saveView(name, value) {
+        if (engine) await engine.saveView(name, value).catch(() => undefined);
+      },
+      async loadView<T>(name: string) {
+        return engine ? engine.loadView<T>(name) : undefined;
       },
       qrFor(id) {
         if (!engine) return Promise.reject(new Error('Saisie indisponible'));

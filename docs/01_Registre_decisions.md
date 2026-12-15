@@ -56,8 +56,9 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D42 | Durée hors ligne : 16 h provisoires, puis fin de soirée + 8 h au Lot 1 | ✅ | 2026-12-15 |
 | D43 | QR : droits de lecture, de transmission et de validation distincts | ✅ | 2026-12-15 |
 | D44 | Effacement local 24 h après confirmation, références gardées contre les doublons | ✅ | 2026-12-15 |
-| D45 | Code de secours lisible quand la caméra ne lit pas le QR | 🟡 | 2026-12-15 |
-| D46 | Tables simples anticipées au Lot 1 (première démonstration) | 🟡 | 2026-12-15 |
+| D45 | QR signé, code de secours de 8 caractères, QR plein écran et découpé ; un code seul n'autorise jamais d'opération financière | ✅ | 2026-12-15 |
+| D46 | Espaces et tables (ordinaires, VIP) anticipés au Lot 1 ; plusieurs factures et serveurs par table | ✅ | 2026-12-15 |
+| D47 | Appareils de démonstration : grand écran du gérant, téléphones des serveurs, double format du patron | ✅ | 2026-12-15 |
 
 ---
 
@@ -446,18 +447,36 @@ Les droits dépendent du **rôle**, du **type d'opération**, de l'**établissem
 - **Jamais effacées** : les saisies en attente (« Sur ce téléphone », « Envoyée ») et en conflit (« À vérifier »).
 - **Téléphone emprunté** : contenu effacé **dès la confirmation**, et copies du flux du club effacées à la fin de la session. Les saisies en attente restent, chiffrées, jusqu'à leur envoi.
 
-## Propositions issues de la validation du point D (en attente)
+## Décisions du lancement du Lot 1 (validées le 15/12/2026)
 
-### D45 · Code de secours lisible 🟡
-Quand la caméra ne lit pas le QR (salle sombre, écran fissuré, appareil photo absent) :
-- Sous chaque QR, un **code de secours** de 16 caractères en 4 groupes (alphabet sans confusion 0/O, 1/I), par exemple `K7QD-M2XH-9TRA-4PWC`. Il est dérivé de l'empreinte de la saisie signée et ne contient aucun secret.
-- **Hors ligne**, le gérant saisit ce code et la nature de la saisie (ex. remise de 80 000 FG de tel serveur). Cela crée sur son appareil une **déclaration rattachée au code**, et non la saisie elle-même : le code est une **référence vérifiable**, pas un transport.
-- Au retour du réseau, le serveur rapproche la déclaration de la saisie d'origine, envoyée par le téléphone du serveur ou par un QR lu plus tard. Si les deux concordent, la saisie est confirmée une seule fois. En cas de discordance ou d'absence de la saisie d'origine, elle passe « À vérifier ».
-- Si le QR est trop dense, il peut aussi être découpé en **2 à 4 QR plus gros**, lus l'un après l'autre.
+### D45 · QR signé et code de secours ✅
+Remplace la proposition 🟡 du point D.
 
-### D46 · Tables simples au Lot 1 🟡
-La feuille de route place les espaces et les tables au Lot 2. Pour la première démonstration, il est proposé d'anticiper au Lot 1 les **tables simples** :
-- choisir une table (numéro et espace) à la commande ;
-- voir les tables occupées et leur facture.
+**QR.** Toute saisie transmise par un collègue est un **QR signé** par la clé de l'appareil d'origine (étape 0.12). Si le contenu est trop dense, il est **découpé en 2 à 4 QR plus gros**, lus l'un après l'autre (« 1/3 », « 2/3 »…). Le QR s'**agrandit en plein écran** d'un geste : fond blanc pur, marge blanche large, luminosité maximale demandée au téléphone quand c'est possible, rien d'autre à l'écran. Il est ainsi lisible dans une salle sombre.
 
-Restent au Lot 2 : prix par espace, plusieurs groupes par table, déplacement de groupe, factures partagées entre serveurs.
+**Code de secours de 8 caractères.** Sous chaque QR s'affiche un code `XXXX-XXXX` (alphabet Crockford de 32 symboles : ni I, ni L, ni O, ni U, donc aucune confusion avec 0 et 1 ; à la saisie, O vaut 0 et I ou L valent 1).
+- 7 caractères identifient la saisie (35 bits tirés de l'empreinte SHA-256 de la saisie signée) ; le 8ᵉ est une **clé de contrôle** (Luhn mod 32) qui détecte toute faute sur un caractère et presque toutes les inversions de deux caractères voisins.
+- **Pourquoi 8 caractères suffisent.** Le code n'a pas à être unique dans le monde : il est toujours rapproché dans une portée étroite (même appareil d'origine, même soirée, même nature, même montant). Pour 500 saisies d'un même appareil dans une soirée, la probabilité qu'au moins deux codes coïncident est d'environ 500² / 2³⁶ ≈ 4 × 10⁻⁶ (une chance sur 270 000 par soirée et par appareil), avant même la vérification de la nature et du montant. Et une coïncidence ne confirme jamais rien : elle fait passer la saisie « À vérifier ».
+- **Le code ne protège rien à lui seul.** Il ne contient aucun secret. La preuve reste la saisie signée, qui ne peut être fabriquée sans la clé privée de l'appareil d'origine. Les 16 caractères de la proposition initiale n'apportaient donc pas de sécurité supplémentaire, seulement plus de fautes de saisie dans le noir.
+
+**Déclaration par code.** Hors ligne, quand ni la caméra ni le réseau ne sont disponibles, le destinataire peut saisir le code et la nature de la saisie. Cela crée une **déclaration** sur son appareil :
+- une déclaration n'autorise **jamais à elle seule une opération financière**. Elle n'encaisse rien, ne confirme aucune remise d'argent et ne sort aucun stock ;
+- au retour du réseau, elle est rapprochée de la saisie signée d'origine (envoyée par le téléphone de l'émetteur ou par un QR lu plus tard). Si tout concorde, la saisie d'origine est appliquée une seule fois et la déclaration lui est rattachée. Sinon, ou si la saisie d'origine n'arrive pas, le cas passe « À vérifier » chez le gérant.
+
+### D46 · Espaces et tables au Lot 1 ✅
+Remplace la proposition 🟡 du point D. Anticipé au Lot 1, avant la première démonstration :
+- **espaces configurables** par le gérant principal ou le patron (nom, ordre, actif) ;
+- dans chaque espace, des **tables ordinaires et des tables VIP** (repère, capacité, active) ;
+- état visible de chaque table : **libre** (aucune facture ouverte) ou **occupée** (au moins une facture ouverte dans la soirée). Une table occupée **continue de recevoir de nouvelles commandes** ;
+- **plusieurs factures sur une même table** (une par client ou par groupe), et plusieurs commandes sur chaque facture ;
+- **plusieurs serveurs sur une même table** : chaque facture a un **titulaire** ; un deuxième serveur ouvre sa propre facture sur la table occupée. Ajouter une commande à la facture d'un collègue reste soumis aux droits (titulaire de la ligne, D14) ; la reprise d'une facture passe par le transfert de facture existant.
+
+Restent au Lot 2 : réservations, acomptes VIP (D7), prix par espace, plan graphique de la salle, déplacement et fusion de groupes, gestion avancée des espaces.
+
+### D47 · Appareils de la première démonstration ✅
+- **Gérant** : principalement un grand écran d'ordinateur (barre latérale, vue liste + détail ; file du comptoir).
+- **Serveurs** : leur téléphone personnel (PWA).
+- **Gérant principal** : téléphone, pour travailler au comptoir **et** consulter la supervision.
+- **Patron** : les deux formats (téléphone et grand écran).
+
+Chaque écran métier du Lot 1 est donc conçu et vérifié dans les deux formats (téléphone 390 px et grand écran 1440 px), sauf la prise de commande, conçue d'abord pour le téléphone.

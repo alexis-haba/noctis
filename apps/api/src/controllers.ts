@@ -11,6 +11,7 @@ import { ApiError, forbidden, notFound, parse } from './errors.ts';
 import { IdentityService, type AuthContext } from './identity.ts';
 import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
+import { serviceSnapshot, serviceStamp } from './service.reads.ts';
 
 export const PG_POOL = Symbol('PG_POOL');
 
@@ -342,6 +343,30 @@ export class ClubController {
     const id = uuid.safeParse(memberId);
     if (!id.success) throw notFound();
     return this.clubs.rights(await this.clubs.context(auth), id.data);
+  }
+
+  /** Lot 1 : vue de service de la soirée en cours (téléphone, comptoir, supervision). */
+  @Get('service')
+  async service(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    return serviceSnapshot(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+  }
+
+  /**
+   * Lot 1 : réveil des appareils. Attente longue (25 s au plus) jusqu'à ce que le tampon de version du club
+   * change ; l'appareil relit alors la vue de service. Sans réponse, la synchronisation régulière prend le relais.
+   */
+  @Get('service/wait')
+  async serviceWait(@Auth() auth: AuthContext, @Query('stamp') stamp?: string) {
+    const ctx = await this.clubs.context(auth);
+    const known =
+      typeof stamp === 'string' && /^[0-9]{1,18}\.[0-9]{1,18}$/.test(stamp) ? stamp : '';
+    const deadline = Date.now() + 25_000;
+    for (;;) {
+      const cur = await serviceStamp(this.clubs.pool, ctx.clubId);
+      if (cur !== known || Date.now() > deadline) return { stamp: cur, changed: cur !== known };
+      await new Promise((r) => setTimeout(r, 700));
+    }
   }
 
   @Get('position')

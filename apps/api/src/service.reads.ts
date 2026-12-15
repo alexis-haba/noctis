@@ -1,0 +1,606 @@
+// Lot 1 : lectures de service d'une soirée (téléphone du serveur, comptoir, supervision), dans une seule
+// transaction sous RLS. Le club vient de la session. Les droits sont revérifiés à chaque écriture par le moteur :
+// ces lectures ne font que montrer ce que la personne peut voir (détail des factures : titulaire, comptoir,
+// supervision) et masquer les actions qu'elle ne peut pas faire.
+import { decideFor, roleAt, withClub } from '@noctis/db';
+import { fg, tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
+import type {
+  CatalogItem,
+  PriceRule,
+  Role,
+  ServiceCaps,
+  ServiceLine,
+  ServiceNight,
+  ServiceSnapshot,
+  ServiceTab,
+  Supervision,
+} from '@noctis/sync/service';
+import type pg from 'pg';
+import type { ClubContext } from './club.service.ts';
+
+type Client = pg.PoolClient;
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+const n = (v: unknown) => Number(v ?? 0);
+
+/** Tampon de version : change à chaque écriture du club (journal des changements). */
+export async function serviceStamp(pool: pg.Pool, clubId: string): Promise<string> {
+  return withClub(pool, clubId, async (c) => {
+    const r = await c.query<{ n: number; m: string | null }>(
+      'SELECT count(*)::int AS n, max(seq)::text AS m FROM club.change_log WHERE club_id = $1',
+      [clubId],
+    );
+    return `${String(r.rows[0]?.n ?? 0)}.${r.rows[0]?.m ?? '0'}`;
+  });
+}
+
+async function balances(
+  c: Client,
+  clubId: string,
+  nightId: string,
+): Promise<
+  {
+    kind: string;
+    member_id: string | null;
+    shift_id: string | null;
+    counter_id: string | null;
+    s: number;
+  }[]
+> {
+  const r = await c.query<{
+    kind: string;
+    member_id: string | null;
+    shift_id: string | null;
+    counter_id: string | null;
+    s: string;
+  }>(
+    `SELECT a.kind, a.member_id, a.shift_id, a.counter_id, sum(b.balance)::bigint AS s
+       FROM club.ledger_account a JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
+      WHERE a.club_id = $1 AND a.unit = 'FG'
+        AND (a.night_id = $2 OR a.shift_id IN (SELECT id FROM club.shift WHERE club_id = $1 AND night_id = $2))
+      GROUP BY a.kind, a.member_id, a.shift_id, a.counter_id`,
+    [clubId, nightId],
+  );
+  return r.rows.map((x) => ({ ...x, s: n(x.s) }));
+}
+
+export async function serviceSnapshot(
+  pool: pg.Pool,
+  ctx: ClubContext,
+  at: string,
+): Promise<ServiceSnapshot> {
+  const stamp = await serviceStamp(pool, ctx.clubId);
+  return withClub(pool, ctx.clubId, async (c) => {
+    const clubId = ctx.clubId;
+    const me = ctx.memberId;
+    const role = await roleAt(c, { clubId, memberId: me, at });
+    const meRow = await c.query<{ display_name: string }>(
+      'SELECT display_name FROM club.member WHERE club_id = $1 AND id = $2',
+      [clubId, me],
+    );
+    const missions = await c.query<{ kind: string; night_id: string | null }>(
+      `SELECT kind, night_id FROM club.mission WHERE club_id = $1 AND member_id = $2 AND valid @> $3::timestamptz
+         AND (ended_at IS NULL OR ended_at > $3::timestamptz)`,
+      [clubId, me, at],
+    );
+    const nightRow = await c.query<{
+      id: string;
+      label: string;
+      business_date: string;
+      status: ServiceNight['status'];
+      opened_at: Date;
+      opened_by_name: string;
+      opening_mode: 'manager' | 'designated_waiter' | 'exceptional';
+    }>(
+      `SELECT n.id, n.label, n.business_date::text, n.status, n.opened_at, m.display_name AS opened_by_name, n.opening_mode
+         FROM club.night n JOIN club.member m ON m.club_id = n.club_id AND m.id = n.opened_by
+        WHERE n.club_id = $1 AND n.status = 'operating' LIMIT 1`,
+      [clubId],
+    );
+    const nr = nightRow.rows[0];
+    const nightId = nr?.id ?? null;
+    const missionKinds = missions.rows
+      .filter((m) => m.night_id === null || m.night_id === nightId)
+      .map((m) => m.kind);
+
+    // ------------------------------------------------------------------ capacités (masquage seulement)
+    const scope = { clubId, memberId: me, at, ...(nightId ? { nightId } : {}) };
+    const allowed = async (key: string, facts: Record<string, unknown>) =>
+      (await decideFor(c, scope, key, facts)).allowed;
+    const counters = await c.query<{
+      id: string;
+      name: string;
+      shift_id: string | null;
+      holder_id: string | null;
+      holder_name: string | null;
+      opened_at: Date | null;
+    }>(
+      `SELECT ct.id, ct.name, s.id AS shift_id, s.holder_member_id AS holder_id, m.display_name AS holder_name, s.opened_at
+         FROM club.counter ct
+         LEFT JOIN club.shift s ON s.club_id = ct.club_id AND s.counter_id = ct.id AND s.night_id = $2 AND s.closed_at IS NULL
+         LEFT JOIN club.member m ON m.club_id = s.club_id AND m.id = s.holder_member_id
+        WHERE ct.club_id = $1 AND ct.active AND ct.kind = 'bar' ORDER BY ct.name`,
+      [clubId, nightId],
+    );
+    const mine = counters.rows.find((x) => x.holder_id === me && x.shift_id);
+    const supervise = role === 'owner' || role === 'partner' || role === 'head_manager';
+    const caps: ServiceCaps = {
+      openNight:
+        !nightId &&
+        (await allowed('s31.ouvrir_la_soiree', {
+          assigned: true,
+          missionCovers: missionKinds.includes('opening'),
+        })),
+      openShift:
+        nightId !== null &&
+        !mine &&
+        (role === 'manager' || role === 'head_manager') &&
+        (await allowed('s31.ouvrir_la_soiree', {
+          assigned: true,
+          missionCovers: missionKinds.includes('opening'),
+        })),
+      takeOrders:
+        nightId !== null &&
+        (await allowed('s36.presenter_une_commande_par_qr', {
+          ownRecord: true,
+          assigned: mine !== undefined,
+        })),
+      counter: mine !== undefined,
+      supervise,
+      configure: await allowed('d46.configurer_les_espaces_et_les_tables', {}),
+    };
+
+    // ------------------------------------------------------------------ salle et catalogue
+    const areas = await c.query<{ id: string; name: string; sort: number; active: boolean }>(
+      'SELECT id, name, sort, active FROM club.area WHERE club_id = $1 ORDER BY sort, name',
+      [clubId],
+    );
+    const tables = await c.query<{
+      id: string;
+      label: string;
+      area_id: string;
+      vip_section_id: string | null;
+      capacity: number | null;
+      active: boolean;
+    }>(
+      `SELECT id, label, area_id, vip_section_id, capacity, active FROM club.venue_table WHERE club_id = $1
+        ORDER BY length(label), label`,
+      [clubId],
+    );
+    const formats = await c.query<{
+      format_id: string;
+      product_id: string;
+      name: string;
+      category: string;
+      format: string;
+      units_out: number | null;
+    }>(
+      `SELECT f.id AS format_id, p.id AS product_id, p.name, p.category, f.label AS format, f.units_out
+         FROM club.sale_format f JOIN club.product p ON p.club_id = f.club_id AND p.id = f.product_id
+        WHERE f.club_id = $1 AND f.active AND p.active AND f.units_out IS NOT NULL
+        ORDER BY p.category, p.name`,
+      [clubId],
+    );
+    const prices = await c.query<{
+      sale_format_id: string;
+      area_id: string | null;
+      vip_section_id: string | null;
+      price_fg: string;
+    }>(
+      `SELECT DISTINCT ON (sale_format_id, area_id, vip_section_id) sale_format_id, area_id, vip_section_id, price_fg
+         FROM club.price WHERE club_id = $1 AND valid_from <= $2::timestamptz
+        ORDER BY sale_format_id, area_id, vip_section_id, valid_from DESC`,
+      [clubId, at],
+    );
+    const counterId = mine?.id ?? counters.rows[0]?.id ?? null;
+    const stock = counterId
+      ? await c.query<{ product_id: string; s: string }>(
+          `SELECT a.product_id, sum(b.balance)::bigint AS s
+             FROM club.stock_location l
+             JOIN club.ledger_account a ON a.club_id = l.club_id AND a.location_id = l.id AND a.kind = 'stock_free'
+             JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
+            WHERE l.club_id = $1 AND l.counter_id = $2 AND l.active AND l.kind IN ('counter_shelf', 'fridge')
+            GROUP BY a.product_id`,
+          [clubId, counterId],
+        )
+      : null;
+    const free = new Map(stock?.rows.map((r) => [r.product_id, n(r.s)]) ?? []);
+    const byFormat = new Map<string, PriceRule[]>();
+    for (const p of prices.rows) {
+      const rule: PriceRule = p.vip_section_id
+        ? { scope: 'vip', scopeId: p.vip_section_id, priceFg: n(p.price_fg) }
+        : p.area_id
+          ? { scope: 'area', scopeId: p.area_id, priceFg: n(p.price_fg) }
+          : { scope: 'general', scopeId: null, priceFg: n(p.price_fg) };
+      byFormat.set(p.sale_format_id, [...(byFormat.get(p.sale_format_id) ?? []), rule]);
+    }
+    const catalog: CatalogItem[] = formats.rows.map((f) => ({
+      formatId: f.format_id,
+      productId: f.product_id,
+      name: f.name,
+      category: f.category,
+      format: f.format,
+      prices: byFormat.get(f.format_id) ?? [],
+      freeUnits: stock ? Math.floor((free.get(f.product_id) ?? 0) / (f.units_out ?? 1)) : null,
+    }));
+
+    const base: ServiceSnapshot = {
+      stamp,
+      serverTime: at,
+      me: { memberId: me, name: meRow.rows[0]?.display_name ?? '', role, missions: missionKinds },
+      caps,
+      night: null,
+      myShift: mine?.shift_id ? { id: mine.shift_id, counterId: mine.id } : null,
+      counters: counters.rows.map((x) => ({
+        id: x.id,
+        name: x.name,
+        shift:
+          x.shift_id && x.holder_id && x.opened_at
+            ? {
+                id: x.shift_id,
+                holderId: x.holder_id,
+                holderName: x.holder_name ?? '',
+                openedAt: x.opened_at.toISOString(),
+              }
+            : null,
+      })),
+      areas: areas.rows,
+      tables: tables.rows.map((t) => ({
+        id: t.id,
+        label: t.label,
+        areaId: t.area_id,
+        vipSectionId: t.vip_section_id,
+        capacity: t.capacity,
+        active: t.active,
+      })),
+      catalog,
+      tabs: [],
+      orders: [],
+      lines: [],
+      cancelRequests: [],
+      transfers: [],
+      payments: [],
+      position: null,
+      supervision: null,
+      myCounter: null,
+      staff: [],
+    };
+    if (supervise || mine) {
+      const st = await c.query<{ id: string; display_name: string; role: Role | null }>(
+        `SELECT m.id, m.display_name, club.role_at(m.club_id, m.id, $2::timestamptz) AS role
+           FROM club.member m WHERE m.club_id = $1 AND m.status = 'active' ORDER BY m.display_name`,
+        [clubId, at],
+      );
+      base.staff = st.rows.flatMap((x) =>
+        x.role ? [{ memberId: x.id, name: x.display_name, role: x.role }] : [],
+      );
+    }
+    if (!nr || !nightId) return base;
+    base.night = {
+      id: nr.id,
+      label: nr.label,
+      businessDate: nr.business_date,
+      status: nr.status,
+      openedAt: nr.opened_at.toISOString(),
+      openedByName: nr.opened_by_name,
+      openingMode: nr.opening_mode,
+    };
+
+    // ------------------------------------------------------------------ factures, commandes, lignes
+    // Serveur : ses factures en détail ; celles des collègues seulement pour l'occupation des tables.
+    const seeAll = caps.counter || supervise || role === 'manager';
+    const tabs = await c.query<{
+      id: string;
+      number: number;
+      table_id: string | null;
+      customer_label: string | null;
+      holder_member_id: string;
+      holder_name: string;
+      status: 'open' | 'closed';
+      opened_at: Date;
+    }>(
+      `SELECT t.id, t.number, t.table_id, t.customer_label, t.holder_member_id, m.display_name AS holder_name, t.status, t.opened_at
+         FROM club.tab t JOIN club.member m ON m.club_id = t.club_id AND m.id = t.holder_member_id
+        WHERE t.club_id = $1 AND t.night_id = $2 ORDER BY t.number`,
+      [clubId, nightId],
+    );
+    const orders = await c.query<{
+      id: string;
+      number: number;
+      kind: 'table' | 'direct';
+      tab_id: string | null;
+      counter_id: string;
+      waiter_member_id: string;
+      waiter_name: string;
+      occurred_at: Date;
+      captured_offline: boolean;
+      source: 'app' | 'qr' | 'paper_backup' | 'server';
+    }>(
+      `SELECT o.id, o.number, o.kind, o.tab_id, o.counter_id, o.waiter_member_id, m.display_name AS waiter_name,
+              o.occurred_at, o.captured_offline, op.source
+         FROM club.service_order o
+         JOIN club.member m ON m.club_id = o.club_id AND m.id = o.waiter_member_id
+         JOIN club.operation op ON op.club_id = o.club_id AND op.id = o.operation_id
+        WHERE o.club_id = $1 AND o.night_id = $2 ORDER BY o.number`,
+      [clubId, nightId],
+    );
+    const lines = await c.query<{
+      id: string;
+      order_id: string;
+      tab_id: string | null;
+      counter_id: string;
+      product_id: string;
+      sale_format_id: string;
+      name: string;
+      qty: number;
+      unit_price_fg: string;
+      unit_discount_fg: string;
+      status: LineStatus;
+      reserved_qty: number;
+      delivered_qty: number;
+      cancelled_qty: number;
+      paid_fg: string;
+      credited_fg: string;
+      refuse_reason: string | null;
+      decided_by: string | null;
+      decided_by_name: string | null;
+    }>(
+      `SELECT l.id, l.order_id, l.tab_id, l.counter_id, l.product_id, l.sale_format_id, p.name, l.qty, l.unit_price_fg,
+              l.unit_discount_fg, l.status, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.paid_fg, l.credited_fg,
+              l.refuse_reason, l.decided_by, d.display_name AS decided_by_name
+         FROM club.order_line l
+         JOIN club.product p ON p.club_id = l.club_id AND p.id = l.product_id
+         LEFT JOIN club.member d ON d.club_id = l.club_id AND d.id = l.decided_by
+        WHERE l.club_id = $1 AND l.night_id = $2 ORDER BY l.id`,
+      [clubId, nightId],
+    );
+    const allLines: ServiceLine[] = lines.rows.map((l) => ({
+      lineId: l.id,
+      orderId: l.order_id,
+      tabId: l.tab_id,
+      counterId: l.counter_id,
+      productId: l.product_id,
+      formatId: l.sale_format_id,
+      name: l.name,
+      qty: l.qty,
+      unitPriceFg: n(l.unit_price_fg),
+      unitDiscountFg: n(l.unit_discount_fg),
+      status: l.status,
+      reservedQty: l.reserved_qty,
+      deliveredQty: l.delivered_qty,
+      cancelledQty: l.cancelled_qty,
+      paidFg: n(l.paid_fg),
+      creditedFg: n(l.credited_fg),
+      refuseReason: l.refuse_reason,
+      decidedBy: l.decided_by,
+      decidedByName: l.decided_by_name,
+    }));
+    const linesByTab = new Map<string, BillLine[]>();
+    for (const l of allLines)
+      if (l.tabId) linesByTab.set(l.tabId, [...(linesByTab.get(l.tabId) ?? []), l]);
+    const visibleTab = new Set<string>();
+    base.tabs = tabs.rows.map((t): ServiceTab => {
+      const detail = seeAll || t.holder_member_id === me;
+      if (detail) visibleTab.add(t.id);
+      const tot = tabTotals(linesByTab.get(t.id) ?? []);
+      return {
+        id: t.id,
+        number: t.number,
+        tableId: t.table_id,
+        customerLabel: t.customer_label,
+        holderId: t.holder_member_id,
+        holderName: t.holder_name,
+        status: t.status,
+        openedAt: t.opened_at.toISOString(),
+        detail,
+        billedFg: detail ? tot.billedFg : 0,
+        pendingFg: detail ? tot.pendingFg : 0,
+        paidFg: detail ? tot.paidFg : 0,
+        dueFg: detail ? tot.dueFg : 0,
+      };
+    });
+    const visibleOrder = new Set(
+      orders.rows
+        .filter(
+          (o) => seeAll || o.waiter_member_id === me || (o.tab_id && visibleTab.has(o.tab_id)),
+        )
+        .map((o) => o.id),
+    );
+    base.orders = orders.rows
+      .filter((o) => visibleOrder.has(o.id))
+      .map((o) => ({
+        id: o.id,
+        number: o.number,
+        kind: o.kind,
+        tabId: o.tab_id,
+        counterId: o.counter_id,
+        waiterId: o.waiter_member_id,
+        waiterName: o.waiter_name,
+        occurredAt: o.occurred_at.toISOString(),
+        capturedOffline: o.captured_offline,
+        source: o.source,
+      }));
+    base.lines = allLines.filter((l) => visibleOrder.has(l.orderId));
+    const visibleLine = new Set(base.lines.map((l) => l.lineId));
+
+    const reqs = await c.query<{
+      id: string;
+      line_id: string;
+      qty: number;
+      reason: string;
+      requested_by: string;
+      requested_by_name: string;
+      requested_at: Date;
+      status: 'pending' | 'approved' | 'declined';
+      decided_by_name: string | null;
+      decline_reason: string | null;
+    }>(
+      `SELECT r.id, r.line_id, r.qty, r.reason, r.requested_by, a.display_name AS requested_by_name, r.requested_at, r.status,
+              d.display_name AS decided_by_name, r.decline_reason
+         FROM club.cancel_request r
+         JOIN club.member a ON a.club_id = r.club_id AND a.id = r.requested_by
+         LEFT JOIN club.member d ON d.club_id = r.club_id AND d.id = r.decided_by
+        WHERE r.club_id = $1 AND r.night_id = $2 ORDER BY r.requested_at`,
+      [clubId, nightId],
+    );
+    base.cancelRequests = reqs.rows
+      .filter((r) => visibleLine.has(r.line_id))
+      .map((r) => ({
+        id: r.id,
+        lineId: r.line_id,
+        qty: r.qty,
+        reason: r.reason,
+        requestedBy: r.requested_by,
+        requestedByName: r.requested_by_name,
+        requestedAt: r.requested_at.toISOString(),
+        status: r.status,
+        decidedByName: r.decided_by_name,
+        declineReason: r.decline_reason,
+      }));
+
+    // ------------------------------------------------------------------ argent
+    const transfers = await c.query<{
+      id: string;
+      kind: 'cash_handover' | 'safe_deposit';
+      declared_by: string;
+      declared_by_name: string;
+      to_shift_id: string | null;
+      amount_declared_fg: string;
+      amount_received_fg: string | null;
+      variance_fg: string | null;
+      status: 'declared' | 'received' | 'to_review';
+      declared_at: Date;
+      received_at: Date | null;
+      received_by_name: string | null;
+      note: string | null;
+    }>(
+      `SELECT t.id, t.kind, t.declared_by, a.display_name AS declared_by_name, acc.shift_id AS to_shift_id,
+              t.amount_declared_fg, t.amount_received_fg, t.variance_fg, t.status, t.declared_at, t.received_at,
+              r.display_name AS received_by_name, t.note
+         FROM club.money_transfer t
+         JOIN club.member a ON a.club_id = t.club_id AND a.id = t.declared_by
+         JOIN club.ledger_account acc ON acc.club_id = t.club_id AND acc.id = t.to_account_id
+         LEFT JOIN club.member r ON r.club_id = t.club_id AND r.id = t.received_by
+        WHERE t.club_id = $1 AND t.night_id = $2 ORDER BY t.declared_at`,
+      [clubId, nightId],
+    );
+    base.transfers = transfers.rows
+      .filter(
+        (t) =>
+          seeAll ||
+          t.declared_by === me ||
+          (mine?.shift_id !== null && t.to_shift_id === mine?.shift_id),
+      )
+      .map((t) => ({
+        id: t.id,
+        kind: t.kind,
+        declaredBy: t.declared_by,
+        declaredByName: t.declared_by_name,
+        toShiftId: t.to_shift_id,
+        amountDeclaredFg: n(t.amount_declared_fg),
+        amountReceivedFg: t.amount_received_fg === null ? null : n(t.amount_received_fg),
+        varianceFg: t.variance_fg === null ? null : n(t.variance_fg),
+        status: t.status,
+        declaredAt: t.declared_at.toISOString(),
+        receivedAt: iso(t.received_at),
+        receivedByName: t.received_by_name,
+        note: t.note,
+      }));
+    const pays = await c.query<{
+      id: string;
+      tab_id: string | null;
+      order_id: string | null;
+      method: string;
+      amount_fg: string;
+      received_by: string;
+      received_by_name: string;
+      shift_id: string | null;
+      status: string;
+      occurred_at: Date;
+    }>(
+      `SELECT p.id, p.tab_id, p.order_id, p.method, p.amount_fg, p.received_by, m.display_name AS received_by_name,
+              p.shift_id, p.status, p.occurred_at
+         FROM club.payment p JOIN club.member m ON m.club_id = p.club_id AND m.id = p.received_by
+        WHERE p.club_id = $1 AND p.night_id = $2 ORDER BY p.occurred_at`,
+      [clubId, nightId],
+    );
+    base.payments = pays.rows
+      .filter(
+        (p) =>
+          seeAll ||
+          p.received_by === me ||
+          (p.tab_id !== null && visibleTab.has(p.tab_id)) ||
+          (p.order_id !== null && visibleOrder.has(p.order_id)),
+      )
+      .map((p) => ({
+        id: p.id,
+        tabId: p.tab_id,
+        orderId: p.order_id,
+        method: p.method,
+        amountFg: n(p.amount_fg),
+        receivedBy: p.received_by,
+        receivedByName: p.received_by_name,
+        shiftId: p.shift_id,
+        status: p.status,
+        occurredAt: p.occurred_at.toISOString(),
+      }));
+
+    const bal = await balances(c, clubId, nightId);
+    const total = (kind: string, member?: string) =>
+      bal
+        .filter((b) => b.kind === kind && (member === undefined || b.member_id === member))
+        .reduce((s, b) => s + b.s, 0);
+    base.position = { heldFg: total('waiter_cash', me), inTransitFg: total('transit', me) };
+    if (mine?.shift_id) {
+      // Comptoir du gérant (maquette 091) : ventes du comptoir, espèces de sa caisse, reste à encaisser.
+      const counterTabs = new Set(
+        allLines.filter((l) => l.counterId === mine.id).map((l) => l.tabId),
+      );
+      base.myCounter = {
+        salesFg: -bal
+          .filter((b) => b.kind === 'sales' && b.counter_id === mine.id)
+          .reduce((a, b) => a + b.s, 0),
+        drawerFg: bal
+          .filter((b) => b.kind === 'drawer' && b.shift_id === mine.shift_id)
+          .reduce((a, b) => a + b.s, 0),
+        toCollectFg: base.tabs
+          .filter((t) => t.status === 'open' && counterTabs.has(t.id))
+          .reduce((a, t) => a + t.dueFg, 0),
+      };
+    }
+    if (supervise) {
+      const staff = await c.query<{ id: string; display_name: string }>(
+        `SELECT DISTINCT m.id, m.display_name FROM club.member m
+          WHERE m.club_id = $1 AND (m.id IN (SELECT holder_member_id FROM club.tab WHERE club_id = $1 AND night_id = $2)
+             OR m.id IN (SELECT member_id FROM club.ledger_account WHERE club_id = $1 AND night_id = $2 AND kind = 'waiter_cash'))
+          ORDER BY m.display_name`,
+        [clubId, nightId],
+      );
+      const billedBy = new Map<string, number>();
+      for (const t of base.tabs)
+        billedBy.set(t.holderId, (billedBy.get(t.holderId) ?? 0) + t.billedFg);
+      const openTabs = base.tabs.filter((t) => t.status === 'open');
+      const sup: Supervision = {
+        salesFg: -total('sales'),
+        drawersFg: total('drawer'),
+        heldByWaitersFg: total('waiter_cash'),
+        inTransitFg: total('transit'),
+        cashVarianceFg: -total('cash_variance'),
+        pendingLines: allLines.filter((l) => l.status === 'pending').length,
+        toDeliverLines: allLines.filter((l) => l.status === 'accepted' && l.reservedQty > 0).length,
+        openTabs: openTabs.length,
+        occupiedTables: new Set(openTabs.map((t) => t.tableId).filter(Boolean)).size,
+        waiters: staff.rows
+          .filter((s) => billedBy.has(s.id) || total('waiter_cash', s.id) !== 0)
+          .map((s) => ({
+            memberId: s.id,
+            name: s.display_name,
+            billedFg: fg(billedBy.get(s.id) ?? 0),
+            heldFg: total('waiter_cash', s.id),
+            inTransitFg: total('transit', s.id),
+          })),
+      };
+      base.supervision = sup;
+    }
+    return base;
+  });
+}

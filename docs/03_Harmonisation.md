@@ -104,6 +104,13 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Mémo de soirée (note d'équipe, D41) | Message, post-it | `memo` |
 | Synchronisation (envoi de la boîte d'envoi, flux des changements) | Sync, rafraîchissement | `sync`, `cursor` |
 | QR d'une saisie (transmise par un collègue, D43) | Code-barres, ticket | `qr`, `relay`, `relayed_by` |
+| QR découpé en parties (D45) | QR multiple | `NXP` (partie), `splitQr`, `QrAssembler` |
+| Code de secours (huit caractères, D45) | Code court, PIN de commande | `rescue code` (`rescueCode`, `normalizeRescue`) |
+| Vue de service (copie de la soirée gardée sur l'appareil, Lot 1) | Cache, instantané | `service snapshot` (`ServiceSnapshot`), `view` |
+| Tampon de la vue (réveil des appareils) | Version, horodatage | `stamp` (`/club/service/wait`) |
+| Demande d'annulation (validée par le gérant concerné) | Ticket d'annulation | `cancel_request` (`line.cancel_request`, `line.cancel_decline`) |
+| Espace, table ordinaire, table VIP (D46) | Zone, salle, carré | `area`, `venue_table`, `vip_section` (`area.save`, `table.save`) |
+| Vente directe (client debout, au comptoir) | Vente comptoir | `sale.direct` (commande `kind = 'direct'`) |
 | Saisie portée par un autre compte (D43) | Saisie étrangère | `carried`, `CARRIED_BY_OTHER` |
 | Clé de l'appareil (signature des saisies, D43) | Certificat | `device key`, `public_key` |
 | Invitation | Lien d'inscription, parrainage | `invitation` |

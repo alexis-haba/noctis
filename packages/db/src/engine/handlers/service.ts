@@ -171,7 +171,7 @@ export async function orderCreate(
     );
     if (p.tab.tableId) {
       const t = await ctx.one<{ area_id: string; vip_section_id: string | null }>(
-        'SELECT area_id, vip_section_id FROM club.venue_table WHERE club_id = $1 AND id = $2',
+        'SELECT area_id, vip_section_id FROM club.venue_table WHERE club_id = $1 AND id = $2 AND active',
         [ctx.clubId, p.tab.tableId],
         'Table',
       );
@@ -445,6 +445,18 @@ export async function lineCancel(
   const fromUndelivered = Math.min(p.qty, undelivered);
   const fromDelivered = p.qty - fromUndelivered;
   let approvedBy: string | null = null;
+  if (p.requestId) {
+    // S19 : la validation d'une demande porte exactement sur la ligne et la quantité demandées.
+    const r = await ctx.one<{ line_id: string; qty: number; status: string }>(
+      'SELECT line_id, qty, status FROM club.cancel_request WHERE club_id = $1 AND id = $2 FOR UPDATE',
+      [ctx.clubId, p.requestId],
+      "Demande d'annulation",
+    );
+    if (r.status !== 'pending') fail('ALREADY_DONE', 'Demande déjà traitée');
+    if (r.line_id !== line.id || r.qty !== p.qty)
+      fail('VALIDATION', 'La validation doit porter sur la ligne et la quantité demandées');
+    if (line.status === 'pending') fail('LINE_STATE', 'Ligne non décidée : annulation directe');
+  }
   if (line.status === 'pending') {
     await ctx.require('s19.demander_une_annulation', {
       nightId: n.id,
@@ -533,7 +545,74 @@ export async function lineCancel(
       ctx.env.id,
     ],
   );
+  if (p.requestId)
+    await ctx.c.query(
+      `UPDATE club.cancel_request SET status = 'approved', decided_by = $3, decided_at = $4, cancellation_id = $5
+        WHERE club_id = $1 AND id = $2`,
+      [ctx.clubId, p.requestId, ctx.actor, ctx.at, p.cancellationId],
+    );
   return { nightId: n.id, result: { cancelledQty: cancelled, status } };
+}
+
+/**
+ * S19 : demande d'annulation d'une ligne déjà acceptée (ou servie). Le serveur titulaire la demande avec un
+ * motif ; rien ne bouge (ni stock ni argent) avant la validation du gérant d'origine.
+ */
+export async function lineCancelRequest(
+  ctx: OpContext,
+  p: Payload<'line.cancel_request'>,
+): Promise<HandlerResult> {
+  const line = await lockLine(ctx, p.lineId);
+  const n = await ctx.night(line.night_id, { mode: 'followup' });
+  await ctx.require('s19.demander_une_annulation', {
+    nightId: n.id,
+    ownRecord: line.waiter_member_id === ctx.actor,
+    assigned: (await ctx.heldShift(n.id, line.counter_id)) !== undefined,
+  });
+  if (line.status === 'pending')
+    fail('LINE_STATE', 'Ligne pas encore acceptée : annulez-la directement');
+  if (line.status === 'cancelled' || line.status === 'refused')
+    fail('LINE_STATE', `Ligne ${line.status}`);
+  if (p.qty > line.qty - line.cancelled_qty)
+    fail('VALIDATION', 'Quantité supérieure au reste de la ligne');
+  const open = await ctx.q(
+    "SELECT 1 FROM club.cancel_request WHERE club_id = $1 AND line_id = $2 AND status = 'pending'",
+    [ctx.clubId, line.id],
+  );
+  if (open.length > 0) fail('ALREADY_DONE', "Une demande d'annulation attend déjà la validation");
+  await ctx.c.query(
+    `INSERT INTO club.cancel_request (club_id, id, night_id, line_id, qty, reason, requested_by, requested_at, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [ctx.clubId, p.requestId, n.id, line.id, p.qty, p.reason, ctx.actor, ctx.at, ctx.env.id],
+  );
+  return { nightId: n.id, result: { requestId: p.requestId, decidedBy: line.decided_by } };
+}
+
+/** S19 : le gérant d'origine refuse la demande ; le motif est renvoyé au serveur. */
+export async function lineCancelDecline(
+  ctx: OpContext,
+  p: Payload<'line.cancel_decline'>,
+): Promise<HandlerResult> {
+  const r = await ctx.one<{ line_id: string; status: string }>(
+    'SELECT line_id, status FROM club.cancel_request WHERE club_id = $1 AND id = $2 FOR UPDATE',
+    [ctx.clubId, p.requestId],
+    "Demande d'annulation",
+  );
+  if (r.status !== 'pending') fail('ALREADY_DONE', 'Demande déjà traitée');
+  const line = await lockLine(ctx, r.line_id);
+  const n = await ctx.night(line.night_id, { mode: 'followup' });
+  const replacing =
+    line.decided_by !== null && (await ctx.missionCovers('replacement', { nightId: n.id }));
+  await ctx.require('s19.valider_une_annulation', {
+    nightId: n.id,
+    origin: line.decided_by === ctx.actor || replacing,
+  });
+  await ctx.c.query(
+    `UPDATE club.cancel_request SET status = 'declined', decided_by = $3, decided_at = $4, decline_reason = $5
+      WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, p.requestId, ctx.actor, ctx.at, p.reason],
+  );
+  return { nightId: n.id, result: { status: 'declined' } };
 }
 
 /** S14 : vente directe au comptoir — acceptée, servie et encaissée dans la même opération. */

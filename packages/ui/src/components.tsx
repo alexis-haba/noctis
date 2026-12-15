@@ -768,6 +768,7 @@ export function ConfirmDialog({
   tone = 'default',
   icon = 'info',
   busy,
+  confirmDisabled,
   onConfirm,
   onCancel,
 }: {
@@ -779,6 +780,7 @@ export function ConfirmDialog({
   tone?: 'default' | 'danger';
   icon?: IconName;
   busy?: boolean;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -814,6 +816,7 @@ export function ConfirmDialog({
             block
             size="lg"
             busy={busy}
+            disabled={confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}
@@ -990,3 +993,115 @@ export const formatDuration = (s: number) =>
   s >= 60
     ? `${String(Math.floor(s / 60))} min ${String(s % 60).padStart(2, '0')} s`
     : `${String(s)} s`;
+
+// ------------------------------------------------------- service (Lot 1)
+/** Indicateur chiffré (maquettes 064, 091) : libellé, montant, icône. */
+export function Stat({
+  label,
+  value,
+  icon,
+  tone,
+  hint,
+}: {
+  label: string;
+  value: ReactNode;
+  icon: IconName;
+  tone?: 'positive' | 'pending' | 'negative' | undefined;
+  hint?: ReactNode;
+}) {
+  return (
+    <div className="nx-stat" data-tone={tone}>
+      <span className="nx-stat__icon">
+        <Icon name={icon} />
+      </span>
+      <span className="nx-stat__body">
+        <span className="nx-stat__label">{label}</span>
+        <span className="nx-stat__value nx-num">{value}</span>
+        {hint && <span className="nx-stat__hint">{hint}</span>}
+      </span>
+    </div>
+  );
+}
+
+/** Quantité (maquette 099) : boutons de 48 px, valeur lue par les lecteurs d'écran. */
+export function Stepper({
+  value,
+  onChange,
+  min = 0,
+  max = 99,
+  label,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  min?: number;
+  max?: number;
+  label: string;
+}) {
+  return (
+    <span className="nx-stepper" role="group" aria-label={label}>
+      <button
+        type="button"
+        aria-label={`Retirer un · ${label}`}
+        disabled={value <= min}
+        onClick={() => onChange(Math.max(min, value - 1))}
+      >
+        <Icon name="minus" />
+      </button>
+      <output aria-live="polite" className="nx-num">
+        {value}
+      </output>
+      <button
+        type="button"
+        aria-label={`Ajouter un · ${label}`}
+        disabled={value >= max}
+        onClick={() => onChange(Math.min(max, value + 1))}
+      >
+        <Icon name="plus" />
+      </button>
+    </span>
+  );
+}
+
+/** Filtres à compteur (maquette 096) : une pastille par état, avec le nombre d'éléments. */
+export function Chips<T extends string>({
+  items,
+  value,
+  onChange,
+  label,
+}: {
+  items: readonly { value: T; label: string; count?: number; alert?: boolean }[];
+  value: T;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div className="nx-chips" role="group" aria-label={label}>
+      {items.map((it) => (
+        <button
+          key={it.value}
+          type="button"
+          aria-pressed={it.value === value}
+          onClick={() => onChange(it.value)}
+        >
+          {it.label}
+          {it.count !== undefined && it.count > 0 && (
+            <span className="nx-chips__count" data-alert={it.alert || undefined}>
+              {it.count}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** État d'une commande ou d'une ligne (maquette 096) : point de couleur + texte, jamais la couleur seule. */
+export type StateTone = 'new' | 'progress' | 'ready' | 'done' | 'alert' | 'muted' | 'local';
+export function StatePill({ tone, children }: { tone: StateTone; children: ReactNode }) {
+  return (
+    <span className="nx-state" data-tone={tone}>
+      <span className="nx-state__dot" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}

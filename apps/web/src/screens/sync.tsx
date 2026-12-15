@@ -13,7 +13,7 @@ import {
   useToast,
   type IconName,
 } from '@noctis/ui';
-import type { OpView } from '@noctis/sync';
+import { QrAssembler, rescueCode, splitQr, type OpView } from '@noctis/sync';
 import jsQR from 'jsqr';
 import { useEffect, useRef, useState } from 'react';
 import { renderSVG } from 'uqr';
@@ -50,8 +50,35 @@ function describe(op: OpView): string {
     const body = typeof raw === 'string' ? raw : '';
     return `Mémo · ${body.length > 34 ? `${body.slice(0, 33)}…` : body}`;
   }
-  return op.type;
+  const label = OP_LABEL[op.type];
+  if (op.type === 'order.create' || op.type === 'sale.direct') {
+    const lines = (op.env.payload as { lines?: { qty?: number }[] }).lines ?? [];
+    const n = lines.reduce((a, l) => a + (l.qty ?? 0), 0);
+    return `${label ?? 'Commande'} · ${plural(n, 'article', 'articles')}`;
+  }
+  if (op.type === 'payment.record' || op.type === 'money.transfer.declare') {
+    const amount = (op.env.payload as { amountFg?: number }).amountFg ?? 0;
+    return `${label ?? op.type} · ${new Intl.NumberFormat('fr-FR').format(amount)} FG`;
+  }
+  return label ?? op.type;
 }
+const OP_LABEL: Record<string, string> = {
+  'night.open': 'Ouverture de la soirée',
+  'shift.open': 'Ouverture de caisse',
+  'order.create': 'Commande',
+  'sale.direct': 'Vente directe',
+  'line.decide': 'Décision du comptoir',
+  'line.deliver': 'Remise des boissons',
+  'line.cancel': 'Annulation',
+  'line.cancel_request': 'Demande d’annulation',
+  'line.cancel_decline': 'Refus d’annulation',
+  'payment.record': 'Encaissement',
+  'money.transfer.declare': 'Remise d’argent',
+  'money.transfer.confirm': 'Réception d’argent',
+  'area.save': 'Espace',
+  'table.save': 'Table',
+  'mission.assign': 'Désignation',
+};
 const isPending = (o: OpView) => o.status === 'local' || o.status === 'sent';
 
 /** Bandeaux d'état du moteur : lecture seule (D10), envoi seulement (révocation), PIN requis. */
@@ -335,14 +362,38 @@ export function QrShowScreen() {
   const { params } = useRoute();
   const id = params.get('id') ?? '';
   const [qr, setQr] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
+  const [part, setPart] = useState(0);
+  const [full, setFull] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const op = sync.items.find((o) => o.id === id);
   useEffect(() => {
     sync
       .qrFor(id)
-      .then(setQr)
+      .then(async (t) => {
+        setQr(t);
+        setCode(await rescueCode(t));
+      })
       .catch(() => setError('Saisie introuvable sur ce téléphone.'));
   }, [id, sync.status]);
+  const parts = qr ? splitQr(qr, id) : [];
+  const shown = parts[Math.min(part, parts.length - 1)] ?? null;
+  // D45 : plein écran, fond blanc, luminosité maximale demandée quand le navigateur le permet (écran allumé).
+  useEffect(() => {
+    if (!full) return;
+    let lock: { release(): Promise<void> } | null = null;
+    const nav = navigator as Partial<Navigator>;
+    const root = document.documentElement as Partial<HTMLElement>;
+    void nav.wakeLock
+      ?.request('screen')
+      .then((l) => (lock = l))
+      .catch(() => undefined);
+    void root.requestFullscreen?.().catch(() => undefined);
+    return () => {
+      void lock?.release().catch(() => undefined);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    };
+  }, [full]);
 
   return (
     <AppShell title="QR de la saisie">
@@ -360,14 +411,55 @@ export function QrShowScreen() {
       ) : (
         <Card>
           <div className="nx-stack" style={{ alignItems: 'center' }}>
-            {qr && (
+            {shown && (
               <div
                 className="nx-qr nx-qr--large"
                 role="img"
-                aria-label="QR signé de la saisie"
-                data-qr={qr}
-                dangerouslySetInnerHTML={{ __html: renderSVG(qr, { border: 2 }) }}
+                aria-label={
+                  parts.length > 1
+                    ? `QR signé de la saisie, partie ${String(part + 1)} sur ${String(parts.length)}`
+                    : 'QR signé de la saisie'
+                }
+                data-qr={qr ?? ''}
+                data-part={shown}
+                dangerouslySetInnerHTML={{ __html: renderSVG(shown, { border: 2 }) }}
               />
+            )}
+            {parts.length > 1 && (
+              <div className="nx-row" style={{ gap: 12 }}>
+                <Button
+                  variant="secondary"
+                  icon="arrowLeft"
+                  disabled={part === 0}
+                  onClick={() => setPart((p) => p - 1)}
+                >
+                  Précédent
+                </Button>
+                <strong className="nx-num">
+                  {part + 1} / {parts.length}
+                </strong>
+                <Button
+                  variant="secondary"
+                  iconEnd="arrowRight"
+                  disabled={part >= parts.length - 1}
+                  onClick={() => setPart((p) => p + 1)}
+                >
+                  Suivant
+                </Button>
+              </div>
+            )}
+            {code && (
+              <div className="nx-stack nx-stack--sm" style={{ alignItems: 'center' }}>
+                <span className="nx-eyebrow">Code de secours</span>
+                <span className="nx-rescue" data-rescue={code}>
+                  {code}
+                </span>
+              </div>
+            )}
+            {qr && (
+              <Button block size="lg" icon="expand" onClick={() => setFull(true)}>
+                Agrandir en plein écran
+              </Button>
             )}
             {op && (
               <>
@@ -389,6 +481,33 @@ export function QrShowScreen() {
       >
         Retour aux envois
       </Button>
+      {full && shown && (
+        <div className="nx-qrfull" role="dialog" aria-modal="true" aria-label="QR en plein écran">
+          <div dangerouslySetInnerHTML={{ __html: renderSVG(shown, { border: 4 }) }} />
+          {parts.length > 1 && (
+            <div className="nx-row" style={{ gap: 12, justifyContent: 'center' }}>
+              <button type="button" disabled={part === 0} onClick={() => setPart((p) => p - 1)}>
+                Précédent
+              </button>
+              <strong className="nx-num">
+                Partie {part + 1} / {parts.length}
+              </strong>
+              <button
+                type="button"
+                disabled={part >= parts.length - 1}
+                onClick={() => setPart((p) => p + 1)}
+              >
+                Suivant
+              </button>
+            </div>
+          )}
+          {code && <span className="nx-qrfull__code">{code}</span>}
+          <span className="nx-qrfull__hint">Montez la luminosité de l’écran au maximum.</span>
+          <button type="button" onClick={() => setFull(false)}>
+            Fermer
+          </button>
+        </div>
+      )}
     </AppShell>
   );
 }
@@ -412,11 +531,23 @@ export function QrScanScreen() {
     text: string;
   } | null>(null);
   const handled = useRef(new Set<string>());
+  const assembler = useRef(new QrAssembler());
 
   async function submit(raw: string) {
-    const value = raw.trim();
-    if (!value || handled.current.has(value)) return;
-    handled.current.add(value);
+    const piece = raw.trim();
+    if (!piece || handled.current.has(piece)) return;
+    handled.current.add(piece);
+    // D45 : QR découpé — les morceaux s'assemblent dans n'importe quel ordre.
+    const got = assembler.current.push(piece);
+    if (got && 'total' in got) {
+      setResult({
+        tone: 'pending',
+        title: `Partie lue : ${String(got.got)} sur ${String(got.total)}`,
+        text: 'Lisez les autres parties du même QR, dans n’importe quel ordre.',
+      });
+      return;
+    }
+    const value = got?.done ?? piece;
     const r = await sync.relay(value);
     const map = {
       stored: {

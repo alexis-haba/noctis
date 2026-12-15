@@ -3,3 +3,5 @@ export * from './vault.ts';
 export * from './protocol.ts';
 export * from './outbox.ts';
 export * from './engine.ts';
+export * from './service.ts';
+export * from './rescue.ts';
