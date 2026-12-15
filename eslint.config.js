@@ -53,6 +53,14 @@ export default tseslint.config(
     },
   },
   {
+    // Interfaces React : les gestionnaires courts (onClick={() => setX(v)}) renvoient void par nature.
+    files: ['**/*.tsx'],
+    languageOptions: { globals: { ...globals.browser } },
+    rules: {
+      '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
+    },
+  },
+  {
     // Tests et simulation : l'absence d'une donnée de référence doit faire échouer le test, pas être traitée.
     files: [
       'packages/*/test/**',

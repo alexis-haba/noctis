@@ -197,10 +197,11 @@ describe('session unique et changement de téléphone (S06)', () => {
     remember({ ...a });
     expect((await call(t, 'GET', '/me', { token: a.accessToken })).status).toBe(200);
     const b = await login(t, p, pass); // nouveau téléphone
+    expect(b.replacedOtherDevice).toBe(true);
     remember({ ...b });
     const old = await call(t, 'GET', '/me', { token: a.accessToken });
     expect(old.status).toBe(401);
-    expect(old.body.error?.code).toBe('SESSION_REVOKED');
+    expect(old.body.error?.code).toBe('SESSION_REPLACED');
     expect(
       (await call(t, 'POST', '/auth/refresh', { body: { refreshToken: a.refreshToken } })).status,
     ).toBe(401);
@@ -302,7 +303,7 @@ describe('PIN par appareil', () => {
       ip: '10.9.9.4',
     });
     expect(r.status).toBe(401);
-    expect(r.body.error?.code).toBe('SESSION_REVOKED');
+    expect(r.body.error?.code).toBe('SESSION_REPLACED');
   });
 });
 

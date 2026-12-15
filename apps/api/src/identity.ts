@@ -39,6 +39,11 @@ function revokedError(reason: string | null): ApiError {
       );
     case 'logout':
       return unauthorized('SESSION_REVOKED', 'Session fermée : reconnectez-vous');
+    case 'replaced':
+      return unauthorized(
+        'SESSION_REPLACED',
+        'Session fermée : une connexion a eu lieu sur un autre appareil',
+      );
     case 'refresh_reuse':
       return unauthorized('SESSION_REVOKED', 'Session fermée par sécurité : reconnectez-vous');
     default:
@@ -63,6 +68,8 @@ export interface Tokens {
   accessExpiresAt: string;
   scope: Scope;
   sessionKind: SessionKind;
+  /** Vrai si la connexion a fermé une session ouverte sur un autre appareil (session unique, S06). */
+  replacedOtherDevice?: boolean;
 }
 
 const totpAad = (accountId: string) => `totp:${accountId}`;
@@ -151,12 +158,20 @@ export class IdentityService {
   ): Promise<Tokens> {
     const p = await this.policy();
     await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 6006))', [accountId]);
-    await c.query(
+    const replaced = await c.query<{ device_id: string }>(
       `UPDATE platform.session SET revoked_at = $2, revoke_reason = 'replaced'
+        WHERE account_id = $1 AND revoked_at IS NULL AND expires_at > $2 RETURNING device_id`,
+      [accountId, new Date(this.now())],
+    );
+    await c.query(
+      `UPDATE platform.session SET revoked_at = $2, revoke_reason = 'expired'
         WHERE account_id = $1 AND revoked_at IS NULL`,
       [accountId, new Date(this.now())],
     );
-    const t = this.newTokens(scope, p, kind);
+    const t = {
+      ...this.newTokens(scope, p, kind),
+      replacedOtherDevice: replaced.rows.some((r) => r.device_id !== deviceId),
+    };
     const lifetimeMs =
       kind === 'borrowed' ? p.borrowedSessionMaxHours * 3600_000 : p.sessionDays * 86_400_000;
     await c.query(
@@ -408,11 +423,18 @@ export class IdentityService {
         [input.accountId, input.deviceId, new Date(this.now())],
       );
       const session = s.rows[0];
-      if (!session)
+      if (!session) {
+        const last = await c.query<{ revoke_reason: string | null }>(
+          `SELECT revoke_reason FROM platform.session WHERE account_id = $1 AND device_id = $2
+            ORDER BY created_at DESC LIMIT 1`,
+          [input.accountId, input.deviceId],
+        );
+        if (last.rows[0]?.revoke_reason === 'replaced') throw revokedError('replaced');
         throw unauthorized(
           'SESSION_REVOKED',
           'Session fermée : connectez-vous avec votre mot de passe',
         );
+      }
       const t = this.newTokens(session.scope, await this.policy(), 'personal');
       await c.query(
         `UPDATE platform.session SET access_hash = $2, access_expires_at = $3, refresh_hash = $4, last_used_at = $5
@@ -555,6 +577,43 @@ export class IdentityService {
       ),
     );
     return { token, invitationId: r.rows[0]?.id ?? '', expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Aperçu d'une invitation (maquette 164) : rien de personnel au-delà du nom prévu pour la personne invitée. */
+  async invitationPreview(token: string, ip: string) {
+    const keys = [`activate-ip:${ip}`];
+    await this.throttleCheck(keys);
+    const r = await this.pool.query<{
+      club_name: string;
+      role: string;
+      display_name: string | null;
+      inviter_name: string | null;
+      phone_required: boolean;
+      phone_fixed: boolean;
+      expires_at: Date;
+      used_at: Date | null;
+      revoked_at: Date | null;
+    }>('SELECT * FROM platform.invitation_preview($1)', [sha256(token)]);
+    const inv = r.rows[0];
+    if (!inv) {
+      await this.throttleFail(keys);
+      throw new ApiError(404, 'INVITATION_INVALID', 'Invitation inconnue');
+    }
+    if (inv.used_at) throw new ApiError(410, 'INVITATION_USED', 'Invitation déjà utilisée');
+    if (inv.revoked_at) throw new ApiError(410, 'INVITATION_REVOKED', 'Invitation annulée');
+    if (inv.expires_at.getTime() <= this.now())
+      throw new ApiError(410, 'INVITATION_EXPIRED', 'Invitation expirée');
+    const p = await this.policy();
+    return {
+      clubName: inv.club_name,
+      role: inv.role,
+      displayName: inv.display_name,
+      invitedBy: inv.inviter_name,
+      phoneRequired: inv.phone_required,
+      phoneFixed: inv.phone_fixed,
+      expiresAt: inv.expires_at.toISOString(),
+      passwordMinLength: p.passwordMinLength,
+    };
   }
 
   /**

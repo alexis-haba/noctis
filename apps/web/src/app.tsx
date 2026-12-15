@@ -1,0 +1,51 @@
+// Application NOCTIS : aiguillage des écrans par fragment d'URL.
+import { ToastProvider } from '@noctis/ui';
+import { useEffect } from 'react';
+import { go, useRoute } from './lib/router.tsx';
+import { SessionProvider, useSession } from './lib/session.tsx';
+import { ForgotScreen, LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
+import { AccountScreen, CatalogueScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
+import { ActivateScreen, PinCreateScreen, UnlockScreen } from './screens/pin.tsx';
+import { AfterLogin, BorrowedScreen, ClubScreen, ReplacedScreen } from './screens/session.tsx';
+
+const SCREENS: Record<string, () => React.JSX.Element | null> = {
+  '/connexion': LoginScreen,
+  '/mot-de-passe-oublie': ForgotScreen,
+  '/activer': ActivateScreen,
+  '/2fa': MfaScreen,
+  '/2fa/configurer': MfaSetupScreen,
+  '/pin/creer': PinCreateScreen,
+  '/deverrouiller': UnlockScreen,
+  '/apres-connexion': AfterLogin,
+  '/telephone-emprunte': BorrowedScreen,
+  '/session-remplacee': ReplacedScreen,
+  '/club': ClubScreen,
+  '/accueil': HomeScreen,
+  '/compte': AccountScreen,
+  '/plateforme': PlatformScreen,
+  '/catalogue': CatalogueScreen,
+};
+
+function Root() {
+  const { path } = useRoute();
+  const s = useSession();
+  useEffect(() => {
+    if (!s.ready || SCREENS[path]) return;
+    if (s.tokens) go('/apres-connexion', { replace: true });
+    else
+      go(s.profiles.some((p) => !p.lockedAt) ? '/deverrouiller' : '/connexion', { replace: true });
+  }, [path, s.ready, s.tokens, s.profiles]);
+  if (!s.ready) return null;
+  const Screen = SCREENS[path];
+  return Screen ? <Screen /> : null;
+}
+
+export function App() {
+  return (
+    <ToastProvider>
+      <SessionProvider>
+        <Root />
+      </SessionProvider>
+    </ToastProvider>
+  );
+}

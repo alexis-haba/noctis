@@ -1,0 +1,213 @@
+// Après la connexion : téléphone emprunté (maquettes 128, 169), session remplacée (128), choix du club.
+import { Badge, Banner, Button, Card, Icon, ListItem, Skeleton, useToast } from '@noctis/ui';
+import { useEffect, useState } from 'react';
+import { errorText } from '../lib/api.ts';
+import { ROLE_LABEL } from '../lib/device.ts';
+import { useOnline } from '../lib/online.ts';
+import { go } from '../lib/router.tsx';
+import { useSession, vault } from '../lib/session.tsx';
+import { AuthLayout, SessionNote } from './layout.tsx';
+
+/** Aiguillage : PIN à créer, club à choisir, plateforme ou accueil. */
+export function AfterLogin() {
+  const s = useSession();
+  useEffect(() => {
+    void (async () => {
+      const to = (p: string) => {
+        go(p, { replace: true });
+      };
+      if (!s.tokens || !s.me) {
+        to('/connexion');
+        return;
+      }
+      if (s.tokens.scope === 'mfa_setup') {
+        to('/2fa/configurer');
+        return;
+      }
+      if (s.platform) {
+        to('/plateforme');
+        return;
+      }
+      if (s.tokens.sessionKind === 'personal') {
+        const rec = await vault.get(s.me.accountId);
+        if (!rec || rec.lockedAt) {
+          to('/pin/creer');
+          return;
+        }
+      }
+      const active = s.me.clubs.filter((c) => c.status === 'active' && c.role);
+      if (!s.me.activeClubId && active.length === 1 && active[0]) {
+        await s.selectClub(active[0].clubId);
+        to('/accueil');
+        return;
+      }
+      go(s.me.activeClubId ? '/accueil' : '/club', { replace: true });
+    })();
+  }, []);
+  return (
+    <AuthLayout hero="compact">
+      <div className="nx-stack" aria-busy="true">
+        <Skeleton height={34} width="70%" />
+        <Skeleton height={18} width="90%" />
+        <Skeleton height={72} radius={14} />
+        <Skeleton height={72} radius={14} />
+      </div>
+    </AuthLayout>
+  );
+}
+
+export function BorrowedScreen() {
+  const s = useSession();
+  useEffect(() => {
+    if (s.ready && !s.tokens) go('/connexion', { replace: true });
+  }, [s.ready, s.tokens]);
+  if (!s.me) return null;
+  const name = s.me.displayName;
+  return (
+    <AuthLayout hero="compact">
+      <header className="nx-stack nx-stack--sm">
+        <h1 className="nx-title">Téléphone emprunté</h1>
+      </header>
+      <div className="nx-hero-icon nx-pop">
+        <Icon name="smartphone" />
+      </div>
+      <p className="nx-row" style={{ justifyContent: 'center', gap: 10 }}>
+        <Icon name="user" className="nx-muted" />
+        <strong>{name}</strong>
+      </p>
+      <Card accent>
+        <div className="nx-row nx-row--between">
+          <h2 className="nx-h2">Mode temporaire</h2>
+          <Badge tone="violet" icon="clock">
+            Activé
+          </Badge>
+        </div>
+        <ul className="nx-list" style={{ marginTop: 14 }}>
+          {[
+            'Le mot de passe n’est pas enregistré sur ce téléphone.',
+            'Pas de code PIN : ce téléphone n’est pas le vôtre.',
+            'La session se ferme d’elle-même à la fin de la soirée.',
+          ].map((t) => (
+            <li key={t} className="nx-row" style={{ alignItems: 'flex-start', gap: 12 }}>
+              <Icon name="check" style={{ color: 'var(--nx-mint)', flex: 'none' }} />
+              <span className="nx-muted">{t}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {s.replacedOtherDevice && (
+        <Banner tone="pending" title="Session fermée sur votre autre appareil" icon="swap">
+          Une seule session active par compte : votre téléphone habituel devra se reconnecter.
+        </Banner>
+      )}
+      <div className="nx-stack">
+        <Button
+          size="lg"
+          block
+          iconEnd="arrowRight"
+          onClick={() => go('/apres-connexion', { replace: true })}
+        >
+          Continuer
+        </Button>
+        <Button variant="secondary" block icon="logout" onClick={() => void s.logout()}>
+          Se déconnecter
+        </Button>
+      </div>
+    </AuthLayout>
+  );
+}
+
+export function ReplacedScreen() {
+  const online = useOnline();
+  return (
+    <AuthLayout hero="compact" foot={<SessionNote />}>
+      <div className="nx-hero-icon nx-pop" data-tone="pending">
+        <Icon name="userSwap" />
+      </div>
+      <header className="nx-stack nx-stack--sm nx-center">
+        <h1 className="nx-title">Session remplacée</h1>
+        <p className="nx-lead">
+          Votre compte vient d’être ouvert sur un autre appareil. Une seule session active par
+          compte : celle de ce téléphone a été fermée.
+        </p>
+      </header>
+      <Card>
+        <ListItem
+          icon={<Icon name="smartphone" />}
+          title="Ce téléphone"
+          subtitle="Aucune saisie en attente : rien n’est perdu."
+          end={<Badge tone="confirmed">À jour</Badge>}
+        />
+      </Card>
+      <Banner tone="info" title="Ce n’était pas vous ?">
+        Reconnectez-vous ici puis changez votre mot de passe, et prévenez votre gérant principal.
+      </Banner>
+      <div className="nx-stack">
+        <Button
+          size="lg"
+          block
+          icon="user"
+          disabled={!online}
+          onClick={() => go('/connexion', { replace: true })}
+        >
+          Me reconnecter ici
+        </Button>
+        {!online && <p className="nx-subtle nx-center">La reconnexion exige Internet.</p>}
+      </div>
+    </AuthLayout>
+  );
+}
+
+export function ClubScreen() {
+  const s = useSession();
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (s.ready && !s.tokens) go('/connexion', { replace: true });
+  }, [s.ready, s.tokens]);
+  const clubs = s.me?.clubs.filter((c) => c.status === 'active' && c.role) ?? [];
+  async function pick(id: string, name: string) {
+    setBusy(id);
+    setError(null);
+    try {
+      await s.selectClub(id);
+      toast('confirmed', `Établissement : ${name}`);
+      go('/accueil', { replace: true });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <AuthLayout hero="compact">
+      <header className="nx-stack nx-stack--sm">
+        <h1 className="nx-title">Choisir l’établissement</h1>
+        <p className="nx-lead">
+          Vous travaillez dans plusieurs établissements. Où êtes-vous ce soir ?
+        </p>
+      </header>
+      {error && (
+        <Banner tone="error" title="Choix impossible">
+          {error}
+        </Banner>
+      )}
+      <ul className="nx-list">
+        {clubs.map((c) => (
+          <li key={c.clubId}>
+            <ListItem
+              icon={<Icon name="building" />}
+              title={c.clubName}
+              subtitle={ROLE_LABEL[c.role ?? ''] ?? ''}
+              end={
+                busy === c.clubId ? <span className="nx-spinner" /> : <Icon name="chevronRight" />
+              }
+              onClick={() => void pick(c.clubId, c.clubName)}
+            />
+          </li>
+        ))}
+      </ul>
+    </AuthLayout>
+  );
+}

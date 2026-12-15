@@ -66,6 +66,30 @@ export class AuthController {
   }
 
   @Public()
+  @Post('auth/invitation')
+  @HttpCode(200)
+  invitation(@Body() body: unknown, @Req() req: FastifyRequest) {
+    const b = parse(z.object({ invitationToken: z.string().min(10).max(200) }), body);
+    return this.identity.invitationPreview(b.invitationToken, ip(req));
+  }
+
+  /**
+   * Mot de passe oublié (D11 : les SMS servent à la récupération). Aucun fournisseur SMS n'est encore
+   * choisi (D38) : la route répond honnêtement, sans révéler si le numéro a un compte.
+   */
+  @Public()
+  @Post('auth/recovery')
+  @HttpCode(503)
+  recovery(@Body() body: unknown) {
+    parse(z.object({ phone }), body);
+    throw new ApiError(
+      503,
+      'SMS_UNAVAILABLE',
+      "L'envoi de SMS n'est pas encore disponible. Demandez à votre gérant une nouvelle invitation.",
+    );
+  }
+
+  @Public()
   @Post('auth/login')
   @HttpCode(200)
   login(@Body() body: unknown, @Req() req: FastifyRequest) {

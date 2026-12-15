@@ -114,6 +114,12 @@ L'heure déclarée par un téléphone **date** une saisie (date métier, rapport
 - **Accords D34** : un code d'accord vaut 5 min et est lié à une opération. Une confirmation vaut 15 min et est liée au contenu exact de l'opération (empreinte SHA-256). Une confirmation expirée à la réception est « À vérifier ».
 - **Limite** : un appareil hors ligne ne peut pas prouver l'heure réelle d'une saisie. NOCTIS ne prétend pas la deviner ; il refuse d'en tirer un droit. Les tests sont dans `packages/db/test/clock.test.ts`.
 
+### 5.5 Coffre local et PIN hors ligne (étape 0.11)
+- Chaque compte enrôlé sur un téléphone reçoit une clé locale K (AES-GCM 256), **enveloppée par une clé dérivée du PIN** (PBKDF2-SHA-256, 600 000 itérations, sel aléatoire). Le jeton de rafraîchissement est chiffré par K ; la boîte d'envoi le sera à l'étape 0.12.
+- En ligne, le **serveur fait foi** pour le PIN (compteur et blocage D35). Hors ligne, le téléphone compte lui-même les erreurs ; au 5e échec, le PIN est bloqué et seul le mot de passe, en ligne, le débloque. Un blocage n'efface rien (D21).
+- **Limite** : un PIN de 6 chiffres (10⁶ possibilités) ne résiste pas à une copie du stockage du navigateur suivie d'une attaque hors ligne. Il protège contre l'usage opportuniste d'un téléphone posé sur le comptoir, pas contre une analyse du téléphone volé. Mesures compensatoires : révocation de l'appareil à distance, sessions courtes, durée hors ligne bornée (D10). Évolution possible : clé non exportable dans le matériel du téléphone (WebAuthn/passkey), à étudier après les essais sur téléphones réels.
+- Téléphone emprunté : rien n'est conservé (ni jeton ni PIN) ; la session vit en mémoire et se ferme à la fin de la soirée.
+
 ## 6. Signaler un problème de sécurité
 
 Pendant le développement, une faille découverte est notée immédiatement dans `docs/tests/securite.md` (date, gravité, correction) et corrigée avant la suite du lot. Une faille critique interrompt le lot.

@@ -1,0 +1,615 @@
+// Coque de l'application (téléphone : navigation basse ; grand écran : barre latérale, maquettes 036, 057, 090),
+// compte et sessions (057, 129, 170), espace plateforme, catalogue de composants.
+import {
+  Amount,
+  Avatar,
+  Badge,
+  Banner,
+  BottomNav,
+  Button,
+  Card,
+  Checkbox,
+  CodeField,
+  ConfirmDialog,
+  ConnectionPill,
+  EmptyState,
+  Icon,
+  ICON_NAMES,
+  ListItem,
+  Logo,
+  PasswordField,
+  PasswordMeter,
+  PhoneField,
+  PinPad,
+  Segmented,
+  SendSteps,
+  Sidebar,
+  Skeleton,
+  StatusBadge,
+  Tabs,
+  TextField,
+  useToast,
+  type NavEntry,
+} from '@noctis/ui';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { ApiFailure, errorText } from '../lib/api.ts';
+import { PLATFORM_LABEL } from '../lib/device.ts';
+import { useOnline } from '../lib/online.ts';
+import { go, useRoute } from '../lib/router.tsx';
+import { useSession } from '../lib/session.tsx';
+
+const NAV: NavEntry[] = [
+  { href: '#/accueil', label: 'Accueil', icon: 'home' },
+  { href: '#/compte', label: 'Compte', icon: 'user' },
+  { href: '#/catalogue', label: 'Composants', icon: 'palette' },
+];
+
+export function AppShell({ children, title }: { children: ReactNode; title: string }) {
+  const s = useSession();
+  const online = useOnline();
+  const { path, dir } = useRoute();
+  const current = `#${path}`;
+  const name = s.me?.displayName ?? '';
+  const nav = s.platform
+    ? [{ href: '#/plateforme', label: 'Plateforme', icon: 'shield' as const }, ...NAV.slice(1)]
+    : NAV;
+  return (
+    <div className="nx-shell">
+      <Sidebar
+        groups={[{ title: 'Espace', items: nav }]}
+        current={current}
+        footer={
+          <div className="nx-row" style={{ gap: 12 }}>
+            <Avatar name={name.replace(/\s*\(fictif\)/, '')} />
+            <div style={{ minWidth: 0 }}>
+              <strong
+                style={{
+                  display: 'block',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {name}
+              </strong>
+              <span className="nx-subtle">{s.roleLine()}</span>
+            </div>
+          </div>
+        }
+      />
+      <div className="nx-main">
+        <header className="nx-topbar">
+          <span className="nx-row" style={{ gap: 14 }}>
+            <span className="nx-hide-desktop">
+              <Logo size={16} variant="mark" />
+            </span>
+            <strong className="nx-h2">{title}</strong>
+          </span>
+          <span className="nx-row" style={{ gap: 14 }}>
+            {s.tokens?.sessionKind === 'borrowed' && (
+              <Badge tone="violet" icon="smartphone">
+                Emprunté
+              </Badge>
+            )}
+            <ConnectionPill online={online && !s.offline} />
+          </span>
+        </header>
+        <main className="nx-page nx-page--wide nx-screen" data-dir={dir} key={path}>
+          {(s.offline || !online) && (
+            <Banner tone="offline" title="Hors ligne" icon="cloudOff">
+              Vos saisies restent sur ce téléphone et partiront au retour du réseau.
+            </Banner>
+          )}
+          {children}
+        </main>
+      </div>
+      <BottomNav items={nav} current={current} />
+    </div>
+  );
+}
+
+function useGuard() {
+  const s = useSession();
+  useEffect(() => {
+    if (s.ready && !s.tokens)
+      go(s.profiles.length ? '/deverrouiller' : '/connexion', { replace: true });
+  }, [s.ready, s.tokens, s.profiles.length]);
+  return s;
+}
+
+export function HomeScreen() {
+  const s = useGuard();
+  if (!s.me) return null;
+  const first = s.me.displayName.replace(/\s*\(fictif\)/, '').split(/\s+/)[0] ?? '';
+  return (
+    <AppShell title="Accueil">
+      <header className="nx-stack nx-stack--sm">
+        <span className="nx-eyebrow">{s.roleLine() || 'Session hors ligne'}</span>
+        <h1 className="nx-title">Bonsoir {first}</h1>
+      </header>
+      <div className="nx-grid">
+        <Card title="Ma session" action={<Badge tone="confirmed">Active</Badge>}>
+          <dl className="nx-kv">
+            <dt>Type</dt>
+            <dd>
+              {s.tokens?.sessionKind === 'borrowed' ? 'Téléphone emprunté' : 'Téléphone personnel'}
+            </dd>
+            <dt>Protection</dt>
+            <dd>{s.tokens?.sessionKind === 'borrowed' ? 'Fin avec la soirée' : 'Code PIN'}</dd>
+          </dl>
+          <Button
+            variant="secondary"
+            block
+            icon="shield"
+            style={{ marginTop: 16 }}
+            onClick={() => go('/compte')}
+          >
+            Sessions et appareils
+          </Button>
+        </Card>
+        <Card title="Envois">
+          <ul className="nx-list">
+            <li>
+              <ListItem
+                icon={<Icon name="cloudUp" />}
+                title="Boîte d’envoi"
+                subtitle="Aucune saisie en attente"
+                end={<StatusBadge status="confirmed" />}
+              />
+            </li>
+          </ul>
+        </Card>
+      </div>
+      <EmptyState icon="sparkle" title="Les écrans de service arrivent avec le Lot 1">
+        Commandes, tables et comptoirs s’appuieront sur ces mêmes composants.
+      </EmptyState>
+    </AppShell>
+  );
+}
+
+interface SessionsResponse {
+  policy: { sessionDays: number; borrowedSessionMaxHours: number };
+  sessions: {
+    id: string;
+    current: boolean;
+    deviceId: string;
+    thisDevice: boolean;
+    platform: string | null;
+    kind: 'personal' | 'borrowed';
+    createdAt: string;
+    lastUsedAt: string | null;
+    expiresAt: string;
+    endedAt: string | null;
+    endReason?: string | null;
+  }[];
+  devices: {
+    deviceId: string;
+    thisDevice: boolean;
+    platform: string | null;
+    linkedAt: string;
+    pinSet: boolean;
+    pinLocked: boolean;
+    revokedAt: string | null;
+  }[];
+}
+
+const when = (iso: string | null) =>
+  iso
+    ? new Intl.DateTimeFormat('fr-FR', {
+        timeZone: 'Africa/Conakry',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(iso))
+    : '—';
+
+export function AccountScreen() {
+  const s = useGuard();
+  const toast = useToast();
+  const [data, setData] = useState<SessionsResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'sessions' | 'devices'>('sessions');
+  const [forget, setForget] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = () =>
+    s
+      .call<SessionsResponse>('/auth/sessions')
+      .then((d) => {
+        setData(d);
+        setError(null);
+      })
+      .catch((e: unknown) =>
+        setError(e instanceof ApiFailure && e.offline ? 'offline' : errorText(e)),
+      );
+  useEffect(() => {
+    if (s.tokens && !s.offline) void load();
+  }, [s.tokens?.accessToken]);
+
+  async function doForget() {
+    if (!forget) return;
+    setBusy(true);
+    try {
+      await s.call(`/auth/devices/${forget}/forget`, {});
+      toast('confirmed', 'Appareil oublié : sa session est fermée');
+      setForget(null);
+      await load();
+    } catch (e) {
+      toast('error', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AppShell title="Compte">
+      <header className="nx-row nx-row--between nx-row--wrap">
+        <div className="nx-row" style={{ gap: 16 }}>
+          <Avatar name={(s.me?.displayName ?? '').replace(/\s*\(fictif\)/, '')} />
+          <div>
+            <h1 className="nx-h2">{s.me?.displayName}</h1>
+            <p className="nx-subtle">{s.roleLine()}</p>
+          </div>
+        </div>
+        <Button variant="danger" icon="logout" onClick={() => setLeaving(true)}>
+          Se déconnecter
+        </Button>
+      </header>
+      <Tabs
+        tabs={[
+          { value: 'sessions', label: 'Sessions' },
+          { value: 'devices', label: 'Appareils' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {error === 'offline' ? (
+        <EmptyState icon="cloudOff" title="Disponible avec Internet">
+          La liste des sessions vient du serveur. Elle s’affichera au retour du réseau.
+        </EmptyState>
+      ) : error ? (
+        <Banner
+          tone="error"
+          title="Chargement impossible"
+          action={
+            <Button variant="ghost" onClick={() => void load()}>
+              Réessayer
+            </Button>
+          }
+        >
+          {error}
+        </Banner>
+      ) : !data ? (
+        <div className="nx-stack">
+          <Skeleton height={72} radius={14} />
+          <Skeleton height={72} radius={14} />
+          <Skeleton height={72} radius={14} />
+        </div>
+      ) : tab === 'sessions' ? (
+        <>
+          <p className="nx-subtle">
+            Une seule session active par compte. Session personnelle : {data.policy.sessionDays}{' '}
+            jours au plus ; téléphone emprunté : jusqu’à la fin de la soirée.
+          </p>
+          <ul className="nx-list">
+            {data.sessions.map((x) => (
+              <li key={x.id}>
+                <ListItem
+                  icon={<Icon name={x.platform === 'desktop' ? 'laptop' : 'smartphone'} />}
+                  title={`${PLATFORM_LABEL[x.platform ?? 'other'] ?? 'Appareil'}${x.thisDevice ? ' · cet appareil' : ''}`}
+                  subtitle={`${x.kind === 'borrowed' ? 'Emprunté · ' : ''}Ouverte le ${when(x.createdAt)}${x.endedAt ? ` · fermée le ${when(x.endedAt)}` : ''}`}
+                  end={
+                    x.current ? (
+                      <Badge tone="confirmed">Session actuelle</Badge>
+                    ) : x.endedAt ? (
+                      <Badge tone="neutral" icon="x">
+                        Fermée
+                      </Badge>
+                    ) : (
+                      <Badge tone="pending">Active</Badge>
+                    )
+                  }
+                  current={x.current}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : data.devices.length === 0 ? (
+        <EmptyState icon="smartphone" title="Aucun appareil lié" />
+      ) : (
+        <ul className="nx-list">
+          {data.devices.map((d) => (
+            <li key={d.deviceId}>
+              <ListItem
+                icon={<Icon name={d.platform === 'desktop' ? 'laptop' : 'smartphone'} />}
+                title={`${PLATFORM_LABEL[d.platform ?? 'other'] ?? 'Appareil'}${d.thisDevice ? ' · cet appareil' : ''}`}
+                subtitle={`Lié le ${when(d.linkedAt)} · ${d.pinLocked ? 'PIN bloqué' : d.pinSet ? 'PIN configuré' : 'sans PIN'}`}
+                end={
+                  d.revokedAt ? (
+                    <Badge tone="neutral">Oublié</Badge>
+                  ) : d.thisDevice ? (
+                    <Badge tone="confirmed">Ici</Badge>
+                  ) : (
+                    <Button variant="danger" onClick={() => setForget(d.deviceId)}>
+                      Oublier
+                    </Button>
+                  )
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <ConfirmDialog
+        open={forget !== null}
+        tone="danger"
+        icon="smartphone"
+        title="Oublier cet appareil ?"
+        confirmLabel="Oublier l’appareil"
+        busy={busy}
+        onConfirm={() => void doForget()}
+        onCancel={() => setForget(null)}
+      >
+        Sa session sera fermée et son PIN effacé. Les saisies qu’il n’a pas encore envoyées restent
+        sur lui et pourront encore partir : rien n’est supprimé.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={leaving}
+        tone="danger"
+        icon="logout"
+        title="Se déconnecter ?"
+        confirmLabel="Se déconnecter"
+        onConfirm={() => void s.logout()}
+        onCancel={() => setLeaving(false)}
+      >
+        Aucune saisie n’attend d’envoi sur ce téléphone. La prochaine connexion exigera votre mot de
+        passe.
+      </ConfirmDialog>
+    </AppShell>
+  );
+}
+
+export function PlatformScreen() {
+  const s = useGuard();
+  const [policy, setPolicy] = useState<Record<string, number> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (s.tokens?.scope === 'full')
+      void s
+        .call<{ current: Record<string, number> }>('/platform/security-policy')
+        .then((r) => setPolicy(r.current))
+        .catch((e: unknown) => setError(errorText(e)));
+  }, [s.tokens?.accessToken]);
+  const labels: Record<string, string> = {
+    invitationHours: 'Validité d’une invitation (h)',
+    sessionDays: 'Session personnelle (jours)',
+    borrowedSessionMaxHours: 'Téléphone emprunté, plafond (h)',
+    passwordMinLength: 'Mot de passe seul (caractères)',
+    pinMaxFailures: 'Erreurs de PIN avant blocage',
+    approvalCodeMinutes: 'Code d’accord (min)',
+    confirmationMinutes: 'Confirmation liée à l’opération (min)',
+  };
+  return (
+    <AppShell title="Plateforme">
+      <header className="nx-stack nx-stack--sm">
+        <span className="nx-eyebrow">Super Admin · double authentification active</span>
+        <h1 className="nx-title">Espace plateforme</h1>
+      </header>
+      <Card
+        title="Paramètres de sécurité en vigueur (D35)"
+        action={<Badge tone="confirmed">Confirmé</Badge>}
+      >
+        {error ? (
+          <Banner tone="error" title="Lecture impossible">
+            {error}
+          </Banner>
+        ) : !policy ? (
+          <div className="nx-stack">
+            <Skeleton />
+            <Skeleton />
+            <Skeleton />
+          </div>
+        ) : (
+          <dl className="nx-kv">
+            {Object.entries(labels).map(([k, l]) => (
+              <Fragment key={k}>
+                <dt>{l}</dt>
+                <dd className="nx-num">{policy[k] ?? '—'}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+      </Card>
+    </AppShell>
+  );
+}
+
+/** Catalogue vivant du design system : chaque composant, chaque état. */
+export function CatalogueScreen() {
+  const s = useSession();
+  const toast = useToast();
+  const [seg, setSeg] = useState<'all' | 'open' | 'done'>('all');
+  const [check, setCheck] = useState(true);
+  const [pw, setPw] = useState('nuit-de-conakry');
+  const [phone, setPhone] = useState('62');
+  const [code, setCode] = useState('482');
+  const [dialog, setDialog] = useState(false);
+  const body = (
+    <>
+      <header className="nx-stack nx-stack--sm">
+        <span className="nx-eyebrow">Design system · étape 0.11</span>
+        <h1 className="nx-title">Composants NOCTIS</h1>
+        <p className="nx-lead">
+          Jetons G2, logo D6, Manrope. Chaque état porte une icône et un texte.
+        </p>
+      </header>
+      <Card title="Identité">
+        <div className="nx-row nx-row--wrap" style={{ gap: 32 }}>
+          <Logo variant="stacked" size={16} />
+          <Logo size={22} />
+          <Logo variant="mark" size={28} />
+          <img
+            src="/icon-192.png"
+            width={72}
+            height={72}
+            alt="Icône de l’application"
+            style={{ borderRadius: 16 }}
+          />
+        </div>
+        <div
+          className="nx-grid"
+          style={{ marginTop: 20, gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))' }}
+        >
+          {[
+            ['Minuit', '#0F0B26'],
+            ['Fond', '#0B0719'],
+            ['Carte', '#141029'],
+            ['Violet', '#9747FC'],
+            ['Menthe', '#81F7BB'],
+            ['Ambre', '#FD9F3C'],
+            ['Corail', '#FE605F'],
+          ].map(([n, c]) => (
+            <div key={n} className="nx-swatch">
+              <span className="nx-swatch__chip" style={{ background: c }} />
+              <strong>{n}</strong>
+              <span className="nx-subtle nx-num">{c}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+      <div className="nx-grid">
+        <Card title="Boutons">
+          <div className="nx-stack">
+            <Button block size="lg" iconEnd="arrowRight">
+              Principal
+            </Button>
+            <Button block variant="secondary" icon="refresh">
+              Secondaire
+            </Button>
+            <Button block busy>
+              Chargement
+            </Button>
+            <Button block variant="danger" icon="logout">
+              Action sensible
+            </Button>
+            <Button block variant="ghost" onClick={() => setDialog(true)}>
+              Ouvrir une confirmation
+            </Button>
+          </div>
+        </Card>
+        <Card title="États">
+          <div className="nx-stack">
+            <div className="nx-row nx-row--wrap">
+              <StatusBadge status="confirmed" />
+              <StatusBadge status="pending" />
+              <StatusBadge status="offline" />
+            </div>
+            <SendSteps step="local" />
+            <SendSteps step="sent" />
+            <SendSteps step="received" />
+            <SendSteps step="review" />
+            <div className="nx-row nx-row--between">
+              <Amount value={1_250_000} tone="positive" size="lg" />
+              <Amount value={45_000} tone="pending" />
+            </div>
+            <div className="nx-row nx-row--wrap">
+              <Button
+                variant="secondary"
+                onClick={() => toast('confirmed', 'Commande confirmée par le serveur')}
+              >
+                Toast confirmé
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => toast('pending', 'Sur ce téléphone, en attente d’envoi')}
+              >
+                Toast en attente
+              </Button>
+            </div>
+          </div>
+        </Card>
+        <Card title="Champs">
+          <div className="nx-stack">
+            <PhoneField
+              value={phone}
+              onValue={setPhone}
+              error={phone.length < 9 ? 'Numéro guinéen à 9 chiffres, commençant par 6.' : null}
+            />
+            <PasswordField label="Mot de passe" value={pw} onValue={setPw} />
+            <PasswordMeter value={pw} min={15} />
+            <TextField label="Note" placeholder="Saisie libre" hint="Aide contextuelle" />
+            <CodeField label="Code à 6 chiffres" value={code} onValue={setCode} />
+            <Checkbox
+              checked={check}
+              onChange={setCheck}
+              label="Téléphone emprunté"
+              description="Ne pas mémoriser ce compte"
+            />
+            <Segmented
+              label="Filtre"
+              value={seg}
+              onChange={setSeg}
+              options={[
+                { value: 'all', label: 'Toutes' },
+                { value: 'open', label: 'En cours' },
+                { value: 'done', label: 'Réglées' },
+              ]}
+            />
+          </div>
+        </Card>
+        <Card title="Pavé PIN">
+          <PinPad onComplete={(p) => toast('info', `PIN saisi : ${'•'.repeat(p.length)}`)} />
+        </Card>
+        <Card title="Bandeaux, listes, vides">
+          <div className="nx-stack">
+            <Banner tone="offline" title="Hors ligne">
+              Vos saisies restent sur ce téléphone.
+            </Banner>
+            <Banner tone="pending" title="2 commandes en attente">
+              Elles partiront au retour du réseau.
+            </Banner>
+            <Banner tone="confirmed" title="Tout est envoyé" />
+            <ListItem
+              icon={<Icon name="receipt" />}
+              title="N° 184 · VIP 03"
+              subtitle="Awa · 3 articles"
+              end={<Amount value={85_000} />}
+            />
+            <Skeleton height={56} radius={14} />
+            <EmptyState icon="receipt" title="Aucune commande">
+              Les commandes de la soirée apparaîtront ici.
+            </EmptyState>
+          </div>
+        </Card>
+        <Card title={`Icônes (${String(ICON_NAMES.length)})`}>
+          <div className="nx-row nx-row--wrap" style={{ gap: 14 }}>
+            {ICON_NAMES.map((n) => (
+              <span key={n} title={n} className="nx-muted">
+                <Icon name={n} size={26} />
+              </span>
+            ))}
+          </div>
+        </Card>
+      </div>
+      <ConfirmDialog
+        open={dialog}
+        title="Confirmer l’action ?"
+        icon="shieldCheck"
+        confirmLabel="Confirmer"
+        onConfirm={() => {
+          setDialog(false);
+          toast('confirmed', 'Action confirmée');
+        }}
+        onCancel={() => setDialog(false)}
+      >
+        Une confirmation rappelle toujours l’effet exact de l’action.
+      </ConfirmDialog>
+    </>
+  );
+  return s.tokens ? (
+    <AppShell title="Composants">{body}</AppShell>
+  ) : (
+    <main className="nx-page nx-page--wide nx-screen">{body}</main>
+  );
+}

@@ -49,6 +49,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D35 | Durées et seuils de sécurité des comptes | ✅ | 2026-12-14 |
 | D36 | Qui consulte le diagnostic des droits | ✅ | 2026-12-14 |
 | D37 | Emplacements de stock du gérant principal | ✅ | 2026-12-14 |
+| D38 | Récupération du compte : fournisseur SMS et parcours | ❓ (à trancher) | — |
 
 ---
 
@@ -370,3 +371,12 @@ Chaque utilisateur consulte aussi ses propres permissions. Dans le code, cette r
 *Validée le 14/12/2026.* Les affectations sont **explicites** et **créées automatiquement à la nomination** du gérant principal, sur tous les emplacements actifs, **à l'exception des réserves privées**.
 - Le **patron** peut les **modifier ou les retirer une par une**. Personne d'autre ne touche aux affectations du gérant principal ni aux réserves privées.
 - Quand le gérant principal quitte cette fonction, ses affectations automatiques prennent fin.
+
+## Questions ouvertes à l'étape 0.11
+
+### D38 · Récupération du compte par SMS ❓
+D11 réserve les SMS à la récupération du compte, mais **aucun fournisseur SMS n'est choisi**. L'écran « Mot de passe oublié » (maquette 042) existe. La route `POST /auth/recovery` répond honnêtement « envoi indisponible » (`SMS_UNAVAILABLE`) sans révéler si le numéro a un compte, et oriente vers une nouvelle invitation du gérant ou du patron.
+À trancher :
+1. **Fournisseur** : opérateur guinéen (Orange, MTN) en direct, ou agrégateur. Coût par SMS, fiabilité de nuit, données hébergées où (lien avec D13).
+2. **Parcours** : code à 6 chiffres valable 10 min, 3 essais, puis choix d'un nouveau mot de passe. La récupération ferme toutes les sessions et efface les PIN des appareils, mais **jamais** les saisies en attente (D21).
+3. **Repli sans SMS** : nouvelle invitation par le patron (déjà possible). Faut-il aussi une réinitialisation par le gérant principal ?

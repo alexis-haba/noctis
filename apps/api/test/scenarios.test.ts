@@ -116,7 +116,7 @@ describe('changement de téléphone (S06)', () => {
     const b = await loginToClub(t, 'horizon', waiter);
     const refused = await send(a, pending);
     expect(refused.status).toBe(401);
-    expect(refused.code).toBe('SESSION_REVOKED');
+    expect(refused.code).toBe('SESSION_REPLACED');
     expect(
       (await t.admin.query('SELECT 1 FROM club.operation WHERE id = $1', [pending.id])).rowCount,
     ).toBe(0);
@@ -127,7 +127,7 @@ describe('changement de téléphone (S06)', () => {
     const again = await send(a2, pending);
     expect(again.r).toMatchObject({ status: 'applied', replay: true });
     expect((await send(b, deviceOf(b).op('order.create', orderPayload()))).code).toBe(
-      'SESSION_REVOKED',
+      'SESSION_REPLACED',
     );
   });
 });

@@ -254,3 +254,45 @@ describe('paramètres de sécurité du Super Admin (bornes)', () => {
     expect(hours).toBeLessThanOrEqual(48);
   });
 });
+
+describe('étape 0.11 : routes des écrans d’accueil', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await startApp();
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('aperçu d’invitation : club, rôle et auteur, sans numéro ; jeton inconnu → 404', async () => {
+    const owner = await loginToClub(t, 'baobab', fx.clubs.baobab.owner, pw('apercu-patron'));
+    const inv = await call(t, 'POST', '/club/invitations', {
+      token: owner.accessToken,
+      body: { role: 'waiter', displayName: 'Kadiatou Sow (fictif)' },
+    });
+    expect(inv.status).toBe(201);
+    const r = await call(t, 'POST', '/auth/invitation', {
+      body: { invitationToken: String(inv.body['token']) },
+    });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      clubName: fx.clubs.baobab.name,
+      role: 'waiter',
+      displayName: 'Kadiatou Sow (fictif)',
+      phoneRequired: true,
+      passwordMinLength: 15,
+    });
+    expect(typeof r.body['invitedBy']).toBe('string');
+    expect(JSON.stringify(r.body)).not.toMatch(/\+224/);
+    const bad = await call(t, 'POST', '/auth/invitation', {
+      body: { invitationToken: 'nin_inconnu-0000000000' },
+    });
+    expect(bad.body.error?.code).toBe('INVITATION_INVALID');
+  });
+
+  it('mot de passe oublié : réponse honnête tant qu’aucun SMS n’est branché (D38)', async () => {
+    const r = await call(t, 'POST', '/auth/recovery', { body: { phone: '+224620000000' } });
+    expect(r.status).toBe(503);
+    expect(r.body.error?.code).toBe('SMS_UNAVAILABLE');
+  });
+});

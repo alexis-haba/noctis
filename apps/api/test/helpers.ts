@@ -93,6 +93,7 @@ export interface Session {
   refreshToken: string;
   deviceId: string;
   accountId: string;
+  replacedOtherDevice?: boolean;
 }
 
 export async function login(
@@ -112,6 +113,7 @@ export async function login(
     refreshToken: String(r.body['refreshToken']),
     deviceId,
     accountId: p.accountId,
+    replacedOtherDevice: r.body['replacedOtherDevice'] === true,
   };
 }
 
