@@ -82,12 +82,27 @@ function serveFile(req: IncomingMessage, res: ServerResponse) {
   createReadStream(file).pipe(res);
 }
 
+/**
+ * Essais sur téléphone : téléchargement du certificat PUBLIC de l'autorité locale « NOCTIS Dev CA »
+ * (restreinte aux adresses privées et à localhost). Aucune clé privée n'est jamais servie.
+ */
+function serveCa(res: ServerResponse) {
+  res.writeHead(200, {
+    'content-type': 'application/x-x509-ca-cert',
+    'content-disposition': 'attachment; filename="noctis-dev-ca.crt"',
+    'cache-control': 'no-store',
+    ...SECURITY,
+  });
+  res.end(readFileSync(join(certs, 'noctis-dev-ca.crt')));
+}
+
 if (!existsSync(join(DIST, 'index.html')))
   throw new Error('dist absent : lancez « pnpm --filter @noctis/web build »');
 createServer(
   { key: readFileSync(join(certs, 'server.key')), cert: readFileSync(join(certs, 'server.crt')) },
   (req, res) => {
     if (req.url?.startsWith('/api/')) proxy(req, res);
+    else if (req.url === '/ca') serveCa(res);
     else serveFile(req, res);
   },
 ).listen(port, host, () => {

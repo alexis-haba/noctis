@@ -1,6 +1,6 @@
 # Lot 0 — point D : interfaces d'accès (0.11) et synchronisation hors ligne (0.12)
 
-*15/12/2026. Étapes 0.11 et 0.12 réalisées, avec les décisions D38 à D40. Les propositions D41 à D44 attendent votre validation. Les essais sur Android et iPhone réels restent à faire avant de valider le point D. Rien n'est déployé ni publié (D26).*
+*15/12/2026. Étapes 0.11 et 0.12 réalisées. Décisions D38 à D44 validées. **Point D validé provisoirement**, sous réserve des essais sur Android et iPhone réels ([procédure](Essais_physiques_point_D.md)) et de la validation visuelle des interfaces. Rien n'est déployé ni publié (D26).*
 
 ## 1. Ce qui est livré
 
@@ -84,7 +84,7 @@
 | domaine | 49 | Droit du mémo (complément D41). |
 | moteur (`packages/db`) | 77 | Opération `memo.create`, relais QR, saisie portée. |
 | coffre local (`packages/sync`) | 5 | — |
-| API | 65 | **8 essais 0.12 de bout en bout** : moteur réel du téléphone (IndexedDB simulée), transport simulé qui coupe le réseau et perd les réponses, API et PostgreSQL réels. 14 essais D38 à D40. |
+| API | 66 | **9 essais 0.12 de bout en bout** (dont l’effacement D44) : moteur réel du téléphone (IndexedDB simulée), transport simulé qui coupe le réseau et perd les réponses, API et PostgreSQL réels. 14 essais D38 à D40. |
 | Parcours Chromium | 48 captures | 39 captures des écrans d'accès, plus le scénario à deux appareils (9 captures, 4 vérifications en base). |
 
 Le typage, le lint et le formatage sont verts. `pnpm verify` est relancé avant le commit.
@@ -111,9 +111,13 @@ pnpm demo:captures      # captures, scénario 0.12, comparaisons, galerie
 - **Téléphone emprunté** : la clé locale n'est pas protégée par un PIN (D44).
 - **Relais local** : la démonstration passe par le serveur de l'application, déclaré comme relais (D40).
 
-## 10. Questions pour le fondateur
+## 10. Suites de la validation provisoire (15/12/2026)
 
-1. **D41** : garder le mémo de soirée comme fonction du produit (consignes d'équipe), ou le retirer quand les commandes existeront ?
-2. **D42** : la durée provisoire de 16 h depuis le dernier contact vous convient-elle jusqu'au Lot 1 ?
-3. **D43** : tout membre connecté peut-il relayer un QR, ou seulement les gérants ?
-4. **D44** : les saisies « Reçues » sont effacées du téléphone après 24 h. Ce délai vous convient-il ?
+| Demande | Réponse |
+|---|---|
+| D44 : effacement après confirmation, références contre les doublons | **Fait** : le contenu est effacé 24 h après « Reçue », et la référence est gardée 30 jours (un QR relu reste « Déjà lue »). Sur un téléphone emprunté, l'effacement a lieu dès la confirmation et à la fin de la session. Les saisies en attente et à vérifier ne sont jamais touchées. Nouveau test automatisé (9 essais 0.12). |
+| Stockage presque saturé | **Fait** : bandeau dès 90 % d'occupation ; si une saisie est refusée faute de place, un message clair dit qu'elle n'a **pas** été enregistrée et que les autres sont conservées. Essai réel : C3 de la procédure. |
+| Code de secours quand la caméra échoue | Proposition **D45** au registre (code de 16 caractères, déclaration hors ligne rapprochée au retour du réseau, QR découpé). Réalisation à l'étape 1.0 du [plan du Lot 1](../08_Plan_Lot1.md). |
+| QR dans une salle sombre, redémarrage complet, batterie vide | Essais C1 n° 4, C2 et C3 de la [procédure physique](Essais_physiques_point_D.md). |
+| Procédure d'essais depuis votre téléphone | [Essais_physiques_point_D.md](Essais_physiques_point_D.md). Le serveur de démonstration propose désormais le certificat local à télécharger sur `/ca`. |
+| Écrans simulés (4) et incomplets (6) | Liste et étape de finalisation : [plan du Lot 1, §7](../08_Plan_Lot1.md). |

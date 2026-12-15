@@ -7,6 +7,7 @@
 import type { OperationEnvelope } from '@noctis/domain';
 import {
   generateDeviceKey,
+  scopeOf,
   SyncEngine,
   TransportError,
   type FlushReport,
@@ -86,6 +87,8 @@ interface Ctx {
   feed: MemoChange[];
   /** Saisies non confirmées d'autres comptes sur ce téléphone (prêt) : conservées, jamais lues ici. */
   othersPending: number;
+  /** Stockage du navigateur presque plein (≥ 90 %) : prévenir avant qu'une saisie soit refusée. */
+  storageLow: boolean;
   flush(): Promise<FlushReport | null>;
   captureMemo(body: string): Promise<OperationEnvelope>;
   qrFor(id: string): Promise<string>;
@@ -99,7 +102,24 @@ export function useSync(): Ctx {
   return c;
 }
 
+/** Stockage saturé : la saisie n'a PAS été enregistrée ; les saisies déjà enregistrées restent intactes. */
+function storageError(e: unknown): Error | null {
+  const name = (e as { name?: unknown } | null)?.name;
+  const inner = (e as { inner?: { name?: unknown } } | null)?.inner?.name;
+  return name === 'QuotaExceededError' || inner === 'QuotaExceededError'
+    ? new Error(
+        'Stockage du téléphone plein : cette saisie n’a pas été enregistrée. Libérez de l’espace (photos, vidéos), puis recommencez. Vos saisies déjà enregistrées sont conservées.',
+      )
+    : null;
+}
+async function isStorageLow(): Promise<boolean> {
+  if (!('storage' in navigator) || !('estimate' in navigator.storage)) return false;
+  const { usage, quota } = await navigator.storage.estimate().catch(() => ({ usage: 0, quota: 0 }));
+  return Boolean(quota && usage !== undefined && usage / quota >= 0.9);
+}
+
 const lastScopeKey = (accountId: string) => `lastScope:${accountId}`;
+/** D44 : contenu d'une saisie confirmée gardé 24 h ; sur un téléphone emprunté, effacé dès la confirmation. */
 const RECEIVED_KEEP_MS = 24 * 3600_000;
 
 export function SyncProvider({ children }: { children: ReactNode }) {
@@ -115,6 +135,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<OpView[]>([]);
   const [feed, setFeed] = useState<MemoChange[]>([]);
   const [othersPending, setOthers] = useState(0);
+  const [storageLow, setStorageLow] = useState(false);
   const accountId = s.me?.accountId ?? null;
   const borrowed = s.tokens?.sessionKind === 'borrowed';
 
@@ -123,6 +144,26 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if ('storage' in navigator && 'persist' in navigator.storage)
       void navigator.storage.persist().catch(() => undefined);
   }, []);
+
+  // D44 : fin d'une session sur téléphone emprunté → copies confirmées et flux du club effacés pour ce compte.
+  // Les saisies en attente ou à vérifier restent, chiffrées, jusqu'à leur envoi (D21).
+  const lastBorrowed = useRef<{ accountId: string; scope: string | null } | null>(null);
+  useEffect(() => {
+    if (borrowed && accountId) {
+      lastBorrowed.current = {
+        accountId,
+        scope: scope ? scopeOf(accountId, scope.clubId) : (lastBorrowed.current?.scope ?? null),
+      };
+      return;
+    }
+    const ended = lastBorrowed.current;
+    if (!ended || accountId === ended.accountId) return;
+    lastBorrowed.current = null;
+    void (async () => {
+      await outbox.purgeReceived(0, { accountId: ended.accountId });
+      if (ended.scope) await outbox.purgeFeed(ended.scope);
+    })();
+  }, [borrowed, accountId, scope]);
 
   // Portée : club actif ; hors ligne (déverrouillage local), dernière portée connue de ce compte.
   useEffect(() => {
@@ -177,6 +218,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [accountId, scope, borrowed, s.accountKey, s.offline]);
 
   const reload = useCallback(async () => {
+    setStorageLow(await isStorageLow());
     const others = await outbox.accountsWithPending();
     let n = 0;
     for (const [a, c] of others) if (a !== accountId) n += c;
@@ -198,7 +240,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const st = await engine.state();
     reportNetwork(st.online);
     if (!r.error) {
-      await outbox.purgeReceived(RECEIVED_KEEP_MS);
+      if (borrowed && accountId) await outbox.purgeReceived(0, { accountId });
+      else await outbox.purgeReceived(RECEIVED_KEEP_MS);
       await applyUpdateIfIdle();
     }
     await reload();
@@ -254,15 +297,20 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       items,
       feed,
       othersPending,
+      storageLow,
       flush,
       async captureMemo(body) {
         if (!engine) throw new Error('Saisie indisponible');
-        const env = await engine.capture('memo.create', {
-          memoId: uuidv7(),
-          body,
-        });
-        void flush();
-        return env;
+        try {
+          const env = await engine.capture('memo.create', {
+            memoId: uuidv7(),
+            body,
+          });
+          void flush();
+          return env;
+        } catch (e) {
+          throw storageError(e) ?? e;
+        }
       },
       qrFor(id) {
         if (!engine) return Promise.reject(new Error('Saisie indisponible'));
@@ -275,7 +323,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         return r;
       },
     }),
-    [status, scope, state, items, feed, othersPending, flush, engine],
+    [status, scope, state, items, feed, othersPending, storageLow, flush, engine],
   );
   return <SyncCtx.Provider value={value}>{children}</SyncCtx.Provider>;
 }

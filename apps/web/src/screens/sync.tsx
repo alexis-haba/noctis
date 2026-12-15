@@ -78,6 +78,12 @@ function SyncBanners() {
   if (!st) return null;
   return (
     <>
+      {sync.storageLow && (
+        <Banner tone="pending" title="Stockage du téléphone presque plein" icon="alert">
+          Libérez de l’espace (photos, vidéos) pour pouvoir continuer à saisir. Vos saisies déjà
+          enregistrées sont conservées.
+        </Banner>
+      )}
       {st.mode === 'drain' && (
         <Banner tone="error" title="Nouvelles saisies bloquées" icon="shield">
           Cet appareil n’a plus accès au club. Les saisies en attente sont tout de même transmises,

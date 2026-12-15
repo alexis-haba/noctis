@@ -352,6 +352,47 @@ describe('durée hors ligne (D10) et horloge', () => {
   });
 });
 
+describe('effacement local (D44)', () => {
+  it('confirmée : contenu effacé, référence gardée contre les doublons ; en attente et à vérifier intactes', async () => {
+    const s = await loginToClub(t, 'horizon', horizon.waiters[30]!);
+    const phone = await new Phone().init();
+    const tr = new SimTransport(s.accessToken);
+    const e = phone.engine(s, await aesKey(), tr);
+    await e.init();
+    const done = await e.capture('memo.create', { memoId: newId(), body: 'Confirmé' });
+    await e.flush();
+    tr.offline = true;
+    e.setOnline(false);
+    const waiting = await e.capture('memo.create', { memoId: newId(), body: 'En attente' });
+    const qr = await e.qrFor(done.id).catch(() => null);
+    expect(qr).not.toBeNull();
+    // Effacement immédiat (cas du téléphone emprunté) pour ce compte seulement.
+    expect(await phone.outbox.purgeReceived(0, { accountId: 'autre-compte' })).toBe(0);
+    expect(await phone.outbox.purgeReceived(0, { accountId: s.accountId })).toBe(1);
+    const ref = await phone.outbox.row(done.id);
+    expect(ref).toMatchObject({ status: 'received', data: new Uint8Array(0) });
+    expect(ref?.purgedAt).toBeTypeOf('number');
+    // La saisie confirmée n'est plus lisible ; celle en attente l'est toujours et partira.
+    expect((await e.list()).map((o) => o.id)).toEqual([waiting.id]);
+    // Une copie retrouvée (QR relu) est reconnue comme doublon grâce à la référence.
+    expect(
+      await phone.outbox.put(
+        scopeOf(s.accountId, s.clubId),
+        s.accountId,
+        await aesKey(),
+        decodeQr(qr!)!,
+      ),
+    ).toBe('duplicate');
+    // Les références tombent après leur délai ; jamais une saisie en attente.
+    expect(await phone.outbox.purgeReceived(0, { referenceMs: -1 })).toBe(0);
+    expect(await phone.outbox.row(done.id)).toBeUndefined();
+    expect((await phone.outbox.row(waiting.id))?.status).toBe('local');
+    tr.offline = false;
+    await e.flush();
+    expect(await memoRows(memoIdOf(waiting))).toHaveLength(1);
+  });
+});
+
 describe('clé de l’appareil', () => {
   it('enregistrée une fois ; une autre clé pour le même appareil est refusée', async () => {
     const s = await loginToClub(t, 'horizon', horizon.waiters[29]!);

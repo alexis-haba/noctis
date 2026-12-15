@@ -30,6 +30,8 @@ export interface OutboxRow {
   errorCode: string | null;
   iv: Uint8Array;
   data: Uint8Array;
+  /** D44 : contenu effacé après confirmation ; seule la référence reste (contre les doublons). */
+  purgedAt?: number;
 }
 
 interface FeedRow {
@@ -63,6 +65,9 @@ class OutboxDb extends Dexie {
     });
   }
 }
+
+/** D44 : durée de conservation des références d'une saisie effacée (contre les doublons). */
+export const REFERENCE_KEEP_MS = 30 * 86_400_000;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -297,10 +302,41 @@ export class Outbox {
     return m;
   }
 
-  /** Purge APRÈS accusé de réception seulement (D21) : saisies « Reçue » plus anciennes que le délai. */
-  async purgeReceived(olderThanMs: number): Promise<number> {
-    const limit = Date.now() - olderThanMs;
-    return this.db.ops.filter((r) => r.status === 'received' && r.updatedAt < limit).delete();
+  /**
+   * D44 : effacement local APRÈS confirmation définitive du serveur (« Reçue » = enregistrée en base centrale).
+   * - Le contenu chiffré est effacé, mais une RÉFÉRENCE (identifiant, état, date) est gardée : un QR relu ou une
+   *   copie retrouvée est reconnu comme doublon (« Déjà lue »). Les références tombent après `referenceMs`.
+   * - Jamais : une saisie « Sur ce téléphone », « Envoyée » ou « À vérifier » (en attente ou en conflit, D21).
+   * - `accountId` limite l'effacement à un compte (téléphone emprunté : effacement immédiat, délai 0).
+   */
+  async purgeReceived(
+    olderThanMs: number,
+    opts: { accountId?: string; referenceMs?: number } = {},
+  ): Promise<number> {
+    const now = Date.now();
+    const limit = now - olderThanMs;
+    const mine = (r: OutboxRow) => opts.accountId === undefined || r.accountId === opts.accountId;
+    const empty = new Uint8Array(0);
+    let n = 0;
+    await this.db.transaction('rw', this.db.ops, async () => {
+      const rows = await this.db.ops
+        .filter(
+          (r) => r.status === 'received' && r.data.length > 0 && r.updatedAt <= limit && mine(r),
+        )
+        .toArray();
+      for (const r of rows) await this.db.ops.put({ ...r, iv: empty, data: empty, purgedAt: now });
+      n = rows.length;
+      const refLimit = now - (opts.referenceMs ?? REFERENCE_KEEP_MS);
+      await this.db.ops
+        .filter((r) => r.status === 'received' && r.purgedAt !== undefined && r.purgedAt < refLimit)
+        .delete();
+    });
+    return n;
+  }
+
+  /** Téléphone emprunté, fin de session : copies locales du flux (données du club) effacées pour ce compte. */
+  async purgeFeed(scope: string): Promise<void> {
+    await this.db.feed.where('scope').equals(scope).delete();
   }
 
   // ---------------------------------------------------------------- flux de changements (chiffré)

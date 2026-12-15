@@ -1,0 +1,181 @@
+# Lot 1 — Première vente : plan détaillé (à valider avant tout développement)
+
+*Version 1 · 15/12/2026. Références : [feuille de route](02_Feuille_de_route.md) (Lot 1), [registre](01_Registre_decisions.md) (D6, D10, D12, D16, D17, D21, D41–D46), cahier v1 (S01, S06, S14, S31, S32, S36, S37, S39, S75), parcours E01–E40, maquettes G3. Rien ne sera publié ni déployé (D26).*
+
+## 1. Objectif
+
+Montrer **NOCTIS en service**, avec de vraies commandes de test : un serveur prend une commande sur son téléphone, pour une table ou un client debout, même sans réseau. Le comptoir l'accepte, la prépare et la remet. L'argent est encaissé en espèces et suit son trajet jusqu'à la caisse. Le patron retrouve tout, **une seule fois**, dans la synthèse de la soirée.
+
+**Démonstration finale (doc 06)** : au Baobab, deux bières saisies hors ligne, remises par le gérant et réglées au comptoir ; le patron les retrouve une seule fois le matin. S'y ajoutent une table servie, une vente « client debout » et une remise d'argent avec écart.
+
+**Démonstration intermédiaire rapide** : à la fin de l'étape 1.5, sur les données fictives du Baobab (catalogue de 15 boissons, 15 tables, 1 comptoir, déjà dans la base), avant les écrans de configuration.
+
+## 2. Ce qui existe déjà (Lot 0)
+
+| Brique | État |
+|---|---|
+| Schéma de données | Espaces, tables, comptoirs, emplacements de stock, produits, formats, prix, soirées, postes, factures, commandes, lignes, remises, annulations, paiements, transferts d'argent, registre comptable et de stock : **en place**, avec RLS et tests d'accès croisé. |
+| Moteur d'opérations | `night.open`, `shift.open/close`, `order.create`, `line.decide`, `line.deliver`, `line.cancel`, `sale.direct`, `payment.record/confirm`, `money.transfer.declare/confirm`, `stock.receive/count`, `price.set`, `tx.reverse` : **écrits et testés** (idempotence, droits, montants en bigint, prix figés). |
+| Synchronisation | Boîte d'envoi chiffrée, signature, QR, envoi et rejeu, flux de changements, droits vérifiés à la synchronisation (étape 0.12). |
+| Accès | Comptes, PIN, sessions, récupération, droits effectifs, missions, entitlements. |
+| Interface | Design system, PWA, coque téléphone et grand écran. |
+| Données fictives | Trois clubs (Baobab, Prestige, Horizon), catalogues, tables, équipes. |
+
+Ce qui manque pour le Lot 1 :
+- les **écrans de service** ;
+- les **lectures** côté API (catalogue, file du comptoir, factures ouvertes, synthèse) ;
+- le **flux de changements** étendu aux commandes ;
+- les **opérations de configuration** (produits, formats, comptoirs, tables) ;
+- la création d'un club par le Super Admin.
+
+## 3. Découpage en étapes
+
+Chaque étape suit le même cycle : spécification courte → code et tests → démonstration. Les étapes 1.1 à 1.5 forment le cœur de la démonstration rapide.
+
+### 1.0 — Finitions du point D (en parallèle des essais physiques)
+- **D45** (si validée) : code de secours sous chaque QR, saisie du code hors ligne par le gérant, rapprochement au retour du réseau, QR découpé en 2 à 4 parties si besoin.
+- **D43** : table des droits **lire / transmettre / valider** par type d'opération, rôle, établissement, soirée et destinataire. Elle est appliquée par le serveur et filtrée sur l'appareil, puis complétée à chaque nouvelle opération.
+- Corrections issues des essais Android et iPhone ([procédure](tests/Essais_physiques_point_D.md)).
+
+### 1.1 — Lectures et temps réel
+- API de lecture : soirée en cours, catalogue du comptoir (produits, formats, prix en vigueur), comptoirs, tables par espace, factures ouvertes du serveur, file du comptoir, commandes d'une facture.
+- Flux de changements étendu (curseur de l'étape 0.12) aux commandes, aux lignes, aux remises et aux paiements. Le téléphone garde une copie chiffrée de ce qui le concerne.
+- **Réveil des appareils** par SSE : une commande acceptée apparaît chez le serveur sans attendre les 15 s. Sans SSE, la synchronisation périodique prend le relais.
+- *Critère* : un comptoir voit une nouvelle commande en moins de 3 s en ligne ; hors ligne, rien n'est perdu.
+
+### 1.2 — Soirée et prise de service (S31, S32, D42)
+- Ouverture par le gérant, ou par un **serveur désigné** (mission d'ouverture), avec fonds de caisse et vérification simple des restes du frigo.
+- Prise de service du comptoir (poste) et du serveur.
+- Même soirée après minuit (date métier).
+- Durée hors ligne **fin de soirée + 8 h** (D42, remplace les 16 h).
+- *Maquettes* : 092 (prise de service), 093 (deux options d'ouverture), 094 et 095 (stock d'ouverture).
+
+### 1.3 — Prise de commande sur téléphone (serveur)
+- Catalogue par catégories, formats (bouteille, verre), recherche, panier, quantités.
+- Choix d'une **table** (D46) ou d'un client nommé, et du comptoir. Total en FG, prix **figés** sur la ligne (CFG-05).
+- Envoi hors ligne. États « Sur ce téléphone » → « Envoyée » → « Reçue » → acceptée ou refusée (motif renvoyé au serveur). Jamais « Reçue au comptoir » à tort.
+- QR de la commande (S36) : la lecture **ne vaut pas** remise. Code de secours (D45).
+- Doublons (S75) : double clic ou renvoi → 1 commande ; deux commandes identiques voulues → 2 commandes, avec un avertissement.
+- *Critère mesuré* : commande de 3 articles envoyée en **moins de 15 secondes** par un testeur formé.
+- *Maquettes* : 096 et 098 (commandes, deux téléphones), 130 et 174 (synchronisation, doublon possible).
+
+### 1.4 — Comptoir (grand écran ou tablette)
+- File des commandes par comptoir : accepter, ou refuser avec motif.
+- Réservation du stock à l'acceptation (D16), « à préparer », puis **remise physique** (sortie de stock à la remise, coût figé, D17).
+- Vue liste + détail sur grand écran, utilisable aussi sur téléphone.
+- *Maquettes* : 090 et 091 (comptoir principal et supervision), 097 (préparation puis remise).
+
+### 1.5 — Encaissement en espèces (S14, D6)
+- **Le client paie au comptoir** : montant reçu et monnaie à rendre.
+- **Le serveur encaisse** : l'argent est « détenu par le serveur ». Il apparaît dans ses remises attendues, hors de la caisse physique. Le serveur **déclare** la remise d'argent ; le gérant **compte** et confirme. Un écart est visible au nom des deux personnes, jamais corrigé en silence.
+- **Vente directe « client debout »** (T03) : 1 vente, 1 encaissement, 1 sortie de stock ; aucun serveur crédité.
+- *Maquette* : 099 (vente directe au bar).
+- ➜ **Démonstration intermédiaire** possible ici, sur les données du Baobab.
+
+### 1.6 — Tables simples (D46, si validée)
+- Liste des tables par espace : libres, occupées (facture, serveur, montant).
+- Ouverture d'une facture sur une table depuis la prise de commande.
+- *Maquettes* : 088 et 089 (espaces et tables).
+
+### 1.7 — Configuration minimale
+- **Super Admin** : créer un club et inviter le patron.
+- **Patron** :
+  - comptoir, magasin et frigo ;
+  - catalogue réduit : produits, formats, prix (un changement de prix n'affecte jamais une ligne existante) ;
+  - espaces et tables ;
+  - invitation de l'équipe ;
+  - **lien de procédure assistée** (écran 06f, aujourd'hui incomplet).
+- Toutes ces écritures passent par le journal d'opérations, avec auteur et motif.
+
+### 1.8 — Synthèse de soirée (patron)
+- Ventes par comptoir et par serveur, espèces encaissées ou détenues, remises d'argent en attente ou avec écart, commandes refusées et annulées.
+- Lecture seule, provisoire tant que la soirée n'est pas clôturée (la clôture complète est au Lot 3).
+- *Maquettes* : 063 et 064 (suivi de soirée).
+
+### 1.9 — Consignes de soirée Standard (D41)
+- Le mémo de soirée devient « Consignes » : consigne simple ou **prioritaire**, affichée à l'ouverture du service.
+- Les fonctions Pro (accusés de lecture, ciblage, programmation, pièces jointes) sont prévues dans les entitlements, mais développées plus tard.
+
+## 4. Dépendances
+
+```
+1.0 ─────────────────────────────────────────────┐ (parallèle)
+1.1 Lectures/temps réel ─┬─> 1.3 Commande ─┬─> 1.4 Comptoir ─> 1.5 Encaissement ─> [démo rapide]
+1.2 Soirée/service ──────┘                 └─> 1.6 Tables (D46)
+1.7 Configuration ─ (indépendante ; remplace progressivement le jeu fictif)
+1.5 + 1.6 ─> 1.8 Synthèse ;  1.2 ─> 1.9 Consignes
+```
+
+- Une commande (1.3) suppose une soirée ouverte et un poste de comptoir (1.2), ainsi que le catalogue en lecture (1.1).
+- L'encaissement (1.5) suppose des lignes remises (1.4).
+- La configuration (1.7) n'est pas bloquante pour la démonstration rapide, grâce au jeu fictif.
+- Aucune dépendance externe : pas de Mobile Money (Lot 3), pas de fournisseur SMS réel, pas d'hébergement (D13).
+
+## 5. Critères de validation
+
+**Repris de la feuille de route** (chacun devient un test automatisé, sauf mention) :
+- [ ] Contrôle n° 4 (S31) : le serveur désigné pour l'ouverture compte les restes.
+- [ ] Contrôle n° 5 (S32) : avec la seule mission d'ouverture, la vente est refusée.
+- [ ] T03 : client debout, 60 000 FG, confirmation rejouée → 1 vente, 1 encaissement, 1 sortie de stock, aucun serveur crédité.
+- [ ] S14 : 80 000 FG détenus par un serveur apparaissent dans ses remises attendues, pas dans la caisse physique, jusqu'à la confirmation.
+- [ ] D6 : remise déclarée 80 000, comptée 70 000 → écart −10 000 FG au nom des deux ; aucun montant écrasé.
+- [ ] S75 : double clic et renvoi → 1 commande ; deux commandes identiques voulues → 2.
+- [ ] S36 : deux lectures du même QR → 1 commande ; la lecture ne vaut pas remise.
+- [ ] S31 : soirée ouverte à 22 h, même identifiant après minuit ; une vente à 1 h lui est rattachée.
+- [ ] Le serveur désigné ne peut ni retirer d'argent ni vendre sans mission de vente.
+- [ ] CFG-05 : un changement de prix ne modifie pas une ligne déjà commandée.
+- [ ] Un refus de ligne renvoie le motif au serveur.
+- [ ] La commande locale affiche « Sur ce téléphone » tant qu'elle n'est pas reçue.
+- [ ] Commande de 3 articles en **moins de 15 s** (mesure manuelle, procès-verbal).
+
+**Ajoutés par ce plan :**
+- [ ] D42 : passé fin de soirée + 8 h sans contact, l'appareil passe en lecture seule et envoi ; rien n'est supprimé.
+- [ ] D43 : un serveur qui lit le QR d'une opération destinée à un gérant peut la **transmettre**, jamais la **valider**.
+- [ ] D45 (si validée) : code de secours saisi hors ligne, puis rapproché ; une discordance passe « À vérifier ».
+- [ ] D46 (si validée) : une table occupée affiche sa facture ; une seconde commande sur la même table s'ajoute à la même facture.
+- [ ] Une commande acceptée apparaît chez le serveur en moins de 3 s en ligne.
+- [ ] Scénario Playwright : soirée complète du Baobab avec coupure Internet, deux téléphones et le comptoir. Chaque vente apparaît une fois dans la synthèse.
+- [ ] Essais physiques Android et iPhone du point D faits, et la prise de commande essayée sur téléphone réel.
+- [ ] Transverses T-ISO, T-IDEM, T-OFF, T-DROITS, T-TRACE, T-UI, T-QUAL verts.
+
+## 6. Hors périmètre du Lot 1
+
+| Sujet | Lot prévu |
+|---|---|
+| Prix par espace, plusieurs groupes par table, déplacement, factures partagées, annulation par le gérant d'origine, relèves | Lot 2 |
+| Mobile Money, banque, paiements mixtes, partage d'addition, crédits, clôture et comptage à l'aveugle, reçus PDF | Lot 3 |
+| Ventes au verre et au shot en ml, réceptions avec coût, transferts de stock | Lot 3 |
+| Billetterie, VIP, réservations | Lots 7 et suivants (Pro) |
+| Fournisseur SMS réel, hébergement | Avant le pilote (D13) |
+
+## 7. Écrans simulés et incomplets du point D : étape de finalisation
+
+| Écran | Statut | Pourquoi | Finalisé à |
+|---|---|---|---|
+| 06a — Mot de passe oublié par e-mail | Simulé | E-mail déposé par le fournisseur simulé | Choix d'un fournisseur d'e-mail réel, avant le pilote (D13, D38) |
+| 06b — Code envoyé par SMS | Simulé | SMS simulé, aucune dépense | Contrat Orange Developer (ou autre), avant le pilote (D38) |
+| 06c — Code incorrect | Simulé | Vérification réelle, SMS simulé | Idem 06b |
+| 11d — Vérification de l'adresse e-mail | Simulé | E-mail simulé | Idem 06a |
+| 04e — Accueil (téléphone) | Incomplet | Accueil provisoire du Lot 0 | Lot 1, étapes 1.3 et 1.6 (accueil de service) |
+| 07d — Accueil du téléphone emprunté | Incomplet | Idem | Lot 1, étape 1.3 |
+| 09c — Session ouverte hors ligne | Incomplet | Idem | Lot 1, étape 1.3 |
+| 06f — Lien de procédure assistée | Incomplet | L'écran du responsable qui crée le lien manque (l'API est prête) | Lot 1, étape 1.7 |
+| 10b — Espace plateforme | Incomplet | Réduit aux paramètres de sécurité | Lot 1, étape 1.7 (création de club) ; module complet au Lot 5 |
+| 13c — Lecture du QR par la caméra | Incomplet | Non essayée sur téléphone réel | Essais physiques du point D, et D45 (étape 1.0) |
+
+## 8. Risques et parades
+
+| Risque | Parade |
+|---|---|
+| Saisie trop lente pour un serveur en plein service | Mesure du critère de 15 s dès l'étape 1.3, sur un téléphone réel ; boutons ≥ 56 px ; produits favoris en tête de liste. |
+| QR illisible dans le noir | Essais C2 de la procédure physique ; D45 (code de secours, QR découpé). |
+| Plusieurs appareils sur le même comptoir | Verrou d'envoi par onglet (déjà en place) ; décisions idempotentes ; tests de concurrence. |
+| Cache du navigateur effacé par iOS | Stockage persistant demandé ; les essais physiques vérifient ce qui est réellement accordé. |
+| Glissement de périmètre | Tout ajout passe par le registre ; le Lot 2 garde ses sujets. |
+
+## 9. Décisions attendues avant de commencer
+
+1. **Valider ce plan** et l'ordre des étapes, avec une démonstration rapide à la fin de l'étape 1.5.
+2. **D45** : code de secours lisible (et QR découpé), tel que décrit au registre.
+3. **D46** : anticiper au Lot 1 les tables simples ; le reste des tables reste au Lot 2.
+4. **Support du comptoir** pour la démonstration : poste de développement en grand écran, ou tablette ou téléphone ? L'interface sera adaptée aux trois ; la démonstration sera réglée sur celui que vous choisirez.

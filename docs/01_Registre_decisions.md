@@ -52,10 +52,12 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D38 | Récupération du compte : SMS, e-mail vérifié, procédure assistée | ✅ | 2026-12-15 |
 | D39 | « Remplacer la session » confirmé avant de fermer l'autre session | ✅ | 2026-12-15 |
 | D40 | Limitation des tentatives : par compte et par réseau (Wi-Fi partagé) | ✅ | 2026-12-15 |
-| D41 | Mémo de soirée : opération d'essai de la synchronisation (étape 0.12) | 🟡 | 2026-12-15 |
-| D42 | Durée hors ligne provisoire : 16 h depuis le dernier contact (application de D10) | 🟡 | 2026-12-15 |
-| D43 | QR signés, saisies relayées et saisies « portées » par un autre compte | 🟡 | 2026-12-15 |
-| D44 | Saisies d'un téléphone emprunté et purge après accusé de réception | 🟡 | 2026-12-15 |
+| D41 | Mémo de soirée conservé, futur module de consignes (Standard / Pro) | ✅ | 2026-12-15 |
+| D42 | Durée hors ligne : 16 h provisoires, puis fin de soirée + 8 h au Lot 1 | ✅ | 2026-12-15 |
+| D43 | QR : droits de lecture, de transmission et de validation distincts | ✅ | 2026-12-15 |
+| D44 | Effacement local 24 h après confirmation, références gardées contre les doublons | ✅ | 2026-12-15 |
+| D45 | Code de secours lisible quand la caméra ne lit pas le QR | 🟡 | 2026-12-15 |
+| D46 | Tables simples anticipées au Lot 1 (première démonstration) | 🟡 | 2026-12-15 |
 
 ---
 
@@ -416,25 +418,46 @@ Chaque utilisateur consulte aussi ses propres permissions. Dans le code, cette r
 - L'adresse d'un téléphone n'est lue dans l'en-tête `X-Forwarded-For` que si elle vient d'un **relais déclaré** (le serveur local de l'application). Un client ne peut donc pas la falsifier.
 - Le PIN reste limité **par appareil** (5 erreurs) ; les liens d'invitation et de récupération, très difficiles à deviner, n'ont qu'une limite réseau large.
 
-## Propositions de l'étape 0.12 (15/12/2026, en attente de validation)
+## Décisions de l'étape 0.12 (validées le 15/12/2026)
 
-### D41 · Mémo de soirée 🟡
-Pour éprouver la synchronisation de bout en bout avant le Lot 1, une opération simple est ajoutée : le **mémo de soirée** (`memo.create`), une note de 1 à 280 caractères visible par toute l'équipe du club.
-- Droit `e012.ecrire_un_memo_de_soiree` : tous les rôles du club, pas le Super Admin (complément de la matrice, fiche 0.12).
-- Comme toute écriture, il passe par le journal d'opérations ; il est append-only (aucune modification).
-- À confirmer : le garder comme fonction du produit (consignes de soirée) ou le retirer une fois les commandes en place.
+*Point D validé provisoirement, sous réserve des essais sur Android et iPhone réels et de la validation visuelle des interfaces.*
 
-### D42 · Durée hors ligne provisoire 🟡
-D10 propose « fin de la soirée en cours + 8 h ». Les soirées n'étant pas encore synchronisées sur l'appareil, l'étape 0.12 applique **16 h depuis le dernier contact avec le serveur** (paramètre `offlineMaxHours`, réglable de 1 à 48 h par le Super Admin). Au-delà : lecture seule et envoi, comme le prévoit D10.
-- La règle complète de D10 sera branchée au Lot 1, avec les soirées.
+### D41 · Mémos de soirée → consignes de soirée ✅
+Le mémo de soirée (`memo.create`, 1 à 280 caractères, append-only, droit `e012.ecrire_un_memo_de_soiree`) est **conservé**. Il deviendra progressivement un **module de consignes de soirée** :
+- **Standard** : consignes simples et consignes prioritaires ;
+- **Pro** (entitlements, jamais codé en dur) : accusés de lecture, ciblage par équipe, programmation, pièces jointes.
 
-### D43 · QR signés et saisies relayées 🟡
-- Chaque appareil a une clé de signature (ECDSA P-256) créée sur place, **non exportable** ; sa clé publique est enregistrée une fois. Une autre clé pour le même appareil est refusée.
-- Une saisie peut être montrée en **QR** ; n'importe quel membre connecté du club peut la lire et la transmettre (D9). La signature est vérifiée **sur l'appareil qui lit, même hors ligne**, puis par le serveur. Un QR modifié est refusé.
-- Une saisie relayée garde son auteur ; le serveur note le relais (source « QR », membre qui a transmis). Lue puis renvoyée par plusieurs appareils, elle n'est enregistrée **qu'une fois**.
-- Une saisie d'un autre membre envoyée par la session du propriétaire de l'appareil (téléphone prêté puis repris) est **mise de côté pour examen** (`CARRIED_BY_OTHER`), jamais appliquée en silence ni supprimée.
+### D42 · Durée hors ligne ✅
+- Jusqu'au Lot 1 : **16 h depuis le dernier contact** avec le serveur, réglables par le Super Admin (`offlineMaxHours`, 1 à 48 h).
+- Au Lot 1 : règle de D10, **fin de la soirée + 8 h**, les 8 h étant réglables.
+- L'expiration ne supprime **jamais** les données en attente : l'appareil passe en lecture seule et envoi (D10, D21).
 
-### D44 · Téléphone emprunté et purge 🟡
-- Sur un téléphone emprunté (pas de PIN), les saisies sont chiffrées par une **clé locale non exportable propre au compte** : elles survivent à une fermeture forcée et partent à la prochaine connexion de ce compte sur ce téléphone. Limite assumée : cette clé n'est pas protégée par un PIN.
-- Les saisies des autres comptes présents sur le téléphone ne sont ni lues ni modifiées ; elles sont seulement comptées.
-- Une saisie « Reçue » (accusé du serveur) est effacée du téléphone après **24 h** ; une saisie non confirmée ne l'est jamais (D21).
+### D43 · Droits sur les QR ✅
+Trois actions distinctes, chacune vérifiée par le serveur (et filtrée sur l'appareil pour l'affichage) :
+- **lire** : afficher le contenu d'un QR ;
+- **transmettre** : porter la saisie jusqu'au serveur, sans en prendre la responsabilité ;
+- **valider** : produire l'effet métier (accepter, confirmer une remise d'argent, constater une remise).
+
+Les droits dépendent du **rôle**, du **type d'opération**, de l'**établissement**, de la **soirée** et du **destinataire**. Un serveur ne peut **jamais valider** une opération destinée à un gérant. La table détaillée par type d'opération est établie au Lot 1, avec les opérations concernées. Acquis de l'étape 0.12, inchangés : signature de l'appareil vérifiée hors ligne puis par le serveur ; enregistrement unique ; saisie « portée » par un autre compte mise de côté (`CARRIED_BY_OTHER`).
+
+### D44 · Effacement local ✅
+- Le **contenu** d'une saisie est effacé du téléphone **24 h après sa confirmation définitive** par le serveur (enregistrée en base centrale).
+- Une **référence** (identifiant, état, date) est gardée 30 jours : un QR relu ou une copie retrouvée est reconnu comme doublon.
+- **Jamais effacées** : les saisies en attente (« Sur ce téléphone », « Envoyée ») et en conflit (« À vérifier »).
+- **Téléphone emprunté** : contenu effacé **dès la confirmation**, et copies du flux du club effacées à la fin de la session. Les saisies en attente restent, chiffrées, jusqu'à leur envoi.
+
+## Propositions issues de la validation du point D (en attente)
+
+### D45 · Code de secours lisible 🟡
+Quand la caméra ne lit pas le QR (salle sombre, écran fissuré, appareil photo absent) :
+- Sous chaque QR, un **code de secours** de 16 caractères en 4 groupes (alphabet sans confusion 0/O, 1/I), par exemple `K7QD-M2XH-9TRA-4PWC`. Il est dérivé de l'empreinte de la saisie signée et ne contient aucun secret.
+- **Hors ligne**, le gérant saisit ce code et la nature de la saisie (ex. remise de 80 000 FG de tel serveur). Cela crée sur son appareil une **déclaration rattachée au code**, et non la saisie elle-même : le code est une **référence vérifiable**, pas un transport.
+- Au retour du réseau, le serveur rapproche la déclaration de la saisie d'origine, envoyée par le téléphone du serveur ou par un QR lu plus tard. Si les deux concordent, la saisie est confirmée une seule fois. En cas de discordance ou d'absence de la saisie d'origine, elle passe « À vérifier ».
+- Si le QR est trop dense, il peut aussi être découpé en **2 à 4 QR plus gros**, lus l'un après l'autre.
+
+### D46 · Tables simples au Lot 1 🟡
+La feuille de route place les espaces et les tables au Lot 2. Pour la première démonstration, il est proposé d'anticiper au Lot 1 les **tables simples** :
+- choisir une table (numéro et espace) à la commande ;
+- voir les tables occupées et leur facture.
+
+Restent au Lot 2 : prix par espace, plusieurs groupes par table, déplacement de groupe, factures partagées entre serveurs.
