@@ -1,6 +1,7 @@
 // Routes HTTP de l'étape 0.9–0.10. Corps validés par zod ; secrets uniquement dans le corps, jamais dans l'URL.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { withClub } from '@noctis/db';
+import { securityPolicy, withClub } from '@noctis/db';
+import { securityBounds, securityPolicySchema } from '@noctis/domain';
 import type { FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -78,6 +79,8 @@ export class AuthController {
           .string()
           .regex(/^[0-9]{6}$/)
           .optional(),
+        /** D35 : « Ce téléphone n'est pas le mien » (session limitée à la soirée, sans PIN). */
+        borrowed: z.boolean().optional(),
       }),
       body,
     );
@@ -88,6 +91,7 @@ export class AuthController {
         deviceId: b.deviceId,
         ...(b.platform ? { platform: b.platform } : {}),
         ...(b.totp ? { totp: b.totp } : {}),
+        ...(b.borrowed ? { borrowed: true } : {}),
       },
       ip(req),
     );
@@ -139,11 +143,26 @@ export class AuthController {
   async me(@Auth() auth: AuthContext) {
     return {
       accountId: auth.accountId,
+      displayName: await this.identity.displayName(auth.accountId),
       deviceId: auth.deviceId,
       scope: auth.scope,
+      sessionKind: auth.kind,
       activeClubId: auth.activeClubId,
       clubs: auth.scope === 'full' ? await this.identity.memberships(auth.accountId) : [],
     };
+  }
+
+  /** Gestion des sessions : session en cours, historique récent, téléphones liés. */
+  @Get('auth/sessions')
+  sessions(@Auth() auth: AuthContext) {
+    return this.identity.sessions(auth);
+  }
+
+  @Post('auth/devices/:deviceId/forget')
+  @HttpCode(200)
+  forget(@Auth() auth: AuthContext, @Param('deviceId') deviceId: string) {
+    if (!uuid.safeParse(deviceId).success) throw notFound();
+    return this.identity.forgetDevice(auth, deviceId);
   }
 
   @Post('session/club')
@@ -255,6 +274,39 @@ export class PlatformController {
   @Get('me')
   async me(@Auth() auth: AuthContext) {
     return { profile: await this.staff(auth, ['owner', 'support', 'billing']) };
+  }
+
+  /** D35 : paramètres de sécurité en vigueur, avec leurs bornes. */
+  @Get('security-policy')
+  async getPolicy(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner']);
+    return { current: await securityPolicy(this.pool), bounds: securityBounds() };
+  }
+
+  /**
+   * D35 : nouvelle version des paramètres de sécurité (Super Admin seulement). Une valeur hors bornes est
+   * refusée ; une version publiée n'est jamais modifiée (on en publie une nouvelle).
+   */
+  @Post('security-policy')
+  @HttpCode(200)
+  async setPolicy(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    const b = parse(
+      z.object({ policy: securityPolicySchema, reason: z.string().trim().min(3).max(500) }),
+      body,
+    );
+    const r = await this.pool.query<{ version: number }>(
+      `INSERT INTO platform.security_policy (policy, author_account_id, reason) VALUES ($1, $2, $3)
+       RETURNING version`,
+      [b.policy, auth.accountId, b.reason],
+    );
+    const version = r.rows[0]?.version ?? 0;
+    await this.pool.query(
+      `INSERT INTO platform.platform_audit (actor_account_id, action, target_type, target_id, after, reason)
+       VALUES ($1, 'security_policy.publish', 'security_policy', $2, $3, $4)`,
+      [auth.accountId, String(version), b.policy, b.reason],
+    );
+    return { version, policy: b.policy };
   }
 
   /** Changement de formule : la soirée déjà ouverte garde la formule figée à son ouverture (D22). */

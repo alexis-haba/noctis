@@ -7,6 +7,7 @@ import { verifyApprovalCode, type Authorization, type Payload } from '@noctis/do
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
 import { open } from '../../secretbox.ts';
+import { securityPolicy } from '../policy.ts';
 import type { HandlerResult } from './types.ts';
 
 export interface AuthorizationOutcome {
@@ -46,9 +47,10 @@ export async function checkAuthorization(
       max_amount_fg: number | null;
       expires_at: Date;
       used_at: Date | null;
+      target_hash: string | null;
     }>(
       `SELECT id, permission_key, approver_member_id, requester_member_id, approver_device_id, max_amount_fg,
-              expires_at, used_at
+              expires_at, used_at, target_hash
          FROM club.approval WHERE club_id = $1 AND target_operation_id = $2 FOR UPDATE`,
       [ctx.clubId, ctx.env.id],
     );
@@ -61,7 +63,12 @@ export async function checkAuthorization(
     )
       fail('RIGHT_DENIED', 'Accord donné pour une autre opération ou une autre personne');
     if (a.used_at) fail('ALREADY_DONE', 'Accord déjà utilisé');
+    // D35 : l'accord vaut pour le contenu EXACT présenté au responsable (montant, bénéficiaire, remise…).
+    if (a.target_hash !== ctx.contentHash)
+      fail('RIGHT_DENIED', "Accord donné pour un autre contenu que l'opération reçue");
     if (a.expires_at.getTime() < new Date(ctx.at).getTime()) fail('RIGHT_DENIED', 'Accord expiré');
+    if (ctx.delayed && a.expires_at.getTime() < new Date(ctx.receivedAt).getTime())
+      ctx.rightsChanged('Accord', { approvalId: a.id });
     if (a.max_amount_fg !== null && (scope.amountFg ?? 0) > a.max_amount_fg)
       fail('RIGHT_DENIED', "Montant supérieur à l'accord");
     if (a.approver_device_id !== null && a.approver_device_id === ctx.env.deviceId)
@@ -82,6 +89,7 @@ export async function checkAuthorization(
         AND ($3::uuid IS NULL OR b.device_id <> $3)`,
     [ctx.clubId, auth.by, ctx.env.deviceId ?? null],
   );
+  const policy = await securityPolicy(ctx.c, new Date(ctx.receivedAt));
   let device: string | null = null;
   for (const k of keys) {
     const secret = open(k.approval_key_enc, approvalKeyAad(k.account_id, k.device_id));
@@ -95,6 +103,7 @@ export async function checkAuthorization(
       },
       ctx.at,
       auth.code,
+      policy.approvalCodeMinutes,
     );
     if (ok) {
       device = k.device_id;
@@ -135,11 +144,14 @@ export async function approvalGrant(
     p.requesterMemberId,
   ]);
   if (!requester.length) fail('NOT_FOUND', 'Demandeur introuvable');
-  const expires = new Date(new Date(ctx.at).getTime() + p.validMinutes * 60_000).toISOString();
+  // D35 : 15 minutes au plus (paramètre du Super Admin, borné).
+  const policy = await securityPolicy(ctx.c, new Date(ctx.receivedAt));
+  const minutes = Math.min(p.validMinutes, policy.confirmationMinutes);
+  const expires = new Date(new Date(ctx.at).getTime() + minutes * 60_000).toISOString();
   await ctx.c.query(
     `INSERT INTO club.approval (club_id, id, mode, permission_key, target_operation_id, approver_member_id,
-       requester_member_id, approver_device_id, max_amount_fg, expires_at, operation_id)
-     VALUES ($1, $2, 'confirmation', $3, $4, $5, $6, $7, $8, $9, $10)`,
+       requester_member_id, approver_device_id, max_amount_fg, expires_at, operation_id, target_hash)
+     VALUES ($1, $2, 'confirmation', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       ctx.clubId,
       p.approvalId,
@@ -151,6 +163,7 @@ export async function approvalGrant(
       p.maxAmountFg ?? null,
       expires,
       ctx.env.id,
+      p.targetHash,
     ],
   );
   await ctx.audit('approval.granted', 'approval', p.approvalId, {

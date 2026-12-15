@@ -10,7 +10,9 @@ import {
   acceptAndDeliver,
   apply,
   Device,
+  freshMember,
   fx,
+  grantFor,
   newId,
   ok,
   openNight,
@@ -25,27 +27,6 @@ afterAll(close);
 
 const minutes = (m: number) => new Date(Date.now() + m * 60_000);
 
-/** Membre créé pour un test (les membres du seed servent aussi aux tests de charge). */
-async function freshMember(clubId: string, role: string): Promise<string> {
-  const accountId = newId();
-  const memberId = newId();
-  await sql(
-    admin,
-    `INSERT INTO platform.account (id, display_name, is_demo) VALUES ($1, 'Membre de test', true)`,
-    [accountId],
-  );
-  await sql(
-    admin,
-    `INSERT INTO club.member (club_id, id, account_id, display_name, joined_at) VALUES ($1, $2, $3, 'Membre de test', now() - interval '1 day')`,
-    [clubId, memberId, accountId],
-  );
-  await sql(
-    admin,
-    `INSERT INTO club.member_role_period (club_id, member_id, role, valid) VALUES ($1, $2, $3, tstzrange(now() - interval '1 day', NULL))`,
-    [clubId, memberId, role],
-  );
-  return memberId;
-}
 const iso = (d: Date) => d.toISOString();
 
 describe('D32 : clôture en l’absence du gérant principal', () => {
@@ -165,6 +146,8 @@ describe('D34 : accord nominatif (confirmation personnelle ou code à usage uniq
   const waiter = new Device(club.id, club.waiters[1]!);
   const ownerAccount = club.members.find((m) => m.id === club.owner)!.person.accountId;
   const ownerPhone = newId();
+  /** Le téléphone du patron : un seul objet, pour que sa numérotation des saisies continue. */
+  const ownerDev = new Device(club.id, club.owner, ownerPhone);
   const key = randomBytes(32);
   let n: Night;
   const KEY = 's25.accorder_un_credit';
@@ -254,6 +237,7 @@ describe('D34 : accord nominatif (confirmation personnelle ou code à usage uniq
       }),
     );
     expect(r.errorCode).toBe('RIGHT_DENIED');
+    // D35 : code valable 5 minutes. Calculé il y a 7 minutes → refusé.
     const old = newId();
     const r2 = await apply(
       app,
@@ -262,12 +246,26 @@ describe('D34 : accord nominatif (confirmation personnelle ou code à usage uniq
         credit(o, {
           mode: 'code',
           by: club.owner,
-          code: await codeFor(old, new Date(Date.now() - 45 * 60_000)),
+          code: await codeFor(old, new Date(Date.now() - 7 * 60_000)),
         }),
         { id: old },
       ),
     );
     expect(r2.errorCode).toBe('RIGHT_DENIED');
+    // Calculé il y a 3 minutes → encore valable.
+    const recent = newId();
+    await ok(
+      app,
+      waiter.op(
+        'credit.grant',
+        credit(o, {
+          mode: 'code',
+          by: club.owner,
+          code: await codeFor(recent, new Date(Date.now() - 3 * 60_000)),
+        }),
+        { id: recent },
+      ),
+    );
   });
 
   it('une clé d’accord présente sur le téléphone du serveur n’est jamais utilisée (pas de PIN d’autrui)', async () => {
@@ -301,39 +299,35 @@ describe('D34 : accord nominatif (confirmation personnelle ou code à usage uniq
     );
     expect(missing.errorCode).toBe('APPROVAL_MISSING');
 
-    const target = newId();
+    const target = waiter.op('credit.grant', credit(o, { mode: 'confirmation', by: club.owner }));
     const onWaiterPhone = new Device(club.id, club.owner, waiter.id);
     // Même appareil physique : la séquence continue (sinon DEVICE_SEQ_CONFLICT, à juste titre).
     const fromWaiterPhone = await apply(app, {
-      ...onWaiterPhone.op('approval.grant', {
-        approvalId: newId(),
-        targetOperationId: target,
-        permissionKey: KEY,
-        requesterMemberId: waiter.memberId,
-        validMinutes: 30,
-      }),
+      ...grantFor(onWaiterPhone, target, KEY),
       deviceSeq: 10_000,
     });
     expect(fromWaiterPhone.errorCode).toBe('RIGHT_DENIED');
+    // D35 : une confirmation vaut 15 minutes au plus.
+    const tooLong = await apply(app, grantFor(ownerDev, target, KEY, { validMinutes: 30 }));
+    expect(tooLong.errorCode).toBe('VALIDATION');
 
-    await ok(
-      app,
-      new Device(club.id, club.owner, ownerPhone).op('approval.grant', {
-        approvalId: newId(),
-        targetOperationId: target,
-        permissionKey: KEY,
-        requesterMemberId: waiter.memberId,
-        maxAmountFg: 1,
-        validMinutes: 30,
-      }),
-    );
-    const tooMuch = await apply(
-      app,
-      waiter.op('credit.grant', credit(o, { mode: 'confirmation', by: club.owner }), {
-        id: target,
-      }),
-    );
+    await ok(app, grantFor(ownerDev, target, KEY, { maxAmountFg: 1 }));
+    const tooMuch = await apply(app, target);
     expect(tooMuch.errorCode).toBe('RIGHT_DENIED');
+  });
+
+  it('D35 : la confirmation est liée au contenu exact (montant ou client modifié → refus)', async () => {
+    const o = await deliveredOrder();
+    const shown = waiter.op('credit.grant', credit(o, { mode: 'confirmation', by: club.owner }));
+    await ok(app, grantFor(ownerDev, shown, KEY));
+    // Même identifiant d'opération, client différent de celui présenté au patron.
+    const altered = {
+      ...shown,
+      payload: { ...(shown.payload as Record<string, unknown>), customerName: 'Autre client' },
+    };
+    const r = await apply(app, altered);
+    expect(r.errorCode).toBe('RIGHT_DENIED');
+    expect(r.result['message']).toMatch(/autre contenu/);
   });
 
   it('crédit sous sa propre responsabilité ≠ autorisation donnée à un autre (journal distinct)', async () => {
@@ -460,7 +454,7 @@ describe('changement de rôle et affectations de stock', () => {
   const owner = new Device(club.id, club.owner);
   let w = new Device(club.id, club.waiters[5]!);
   beforeAll(async () => {
-    w = new Device(club.id, await freshMember(club.id, 'waiter'));
+    w = new Device(club.id, await freshMember(admin, club.id, 'waiter'));
   });
   const storeroom = club.storerooms[0]!;
   const count = (at?: Date) =>
@@ -574,7 +568,7 @@ describe('révocations et retraits (S05, S76, D21)', () => {
   });
 
   it('opération arrivée après le retrait du membre : conservée en quarantaine, jamais appliquée ni perdue', async () => {
-    const leaving = new Device(club.id, await freshMember(club.id, 'waiter'));
+    const leaving = new Device(club.id, await freshMember(admin, club.id, 'waiter'));
     const capturedBefore = minutes(-3);
     await ok(
       app,
@@ -603,7 +597,7 @@ describe('révocations et retraits (S05, S76, D21)', () => {
   });
 
   it('appareil révoqué : saisies hors ligne en quarantaine, saisies en ligne refusées', async () => {
-    const w = new Device(club.id, await freshMember(club.id, 'waiter'));
+    const w = new Device(club.id, await freshMember(admin, club.id, 'waiter'));
     await sql(admin, 'INSERT INTO platform.device (id) VALUES ($1) ON CONFLICT DO NOTHING', [w.id]);
     await sql(
       admin,
@@ -683,5 +677,91 @@ describe('contrôle S72 : transfert électronique arrivé après un règlement d
       [o.lineId],
     );
     expect(Number(l?.paid_fg)).toBe(o.amountFg);
+  });
+});
+
+describe('D37 : affectations de stock du gérant principal', () => {
+  const club = fx.clubs.prestige;
+  const owner = new Device(club.id, club.owner);
+  const hm = new Device(club.id, club.headManager);
+
+  it('nomination → tous les emplacements sauf réserves privées ; le patron les retire une par une ; fin de fonction → terminées', async () => {
+    const privateLoc = newId();
+    await sql(
+      admin,
+      `INSERT INTO club.stock_location (club_id, id, kind, name, private)
+       VALUES ($1, $2, 'storeroom', 'Réserve privée du patron', true)`,
+      [club.id, privateLoc],
+    );
+    const id = await freshMember(admin, club.id, 'manager');
+    const r = await ok(
+      app,
+      owner.op('member.role_change', { memberId: id, role: 'head_manager', reason: 'Nomination' }),
+    );
+    const active = () =>
+      sql<{ id: string; location_id: string; origin: string }>(
+        admin,
+        `SELECT id, location_id, origin FROM club.stock_assignment
+          WHERE club_id = $1 AND member_id = $2 AND ended_at IS NULL`,
+        [club.id, id],
+      );
+    const locations = await sql<{ id: string }>(
+      admin,
+      'SELECT id FROM club.stock_location WHERE club_id = $1 AND active AND NOT private',
+      [club.id],
+    );
+    const auto = await active();
+    expect(auto.map((a) => a.location_id).sort()).toEqual(locations.map((l) => l.id).sort());
+    expect(auto.every((a) => a.origin === 'head_manager')).toBe(true);
+    expect(auto.some((a) => a.location_id === privateLoc)).toBe(false);
+    expect(r.result['stockAssignments']).toBe(locations.length);
+
+    // Seul le patron retire une affectation du gérant principal, une par une.
+    const one = auto[0]!;
+    const byHm = await apply(
+      app,
+      hm.op('stock.assignment_end', { assignmentId: one.id, reason: 'Essai' }),
+    );
+    expect(byHm.errorCode).toBe('RIGHT_DENIED');
+    await ok(
+      app,
+      owner.op('stock.assignment_end', { assignmentId: one.id, reason: 'Tenu par le patron' }),
+    );
+    expect(await active()).toHaveLength(locations.length - 1);
+
+    // Réserve privée : seul le patron y affecte quelqu'un.
+    const toPrivate = (d: Device) =>
+      d.op('stock.assign', {
+        assignmentId: newId(),
+        memberId: club.managers[0]!,
+        locationId: privateLoc,
+        validFrom: new Date().toISOString(),
+        reason: 'Réserve',
+      });
+    expect((await apply(app, toPrivate(hm))).errorCode).toBe('RIGHT_DENIED');
+    await ok(app, toPrivate(owner));
+
+    // Fin de la fonction : les affectations automatiques prennent fin.
+    await ok(
+      app,
+      owner.op('member.role_change', {
+        memberId: id,
+        role: 'manager',
+        reason: 'Fin de nomination',
+      }),
+    );
+    expect(await active()).toHaveLength(0);
+  });
+
+  it('les affectations par défaut se créent aussi par opération explicite, par le patron seulement', async () => {
+    const id = await freshMember(admin, club.id, 'head_manager');
+    const op = (d: Device) =>
+      d.op('stock.assign_defaults', { memberId: id, reason: 'Activation de son invitation' });
+    expect((await apply(app, op(hm))).errorCode).toBe('RIGHT_DENIED');
+    const r = await ok(app, op(owner));
+    expect(r.result['created']).toBeGreaterThan(0);
+    // Rejouée : rien de plus (aucun doublon).
+    const again = await ok(app, op(owner));
+    expect(again.result['created']).toBe(0);
   });
 });

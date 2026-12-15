@@ -249,7 +249,7 @@ describe('changement de rôle, missions temporaires et diagnostic des droits (0.
     const diag = await call(t, 'GET', `/club/rights/${w.memberId}`, { token: o.accessToken });
     const rights = diag.body['rights'] as { key: string; status: string; origin: string }[];
     expect(diag.body['role']).toBe('manager');
-    expect(rights).toHaveLength(153);
+    expect(rights).toHaveLength(154); // 153 lignes de la matrice v1 + D36
     expect(rights.find((r) => r.key === 's59.compter_le_magasin')).toMatchObject({
       status: 'conditional',
     });
@@ -505,5 +505,40 @@ describe('journaux techniques', () => {
     expect(all).not.toMatch(/\+224\d{9}/);
     expect(all).not.toContain(pw('mot-de-passe-de-test'));
     expect(all).not.toContain(pw('facturation-noctis-1'));
+  });
+});
+
+// En dernier : ces connexions ferment les sessions des mêmes comptes ouvertes plus haut (session unique).
+describe('D36 : qui consulte le diagnostic des droits', () => {
+  it('D36 : patron, associé expressément autorisé, gérant principal pour son équipe (lecture seule)', async () => {
+    const o = await loginToClub(t, 'horizon', horizon.owner);
+    const hm = await loginToClub(t, 'horizon', horizon.headManager);
+    const partner = await loginToClub(t, 'horizon', horizon.partners[0]!);
+    const m = await loginToClub(t, 'horizon', horizon.managers[2]!);
+    const see = async (s: ClubSession, target: string) =>
+      (await call(t, 'GET', `/club/rights/${target}`, { token: s.accessToken })).status;
+    // Gérant principal : ses serveurs et ses gérants, jamais le patron ni un associé.
+    expect(await see(hm, horizon.waiters[40]!)).toBe(200);
+    expect(await see(hm, horizon.managers[1]!)).toBe(200);
+    expect(await see(hm, horizon.owner)).toBe(403);
+    expect(await see(hm, horizon.partners[1]!)).toBe(403);
+    // Un gérant ne consulte que les siens.
+    expect(await see(m, horizon.waiters[40]!)).toBe(403);
+    expect(await see(m, horizon.managers[2]!)).toBe(200);
+    // Associé : refusé tant que le patron ne l'a pas expressément autorisé.
+    expect(await see(partner, horizon.waiters[40]!)).toBe(403);
+    await sendOk(
+      o,
+      deviceOf(o).op('permission.adjust', {
+        adjustmentId: newId(),
+        memberId: partner.memberId,
+        permissionKey: 'd36.consulter_les_droits_d_un_membre',
+        effect: 'grant',
+        validFrom: new Date(Date.now() - 60_000).toISOString(),
+        reason: 'Suivi de l’équipe',
+      }),
+    );
+    expect(await see(partner, horizon.waiters[40]!)).toBe(200);
+    expect(await see(o, horizon.partners[0]!)).toBe(200);
   });
 });

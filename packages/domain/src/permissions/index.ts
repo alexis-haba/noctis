@@ -20,7 +20,30 @@ export interface MatrixRow {
   readonly conditions: string;
 }
 
-export const MATRIX: readonly MatrixRow[] = matrix;
+/**
+ * Compléments décidés au registre (qui prime sur la matrice v1) : une ligne par décision, préfixée par son
+ * numéro (Dxx). La matrice importée (matrix.json) reste intacte.
+ */
+export const SUPPLEMENT: readonly MatrixRow[] = [
+  {
+    key: 'd36.consulter_les_droits_d_un_membre',
+    fiche: 'D36',
+    domain: 'Équipe',
+    action: "Consulter les droits effectifs d'un membre",
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Affecté',
+      manager: 'Non',
+      waiter: 'Non',
+    },
+    plan: 'Toutes',
+    conditions:
+      'Chacun consulte les siens. Associé : sur délégation expresse du patron. Gérant principal : en lecture seule, pour son équipe (serveurs et gérants).',
+  },
+];
+
+export const MATRIX: readonly MatrixRow[] = [...matrix, ...SUPPLEMENT];
 const BY_KEY = new Map(MATRIX.map((r) => [r.key, r]));
 export type PermissionKey = string;
 

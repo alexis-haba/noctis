@@ -55,6 +55,7 @@ import {
   missionEnd,
   permissionAdjust,
   stockAssign,
+  stockAssignDefaults,
   stockAssignmentEnd,
 } from './handlers/members.ts';
 import type { HandlerResult } from './handlers/types.ts';
@@ -93,6 +94,7 @@ const HANDLERS: Record<OperationType, Handler> = {
   'permission.adjust': permissionAdjust,
   'stock.assign': stockAssign,
   'stock.assignment_end': stockAssignmentEnd,
+  'stock.assign_defaults': stockAssignDefaults,
   'approval.grant': approvalGrant,
   'device.revoke': deviceRevoke,
 };
@@ -117,6 +119,11 @@ const NEVER_QUARANTINE = new Set<ErrorCode>([
   'ALREADY_DONE',
 ]);
 const MAX_FUTURE_MS = 10 * 60_000;
+/**
+ * Heure modifiée à la main : sur un même appareil, les saisies sont numérotées dans l'ordre. Une saisie dont
+ * l'heure précède nettement celle d'une saisie ANTÉRIEURE du même appareil trahit une horloge reculée.
+ */
+const MAX_BACKWARD_MS = 5 * 60_000;
 
 export const payloadHash = (env: OperationEnvelope) =>
   createHash('sha256').update(hashedContent(env)).digest('hex');
@@ -222,6 +229,19 @@ export async function applyOperation(pool: pg.Pool, raw: unknown): Promise<Apply
       if (revokedDevice) throw new OpError('DEVICE_REVOKED', 'Appareil révoqué');
       if (new Date(env.occurredAt).getTime() - Date.now() > MAX_FUTURE_MS)
         throw new OpError('CLOCK_SKEW', 'Heure de saisie dans le futur');
+      if (env.deviceId !== undefined && env.deviceSeq !== undefined) {
+        const before = await c.query<{ at: Date | null }>(
+          `SELECT max(occurred_at) AS at FROM club.operation
+            WHERE club_id = $1 AND device_id = $2 AND device_seq < $3`,
+          [env.clubId, env.deviceId, env.deviceSeq],
+        );
+        const prevAt = before.rows[0]?.at;
+        if (prevAt && new Date(env.occurredAt).getTime() < prevAt.getTime() - MAX_BACKWARD_MS)
+          throw new OpError(
+            'CLOCK_SKEW',
+            'Heure de saisie antérieure à une saisie précédente de ce téléphone (horloge reculée)',
+          );
+      }
       const payload = PAYLOADS[env.type].safeParse(env.payload);
       if (!payload.success)
         throw new OpError(

@@ -5,6 +5,7 @@ import {
   acceptAndDeliver,
   apply,
   balanceOf,
+  grantFor,
   fx,
   newId,
   ok,
@@ -284,32 +285,16 @@ describe('droits vérifiés côté serveur (invariant 6)', () => {
       }),
     );
     expect(bad.errorCode).toBe('RIGHT_DENIED');
-    // D34 : le patron confirme depuis son propre appareil, pour cette opération précise.
-    const opId = newId();
-    await ok(
-      app,
-      new Device(club.id, club.owner).op('approval.grant', {
-        approvalId: newId(),
-        targetOperationId: opId,
-        permissionKey: 's25.accorder_un_credit',
-        requesterMemberId: waiter.memberId,
-        validMinutes: 30,
-      }),
-    );
-    await ok(
-      app,
-      waiter.op(
-        'credit.grant',
-        {
-          creditId: newId(),
-          tabId: o.tabId,
-          customerName: 'Client fictif',
-          authorization: { mode: 'confirmation', by: club.owner },
-          allocations: [{ lineId: o.lineId, amountFg: o.amountFg }],
-        },
-        { id: opId },
-      ),
-    );
+    // D34/D35 : le patron confirme depuis son propre appareil, pour cette opération EXACTE.
+    const creditOp = waiter.op('credit.grant', {
+      creditId: newId(),
+      tabId: o.tabId,
+      customerName: 'Client fictif',
+      authorization: { mode: 'confirmation', by: club.owner },
+      allocations: [{ lineId: o.lineId, amountFg: o.amountFg }],
+    });
+    await ok(app, grantFor(new Device(club.id, club.owner), creditOp, 's25.accorder_un_credit'));
+    await ok(app, creditOp);
   });
 });
 

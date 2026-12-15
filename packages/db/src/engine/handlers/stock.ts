@@ -9,13 +9,20 @@ import type { HandlerResult } from './types.ts';
  * Un gérant n'agit que sur les emplacements autorisés ; une affectation terminée ne laisse aucun droit.
  */
 async function assignedTo(ctx: OpContext, locationId: string): Promise<boolean> {
-  const r = await ctx.q(
-    `SELECT 1 FROM club.stock_assignment
-      WHERE club_id = $1 AND member_id = $2 AND location_id = $3 AND valid @> $4::timestamptz
-        AND (ended_at IS NULL OR ended_at > $4::timestamptz)`,
-    [ctx.clubId, ctx.actor, locationId, ctx.at],
-  );
-  return r.length > 0;
+  const at = async (t: string) =>
+    (
+      await ctx.q(
+        `SELECT 1 FROM club.stock_assignment
+          WHERE club_id = $1 AND member_id = $2 AND location_id = $3 AND valid @> $4::timestamptz
+            AND (ended_at IS NULL OR ended_at > $4::timestamptz)`,
+        [ctx.clubId, ctx.actor, locationId, t],
+      )
+    ).length > 0;
+  if (!(await at(ctx.at))) return false;
+  // Heure du téléphone non fiable : une affectation retirée depuis la saisie est à vérifier.
+  if (ctx.delayed && !(await at(ctx.receivedAt)))
+    ctx.rightsChanged('Affectation de stock', { locationId });
+  return true;
 }
 
 /** S57 : entrée simple au magasin, au coût de réception (S56). */

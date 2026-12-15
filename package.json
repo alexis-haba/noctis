@@ -39,6 +39,8 @@
     "lab:offline": "pnpm --filter @noctis/lab-offline-proof start",
     "test:e2e": "pnpm --filter @noctis/lab-offline-proof build && pnpm --filter @noctis/lab-offline-proof test:e2e",
     "sim:night": "node packages/db/sim/night.ts",
+    "sim:ref": "node packages/db/sim/night.ts --scenario reference-v1",
+    "sim:peak": "node packages/db/sim/night.ts --scenario peak-v1",
     "api:build": "pnpm --filter @noctis/api build",
     "api:start": "pnpm --filter @noctis/api build && pnpm --filter @noctis/api start"
   },

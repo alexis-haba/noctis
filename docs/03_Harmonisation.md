@@ -89,6 +89,12 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Code d'accord (usage unique, lié à une opération) | Code de validation, OTP | `approval_code` |
 | Affectation d'emplacement (gérant ↔ emplacement de stock) | Habilitation stock | `stock_assignment` |
 | Position du serveur (détenu, en transit, à remettre par comptoir, D33) | Caisse du serveur | `waiter_position` |
+| Téléphone emprunté (session limitée à la soirée, D35) | Appareil prêté, session invité | `borrowed` (session) |
+| Paramètres de sécurité (versionnés, bornés, D35) | Politique de mots de passe | `security_policy` |
+| Réserve privée (exclue des affectations automatiques, D37) | Cave du patron | `private` (stock_location) |
+| À vérifier : droit retiré entre la saisie et la réception | Opération suspecte | `RIGHTS_CHANGED` |
+| Mémo de soirée (opération de démonstration 0.12) | Note, message | `night_memo` |
+| Boîte d'envoi (saisies du téléphone en attente) | File, outbox, brouillons | `outbox` |
 | Invitation | Lien d'inscription, parrainage | `invitation` |
 | Appareil, code d'appareil (D12) | Téléphone, terminal | `device`, `short_code` |
 | Session (une seule par compte) | Connexion | `session` |

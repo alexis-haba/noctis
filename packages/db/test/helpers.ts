@@ -2,7 +2,7 @@ import type { OperationEnvelope } from '@noctis/domain';
 import type pg from 'pg';
 import { expect } from 'vitest';
 import { adminUrl, appUrl } from '../src/config.ts';
-import { applyOperation, type ApplyResult } from '../src/engine/apply.ts';
+import { applyOperation, payloadHash, type ApplyResult } from '../src/engine/apply.ts';
 import { buildFixtures, type FxClub } from '../src/fixtures.ts';
 import { Device, newId } from '../src/ops.ts';
 import { createPool } from '../src/pool.ts';
@@ -18,6 +18,27 @@ export function pools(): { app: pg.Pool; admin: pg.Pool; close: () => Promise<vo
     admin,
     close: async () => Promise.all([app.end(), admin.end()]).then(() => undefined),
   };
+}
+
+/**
+ * D34/D35 : confirmation personnelle du responsable (depuis SON appareil `approver`) pour l'opération
+ * EXACTE `target` (identifiant + empreinte de son contenu).
+ */
+export function grantFor(
+  approver: Device,
+  target: OperationEnvelope,
+  permissionKey: string,
+  extra: { maxAmountFg?: number; validMinutes?: number; requesterMemberId?: string } = {},
+): OperationEnvelope {
+  return approver.op('approval.grant', {
+    approvalId: newId(),
+    targetOperationId: target.id,
+    targetHash: payloadHash(target),
+    permissionKey,
+    requesterMemberId: extra.requesterMemberId ?? target.memberId,
+    validMinutes: extra.validMinutes ?? 15,
+    ...(extra.maxAmountFg !== undefined ? { maxAmountFg: extra.maxAmountFg } : {}),
+  });
 }
 
 export async function apply(pool: pg.Pool, op: OperationEnvelope): Promise<ApplyResult> {
@@ -159,4 +180,26 @@ export async function balanceOf(
     [clubId, kind, ...Object.values(where)],
   );
   return r[0]?.s ?? 0;
+}
+
+/** Membre créé pour un test (les membres du seed servent aussi aux tests de charge). */
+export async function freshMember(admin: pg.Pool, clubId: string, role: string): Promise<string> {
+  const accountId = newId();
+  const memberId = newId();
+  await sql(
+    admin,
+    `INSERT INTO platform.account (id, display_name, is_demo) VALUES ($1, 'Membre de test', true)`,
+    [accountId],
+  );
+  await sql(
+    admin,
+    `INSERT INTO club.member (club_id, id, account_id, display_name, joined_at) VALUES ($1, $2, $3, 'Membre de test', now() - interval '1 day')`,
+    [clubId, memberId, accountId],
+  );
+  await sql(
+    admin,
+    `INSERT INTO club.member_role_period (club_id, member_id, role, valid) VALUES ($1, $2, $3, tstzrange(now() - interval '1 day', NULL))`,
+    [clubId, memberId, role],
+  );
+  return memberId;
 }

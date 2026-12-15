@@ -1,9 +1,16 @@
 // Identité (étape 0.9) : invitation → activation → mot de passe → PIN par appareil ; session unique ;
 // jetons opaques hachés ; 2FA TOTP obligatoire pour la plateforme ; limitation des tentatives.
 import { randomBytes, randomInt } from 'node:crypto';
-import { approvalKeyAad, open, seal, withClub } from '@noctis/db';
+import {
+  approvalKeyAad,
+  open,
+  seal,
+  securityPolicy,
+  withClub,
+  type PolicyVersion,
+} from '@noctis/db';
+import { passwordMinFor, type SecurityPolicy } from '@noctis/domain';
 import type pg from 'pg';
-import type { ApiConfig } from './config.ts';
 import {
   base32,
   dummyHash,
@@ -19,6 +26,25 @@ import { ApiError, forbidden, notFound, unauthorized } from './errors.ts';
 import type { Logger } from './logger.ts';
 
 export type Scope = 'full' | 'mfa_setup';
+/** D35 : session personnelle, ou ouverte sur le téléphone d'une autre personne (limitée à la soirée). */
+export type SessionKind = 'personal' | 'borrowed';
+
+/** Message de refus selon le motif de fermeture de la session (aucune donnée personnelle). */
+function revokedError(reason: string | null): ApiError {
+  switch (reason) {
+    case 'night_ended':
+      return unauthorized(
+        'SESSION_ENDED',
+        'Session sur téléphone emprunté terminée avec la soirée : reconnectez-vous sur votre téléphone',
+      );
+    case 'logout':
+      return unauthorized('SESSION_REVOKED', 'Session fermée : reconnectez-vous');
+    case 'refresh_reuse':
+      return unauthorized('SESSION_REVOKED', 'Session fermée par sécurité : reconnectez-vous');
+    default:
+      return unauthorized('SESSION_REVOKED', 'Session fermée : une autre connexion a eu lieu');
+  }
+}
 
 export interface AuthContext {
   sessionId: string;
@@ -26,6 +52,7 @@ export interface AuthContext {
   deviceId: string;
   scope: Scope;
   activeClubId: string | null;
+  kind: SessionKind;
   /** Session révoquée avec l'appareil : seul l'envoi des opérations en attente reste possible (D21). */
   drainOnly: boolean;
 }
@@ -35,6 +62,7 @@ export interface Tokens {
   refreshToken: string;
   accessExpiresAt: string;
   scope: Scope;
+  sessionKind: SessionKind;
 }
 
 const totpAad = (accountId: string) => `totp:${accountId}`;
@@ -57,14 +85,17 @@ async function tx<T>(pool: pg.Pool, fn: (c: pg.PoolClient) => Promise<T>): Promi
 
 export class IdentityService {
   readonly pool: pg.Pool;
-  readonly cfg: ApiConfig;
   readonly log: Logger;
   readonly now: () => number;
-  constructor(pool: pg.Pool, cfg: ApiConfig, log: Logger, now: () => number = Date.now) {
+  constructor(pool: pg.Pool, log: Logger, now: () => number = Date.now) {
     this.pool = pool;
-    this.cfg = cfg;
     this.log = log;
     this.now = now;
+  }
+
+  /** D35 : paramètres de sécurité en vigueur (versionnés par le Super Admin, bornés par le domaine). */
+  policy(): Promise<PolicyVersion> {
+    return securityPolicy(this.pool, new Date(this.now()));
   }
 
   // ---------------------------------------------------------------- limitation des tentatives
@@ -82,8 +113,9 @@ export class IdentityService {
     }
   }
   private async throttleFail(keys: string[]): Promise<void> {
+    const p = await this.policy();
     const now = new Date(this.now());
-    const windowStart = new Date(this.now() - this.cfg.throttleWindowMs);
+    const windowStart = new Date(this.now() - p.throttleWindowMinutes * 60_000);
     for (const k of keys.map(sha256)) {
       await this.pool.query(
         `INSERT INTO platform.auth_throttle (key, failures, window_start) VALUES ($1, 1, $2)
@@ -93,7 +125,7 @@ export class IdentityService {
            blocked_until = CASE
              WHEN (CASE WHEN platform.auth_throttle.window_start < $3 THEN 1 ELSE platform.auth_throttle.failures + 1 END) >= $4
              THEN $2::timestamptz + make_interval(secs => $5) ELSE NULL END`,
-        [k, now, windowStart, this.cfg.throttleMaxFailures, this.cfg.throttleBlockMs / 1000],
+        [k, now, windowStart, p.throttleMaxFailures, p.throttleBlockMinutes * 60],
       );
     }
   }
@@ -105,46 +137,55 @@ export class IdentityService {
   }
 
   // ---------------------------------------------------------------- sessions
-  /** Session unique (S06) : toute nouvelle session révoque la précédente, sur n'importe quel appareil. */
+  /**
+   * Session unique (S06) : toute nouvelle session révoque la précédente, sur n'importe quel appareil.
+   * D35 : session personnelle (30 jours au plus) ou session sur téléphone emprunté (limitée à la soirée).
+   */
   private async openSession(
     c: pg.PoolClient,
     accountId: string,
     deviceId: string,
     scope: Scope,
     activeClubId: string | null,
+    kind: SessionKind = 'personal',
   ): Promise<Tokens> {
+    const p = await this.policy();
     await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 6006))', [accountId]);
     await c.query(
       `UPDATE platform.session SET revoked_at = $2, revoke_reason = 'replaced'
         WHERE account_id = $1 AND revoked_at IS NULL`,
       [accountId, new Date(this.now())],
     );
-    const t = this.newTokens(scope);
+    const t = this.newTokens(scope, p, kind);
+    const lifetimeMs =
+      kind === 'borrowed' ? p.borrowedSessionMaxHours * 3600_000 : p.sessionDays * 86_400_000;
     await c.query(
       `INSERT INTO platform.session (account_id, device_id, refresh_hash, family_id, expires_at, access_hash,
-         access_expires_at, scope, active_club_id, created_at, last_used_at)
-       VALUES ($1, $2, $3, uuidv7(), $4, $5, $6, $7, $8, $9, $9)`,
+         access_expires_at, scope, active_club_id, created_at, last_used_at, kind)
+       VALUES ($1, $2, $3, uuidv7(), $4, $5, $6, $7, $8, $9, $9, $10)`,
       [
         accountId,
         deviceId,
         sha256(t.refreshToken),
-        new Date(this.now() + this.cfg.sessionTtlMs),
+        new Date(this.now() + lifetimeMs),
         sha256(t.accessToken),
         t.accessExpiresAt,
         scope,
         activeClubId,
         new Date(this.now()),
+        kind,
       ],
     );
     return t;
   }
 
-  private newTokens(scope: Scope): Tokens {
+  private newTokens(scope: Scope, p: SecurityPolicy, kind: SessionKind): Tokens {
     return {
       accessToken: newToken('nat'),
       refreshToken: newToken('nrt'),
-      accessExpiresAt: new Date(this.now() + this.cfg.accessTtlMs).toISOString(),
+      accessExpiresAt: new Date(this.now() + p.accessMinutes * 60_000).toISOString(),
       scope,
+      sessionKind: kind,
     };
   }
 
@@ -154,6 +195,7 @@ export class IdentityService {
       account_id: string;
       device_id: string;
       scope: Scope;
+      kind: SessionKind;
       active_club_id: string | null;
       access_expires_at: Date;
       expires_at: Date;
@@ -161,7 +203,7 @@ export class IdentityService {
       revoke_reason: string | null;
       account_status: string;
     }>(
-      `SELECT s.id, s.account_id, s.device_id, s.scope, s.active_club_id, s.access_expires_at, s.expires_at,
+      `SELECT s.id, s.account_id, s.device_id, s.scope, s.kind, s.active_club_id, s.access_expires_at, s.expires_at,
               s.revoked_at, s.revoke_reason, a.status AS account_status
          FROM platform.session s JOIN platform.account a ON a.id = s.account_id
         WHERE s.access_hash = $1`,
@@ -171,8 +213,7 @@ export class IdentityService {
     if (!s) throw unauthorized('SESSION_INVALID', 'Session invalide');
     const now = this.now();
     const drainOnly = s.revoked_at !== null && s.revoke_reason === 'device_revoked';
-    if (s.revoked_at && !drainOnly)
-      throw unauthorized('SESSION_REVOKED', 'Session fermée : une autre connexion a eu lieu');
+    if (s.revoked_at && !drainOnly) throw revokedError(s.revoke_reason);
     if (s.access_expires_at.getTime() <= now || s.expires_at.getTime() <= now)
       throw unauthorized('SESSION_EXPIRED', 'Session expirée');
     if (s.account_status !== 'active') throw unauthorized('ACCOUNT_DISABLED', 'Compte désactivé');
@@ -182,6 +223,7 @@ export class IdentityService {
       deviceId: s.device_id,
       scope: s.scope,
       activeClubId: s.active_club_id,
+      kind: s.kind,
       drainOnly,
     };
   }
@@ -194,11 +236,12 @@ export class IdentityService {
       const r = await c.query<{
         id: string;
         scope: Scope;
+        kind: SessionKind;
         expires_at: Date;
         revoked_at: Date | null;
         revoke_reason: string | null;
       }>(
-        'SELECT id, scope, expires_at, revoked_at, revoke_reason FROM platform.session WHERE refresh_hash = $1 FOR UPDATE',
+        'SELECT id, scope, kind, expires_at, revoked_at, revoke_reason FROM platform.session WHERE refresh_hash = $1 FOR UPDATE',
         [h],
       );
       const s = r.rows[0];
@@ -221,10 +264,10 @@ export class IdentityService {
         return unauthorized('SESSION_INVALID', 'Session invalide');
       }
       if (s.revoked_at && s.revoke_reason !== 'device_revoked')
-        return unauthorized('SESSION_REVOKED', 'Session fermée : une autre connexion a eu lieu');
+        return revokedError(s.revoke_reason);
       if (s.expires_at.getTime() <= this.now())
         return unauthorized('SESSION_EXPIRED', 'Session expirée');
-      const t = this.newTokens(s.scope);
+      const t = this.newTokens(s.scope, await this.policy(), s.kind);
       await c.query(
         'INSERT INTO platform.session_refresh_used (refresh_hash, session_id) VALUES ($1, $2)',
         [h, s.id],
@@ -288,6 +331,9 @@ export class IdentityService {
 
   /** PIN à 6 chiffres propre à l'appareil, et clé d'accord D34 (rendue UNE fois, à garder chiffrée sur l'appareil). */
   async setPin(auth: AuthContext, pin: string): Promise<{ approvalKey: string }> {
+    // D34/D35 : jamais de PIN (ni de clé d'accord) sur le téléphone d'une autre personne.
+    if (auth.kind === 'borrowed')
+      throw forbidden('BORROWED_DEVICE', 'Pas de PIN sur un téléphone emprunté');
     const problem = pinProblem(pin);
     if (problem) throw new ApiError(400, 'PIN_WEAK', problem);
     const key = randomBytes(32);
@@ -339,7 +385,7 @@ export class IdentityService {
         );
       if (!(await verifySecret(input.pin, b.pin_hash))) {
         const failures = b.pin_failures + 1;
-        const locked = failures >= this.cfg.pinMaxFailures;
+        const locked = failures >= (await this.policy()).pinMaxFailures;
         await c.query(
           `UPDATE platform.device_binding SET pin_failures = $3, pin_locked_at = $4
             WHERE account_id = $1 AND device_id = $2`,
@@ -357,7 +403,8 @@ export class IdentityService {
       );
       const s = await c.query<{ id: string; scope: Scope }>(
         `SELECT id, scope FROM platform.session
-          WHERE account_id = $1 AND device_id = $2 AND revoked_at IS NULL AND expires_at > $3 FOR UPDATE`,
+          WHERE account_id = $1 AND device_id = $2 AND revoked_at IS NULL AND expires_at > $3 AND kind = 'personal'
+          FOR UPDATE`,
         [input.accountId, input.deviceId, new Date(this.now())],
       );
       const session = s.rows[0];
@@ -366,7 +413,7 @@ export class IdentityService {
           'SESSION_REVOKED',
           'Session fermée : connectez-vous avec votre mot de passe',
         );
-      const t = this.newTokens(session.scope);
+      const t = this.newTokens(session.scope, await this.policy(), 'personal');
       await c.query(
         `UPDATE platform.session SET access_hash = $2, access_expires_at = $3, refresh_hash = $4, last_used_at = $5
           WHERE id = $1`,
@@ -385,8 +432,37 @@ export class IdentityService {
   }
 
   // ---------------------------------------------------------------- connexion
+  /**
+   * D35 : téléphone emprunté si la personne le déclare, ou si une autre personne y a configuré son PIN
+   * (téléphone personnel d'un collègue) et pas elle.
+   */
+  private async isBorrowed(
+    c: pg.PoolClient,
+    accountId: string,
+    deviceId: string,
+    declared: boolean,
+  ): Promise<boolean> {
+    if (declared) return true;
+    const r = await c.query<{ other: boolean; mine: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM platform.device_binding WHERE device_id = $1 AND account_id <> $2
+                        AND revoked_at IS NULL AND pin_hash IS NOT NULL) AS other,
+              EXISTS (SELECT 1 FROM platform.device_binding WHERE device_id = $1 AND account_id = $2
+                        AND revoked_at IS NULL AND pin_hash IS NOT NULL) AS mine`,
+      [deviceId, accountId],
+    );
+    const row = r.rows[0];
+    return Boolean(row?.other && !row.mine);
+  }
+
   async login(
-    input: { phone: string; password: string; deviceId: string; platform?: string; totp?: string },
+    input: {
+      phone: string;
+      password: string;
+      deviceId: string;
+      platform?: string;
+      totp?: string;
+      borrowed?: boolean;
+    },
     ip: string,
   ): Promise<Tokens> {
     const keys = [`login:${input.phone}`, `ip:${ip}`];
@@ -436,13 +512,22 @@ export class IdentityService {
           'UPDATE platform.platform_staff SET totp_last_step = $2 WHERE account_id = $1',
           [a.id, totpStep],
         );
+      const borrowed = await this.isBorrowed(c, a.id, input.deviceId, input.borrowed === true);
       await this.bindDevice(c, a.id, input.deviceId, input.platform);
       const last = await c.query<{ active_club_id: string | null }>(
         `SELECT active_club_id FROM platform.session WHERE account_id = $1 AND active_club_id IS NOT NULL
           ORDER BY created_at DESC LIMIT 1`,
         [a.id],
       );
-      return this.openSession(c, a.id, input.deviceId, scope, last.rows[0]?.active_club_id ?? null);
+      // Sur un téléphone emprunté, le club se choisit à chaque fois (la soirée en cours borne la session).
+      return this.openSession(
+        c,
+        a.id,
+        input.deviceId,
+        scope,
+        borrowed ? null : (last.rows[0]?.active_club_id ?? null),
+        borrowed ? 'borrowed' : 'personal',
+      );
     });
   }
 
@@ -453,7 +538,7 @@ export class IdentityService {
     input: { role: string; displayName: string; phone?: string | undefined },
   ): Promise<{ token: string; invitationId: string; expiresAt: string }> {
     const token = newToken('nin');
-    const expiresAt = new Date(this.now() + this.cfg.invitationTtlMs);
+    const expiresAt = new Date(this.now() + (await this.policy()).invitationHours * 3600_000);
     const r = await withClub(this.pool, clubId, (c) =>
       c.query<{ id: string }>(
         `INSERT INTO platform.invitation (club_id, role, invitee_phone, token_hash, expires_at, created_by, display_name)
@@ -486,7 +571,7 @@ export class IdentityService {
       displayName?: string;
     },
     ip: string,
-  ): Promise<Tokens & { clubId: string; memberId: string }> {
+  ): Promise<Tokens & { clubId: string; memberId: string; role: string }> {
     const keys = [`activate-ip:${ip}`];
     await this.throttleCheck(keys);
     const found = await this.pool.query<{
@@ -527,7 +612,8 @@ export class IdentityService {
         throw unauthorized('INVALID_CREDENTIALS', 'Mot de passe du compte existant incorrect');
       }
     } else {
-      const problem = passwordProblem(input.password);
+      // D35 : le mot de passe d'un membre de club est son seul facteur → 15 caractères au moins.
+      const problem = passwordProblem(input.password, passwordMinFor(await this.policy(), false));
       if (problem) throw new ApiError(400, 'PASSWORD_WEAK', problem);
     }
     const newHash = hash ? null : await hashSecret(input.password);
@@ -577,9 +663,17 @@ export class IdentityService {
         [inv.club_id, memberId, inv.id, { role: inv.role }, input.deviceId],
       );
       await c.query("SELECT set_config('app.club_id', '', true)");
+      const borrowed = await this.isBorrowed(c, accountId, input.deviceId, false);
       await this.bindDevice(c, accountId, input.deviceId, input.platform);
-      const t = await this.openSession(c, accountId, input.deviceId, 'full', inv.club_id);
-      return { ...t, clubId: inv.club_id, memberId };
+      const t = await this.openSession(
+        c,
+        accountId,
+        input.deviceId,
+        'full',
+        inv.club_id,
+        borrowed ? 'borrowed' : 'personal',
+      );
+      return { ...t, clubId: inv.club_id, memberId, role: inv.role };
     });
   }
 
@@ -634,6 +728,95 @@ export class IdentityService {
     return { scope: 'full' };
   }
 
+  // ---------------------------------------------------------------- gestion des sessions (écran E03)
+  /** Nom affiché du compte (jamais le numéro de téléphone dans les journaux). */
+  async displayName(accountId: string): Promise<string> {
+    const r = await this.pool.query<{ display_name: string }>(
+      'SELECT display_name FROM platform.account WHERE id = $1',
+      [accountId],
+    );
+    return r.rows[0]?.display_name ?? '';
+  }
+
+  /** Session en cours, dernières sessions et téléphones liés au compte (PIN configuré ou non). */
+  async sessions(auth: AuthContext) {
+    const s = await this.pool.query<{
+      id: string;
+      device_id: string;
+      kind: SessionKind;
+      created_at: Date;
+      last_used_at: Date | null;
+      expires_at: Date;
+      revoked_at: Date | null;
+      revoke_reason: string | null;
+      platform_hint: string | null;
+    }>(
+      `SELECT s.id, s.device_id, s.kind, s.created_at, s.last_used_at, s.expires_at, s.revoked_at, s.revoke_reason,
+              d.platform_hint
+         FROM platform.session s JOIN platform.device d ON d.id = s.device_id
+        WHERE s.account_id = $1 ORDER BY s.created_at DESC LIMIT 10`,
+      [auth.accountId],
+    );
+    const d = await this.pool.query<{
+      device_id: string;
+      platform_hint: string | null;
+      created_at: Date;
+      pin_set_at: Date | null;
+      pin_locked_at: Date | null;
+      revoked_at: Date | null;
+      revoked_reason: string | null;
+    }>(
+      `SELECT b.device_id, dv.platform_hint, b.created_at, b.pin_set_at, b.pin_locked_at, b.revoked_at, b.revoked_reason
+         FROM platform.device_binding b JOIN platform.device dv ON dv.id = b.device_id
+        WHERE b.account_id = $1 ORDER BY b.created_at DESC`,
+      [auth.accountId],
+    );
+    const p = await this.policy();
+    return {
+      policy: { sessionDays: p.sessionDays, borrowedSessionMaxHours: p.borrowedSessionMaxHours },
+      sessions: s.rows.map((r) => ({
+        id: r.id,
+        current: r.id === auth.sessionId,
+        deviceId: r.device_id,
+        thisDevice: r.device_id === auth.deviceId,
+        platform: r.platform_hint,
+        kind: r.kind,
+        createdAt: r.created_at.toISOString(),
+        lastUsedAt: r.last_used_at?.toISOString() ?? null,
+        expiresAt: r.expires_at.toISOString(),
+        endedAt: r.revoked_at?.toISOString() ?? null,
+        endReason: r.revoke_reason,
+      })),
+      devices: d.rows.map((r) => ({
+        deviceId: r.device_id,
+        thisDevice: r.device_id === auth.deviceId,
+        platform: r.platform_hint,
+        linkedAt: r.created_at.toISOString(),
+        pinSet: r.pin_set_at !== null,
+        pinLocked: r.pin_locked_at !== null,
+        revokedAt: r.revoked_at?.toISOString() ?? null,
+        revokedReason: r.revoked_reason,
+      })),
+    };
+  }
+
+  /**
+   * « Oublier ce téléphone » : la personne retire elle-même son PIN et sa clé d'accord d'un AUTRE téléphone
+   * (perdu, vendu, rendu). Ses saisies en attente sur ce téléphone restent transmissibles (D21).
+   */
+  async forgetDevice(auth: AuthContext, deviceId: string): Promise<{ deviceId: string }> {
+    if (deviceId === auth.deviceId)
+      throw new ApiError(409, 'CURRENT_DEVICE', 'Utilisez « Se déconnecter » sur ce téléphone');
+    const r = await this.pool.query(
+      `UPDATE platform.device_binding SET revoked_at = $3, revoked_reason = 'forgotten_by_owner',
+              pin_hash = NULL, approval_key_enc = NULL
+        WHERE account_id = $1 AND device_id = $2 AND revoked_at IS NULL`,
+      [auth.accountId, deviceId, new Date(this.now())],
+    );
+    if (!r.rowCount) throw notFound();
+    return { deviceId };
+  }
+
   // ---------------------------------------------------------------- clubs du compte
   async memberships(accountId: string) {
     const r = await this.pool.query<{
@@ -663,7 +846,16 @@ export class IdentityService {
       (x) => x.clubId === clubId && x.status === 'active' && x.role !== null,
     );
     if (!m) throw notFound();
+    let nightId: string | null = null;
     const shortCode = await withClub(this.pool, clubId, async (c) => {
+      // D35 : sur un téléphone emprunté, la session est liée à la soirée en cours (fermée à sa fin de service).
+      if (auth.kind === 'borrowed') {
+        const n = await c.query<{ id: string }>(
+          "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating' LIMIT 1",
+          [clubId],
+        );
+        nightId = n.rows[0]?.id ?? null;
+      }
       const reg = await c.query<{ short_code: string; revoked_at: Date | null }>(
         'SELECT short_code, revoked_at FROM club.device_registration WHERE club_id = $1 AND device_id = $2',
         [clubId, auth.deviceId],
@@ -676,16 +868,24 @@ export class IdentityService {
         const ins = await c.query(
           `INSERT INTO club.device_registration (club_id, device_id, short_code, member_id) VALUES ($1, $2, $3, $4)
            ON CONFLICT DO NOTHING`,
-          [clubId, auth.deviceId, code, m.memberId],
+          // Un téléphone emprunté n'est jamais enregistré au nom de l'emprunteur.
+          [clubId, auth.deviceId, code, auth.kind === 'borrowed' ? null : m.memberId],
         );
         if (ins.rowCount) return code;
       }
       throw new ApiError(409, 'SHORT_CODE_EXHAUSTED', "Plus de code d'appareil disponible");
     });
-    await this.pool.query('UPDATE platform.session SET active_club_id = $2 WHERE id = $1', [
-      auth.sessionId,
+    await this.pool.query(
+      'UPDATE platform.session SET active_club_id = $2, night_id = $3 WHERE id = $1',
+      [auth.sessionId, clubId, nightId],
+    );
+    return {
       clubId,
-    ]);
-    return { clubId, memberId: m.memberId, role: m.role, deviceShortCode: shortCode };
+      memberId: m.memberId,
+      role: m.role,
+      deviceShortCode: shortCode,
+      sessionKind: auth.kind,
+      nightId,
+    };
   }
 }

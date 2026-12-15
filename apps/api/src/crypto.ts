@@ -63,8 +63,9 @@ const COMMON = new Set([
   'noctis2026',
   'guinee2026',
 ]);
-export function passwordProblem(pw: string): string | null {
-  if (pw.length < 10) return 'Au moins 10 caractères';
+/** D35 : longueur minimale selon la politique (15 si le mot de passe est le seul facteur). */
+export function passwordProblem(pw: string, minLength: number): string | null {
+  if (pw.length < minLength) return `Au moins ${String(minLength)} caractères`;
   if (pw.length > 128) return 'Au plus 128 caractères';
   if (COMMON.has(pw.toLowerCase()) || /^(.)\1+$/.test(pw)) return 'Mot de passe trop courant';
   return null;

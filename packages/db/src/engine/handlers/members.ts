@@ -13,6 +13,43 @@ async function memberRow(ctx: OpContext, memberId: string) {
   );
 }
 
+/**
+ * D37 : le gérant principal reçoit des affectations EXPLICITES sur tous les emplacements actifs, sauf les
+ * réserves privées. Elles sont créées à sa nomination (origine « head_manager ») ; le patron peut ensuite les
+ * terminer une par une, ou en ajouter (stock.assign). Renvoie le nombre d'affectations créées.
+ */
+async function assignHeadManagerDefaults(ctx: OpContext, memberId: string): Promise<number> {
+  const r = await ctx.c.query(
+    `INSERT INTO club.stock_assignment (club_id, id, member_id, location_id, valid, designated_by, reason,
+       operation_id, origin)
+     SELECT l.club_id, uuidv7(), $2, l.id, tstzrange($3::timestamptz, NULL), $4,
+            'Nomination du gérant principal (D37)', $5, 'head_manager'
+       FROM club.stock_location l
+      WHERE l.club_id = $1 AND l.active AND NOT l.private
+        AND NOT EXISTS (SELECT 1 FROM club.stock_assignment a
+                         WHERE a.club_id = l.club_id AND a.member_id = $2 AND a.location_id = l.id
+                           AND a.ended_at IS NULL AND (upper(a.valid) IS NULL OR upper(a.valid) > $3::timestamptz))`,
+    [ctx.clubId, memberId, ctx.at, ctx.actor, ctx.env.id],
+  );
+  return r.rowCount ?? 0;
+}
+
+/** D37 : opération explicite (activation d'une invitation de gérant principal, ou rattrapage). */
+export async function stockAssignDefaults(
+  ctx: OpContext,
+  p: Payload<'stock.assign_defaults'>,
+): Promise<HandlerResult> {
+  if ((await ctx.role()) !== 'owner')
+    fail('RIGHT_DENIED', 'Seul le patron affecte le gérant principal au stock');
+  const m = await memberRow(ctx, p.memberId);
+  if (m.status === 'left') fail('MEMBER_INACTIVE', 'Membre retiré');
+  if ((await ctx.roleOf(p.memberId)) !== 'head_manager')
+    fail('VALIDATION', 'Affectations par défaut réservées au gérant principal');
+  const created = await assignHeadManagerDefaults(ctx, p.memberId);
+  await ctx.audit('stock.assign_defaults', 'member', p.memberId, { created }, p.reason);
+  return { result: { memberId: p.memberId, created } };
+}
+
 /** S04 : changer la fonction d'un membre. L'historique est daté (le passé garde l'ancienne fonction). */
 export async function memberRoleChange(
   ctx: OpContext,
@@ -42,14 +79,24 @@ export async function memberRoleChange(
      VALUES ($1, $2, $3, tstzrange($4::timestamptz, NULL), $5)`,
     [ctx.clubId, p.memberId, p.role, ctx.at, ctx.actor],
   );
+  // D37 : affectations créées à la nomination, terminées quand il quitte la fonction.
+  let assigned = 0;
+  if (p.role === 'head_manager') assigned = await assignHeadManagerDefaults(ctx, p.memberId);
+  if (current === 'head_manager')
+    await ctx.c.query(
+      `UPDATE club.stock_assignment SET ended_at = $3, ended_by = $4, end_reason = 'Fin de la fonction de gérant principal',
+              end_operation_id = $5
+        WHERE club_id = $1 AND member_id = $2 AND origin = 'head_manager' AND ended_at IS NULL`,
+      [ctx.clubId, p.memberId, ctx.at, ctx.actor, ctx.env.id],
+    );
   await ctx.audit(
     'member.role_change',
     'member',
     p.memberId,
-    { from: current, to: p.role },
+    { from: current, to: p.role, stockAssignments: assigned },
     p.reason,
   );
-  return { result: { memberId: p.memberId, role: p.role } };
+  return { result: { memberId: p.memberId, role: p.role, stockAssignments: assigned } };
 }
 
 /**
@@ -229,11 +276,14 @@ export async function stockAssign(
   const role = await ctx.roleOf(p.memberId);
   if (role !== 'manager' && role !== 'head_manager')
     fail('VALIDATION', 'Affectation de stock réservée aux gérants (sinon : mission de magasin)');
-  await ctx.one(
-    'SELECT 1 FROM club.stock_location WHERE club_id = $1 AND id = $2 AND active',
+  const loc = await ctx.one<{ private: boolean }>(
+    'SELECT private FROM club.stock_location WHERE club_id = $1 AND id = $2 AND active',
     [ctx.clubId, p.locationId],
     'Emplacement',
   );
+  // D37 : les affectations du gérant principal et l'accès aux réserves privées relèvent du patron seul.
+  if ((role === 'head_manager' || loc.private) && (await ctx.role()) !== 'owner')
+    fail('RIGHT_DENIED', 'Seul le patron affecte le gérant principal ou une réserve privée');
   await ctx.c.query(
     `INSERT INTO club.stock_assignment (club_id, id, member_id, location_id, valid, designated_by, reason, operation_id)
      VALUES ($1, $2, $3, $4, tstzrange($5::timestamptz, $6::timestamptz), $7, $8, $9)`,
@@ -261,12 +311,19 @@ export async function stockAssignmentEnd(
   p: Payload<'stock.assignment_end'>,
 ): Promise<HandlerResult> {
   await ctx.require('s04.affecter_un_employe_deja_inscrit', {});
-  const a = await ctx.one<{ ended_at: Date | null }>(
-    'SELECT ended_at FROM club.stock_assignment WHERE club_id = $1 AND id = $2 FOR UPDATE',
+  const a = await ctx.one<{ ended_at: Date | null; member_id: string; private: boolean }>(
+    `SELECT a.ended_at, a.member_id, l.private FROM club.stock_assignment a
+       JOIN club.stock_location l ON l.club_id = a.club_id AND l.id = a.location_id
+      WHERE a.club_id = $1 AND a.id = $2 FOR UPDATE OF a`,
     [ctx.clubId, p.assignmentId],
     'Affectation',
   );
   if (a.ended_at) fail('ALREADY_DONE', 'Affectation déjà terminée');
+  if (
+    ((await ctx.roleOf(a.member_id)) === 'head_manager' || a.private) &&
+    (await ctx.role()) !== 'owner'
+  )
+    fail('RIGHT_DENIED', 'Seul le patron retire une affectation du gérant principal');
   await ctx.c.query(
     `UPDATE club.stock_assignment SET ended_at = $3, ended_by = $4, end_reason = $5, end_operation_id = $6
       WHERE club_id = $1 AND id = $2`,

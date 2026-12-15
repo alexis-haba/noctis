@@ -8,7 +8,6 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type pg from 'pg';
 import { AuthGuard } from './auth.guard.ts';
 import { ClubService } from './club.service.ts';
-import { DEFAULTS, type ApiConfig } from './config.ts';
 import {
   AuthController,
   ClubController,
@@ -23,7 +22,6 @@ import { Logger, NestLogBridge } from './logger.ts';
 export interface AppOptions {
   pool: pg.Pool;
   logger?: Logger;
-  config?: Partial<Omit<ApiConfig, 'databaseUrl'>>;
   /** Horloge injectable (tests d'expiration). */
   now?: () => number;
   /** Certificat local (HTTPS de développement, D30). */
@@ -32,9 +30,8 @@ export interface AppOptions {
 
 export async function createApp(o: AppOptions): Promise<NestFastifyApplication> {
   const logger = o.logger ?? new Logger();
-  const cfg: ApiConfig = { databaseUrl: '', ...DEFAULTS, ...(o.config ?? {}) };
   const now = o.now ?? Date.now;
-  const identity = new IdentityService(o.pool, cfg, logger, now);
+  const identity = new IdentityService(o.pool, logger, now);
   const clubs = new ClubService(o.pool, now);
 
   @Module({

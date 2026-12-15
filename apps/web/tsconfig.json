@@ -1,4 +1,5 @@
 {
-  "extends": "../../packages/config/tsconfig.base.json",
-  "include": ["src"]
+  "extends": "../../packages/config/tsconfig.web.json",
+  "compilerOptions": { "types": ["vite/client", "vite-plugin-pwa/client", "node"] },
+  "include": ["src", "server", "test", "scripts", "vite.config.ts"]
 }

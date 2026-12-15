@@ -110,10 +110,21 @@ export class ClubService {
         memberId,
       ]);
       if (!exists.rowCount) throw notFound();
+      // D36 : chacun voit les siens ; le patron, les associés expressément autorisés, et le gérant
+      // principal (lecture seule) pour son équipe : serveurs et gérants.
       if (memberId !== ctx.memberId) {
-        const role = await roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() });
-        if (role !== 'owner')
-          throw forbidden('RIGHT_DENIED', 'Diagnostic des droits réservé au patron');
+        const target = await roleAt(c, { clubId: ctx.clubId, memberId, at: this.at() });
+        const d = await decideFor(
+          c,
+          { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() },
+          'd36.consulter_les_droits_d_un_membre',
+          { assigned: target === 'waiter' || target === 'manager' },
+        );
+        if (!d.allowed)
+          throw forbidden(
+            'RIGHT_DENIED',
+            'Diagnostic réservé au patron, aux associés autorisés et au gérant principal pour son équipe',
+          );
       }
       return rightsReport(c, { clubId: ctx.clubId, memberId, at: this.at() });
     });

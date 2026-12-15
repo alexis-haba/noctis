@@ -19,3 +19,5 @@ export { localSecret, ROOT } from './config.ts';
 export { buildFixtures, detId, type FxClub, type Fixtures } from './fixtures.ts';
 export { Device, newId } from './ops.ts';
 export { seed } from './seed.ts';
+export { securityPolicy, type PolicyVersion } from './engine/policy.ts';
+export { RIGHTS_RECHECK_AFTER_MS } from './engine/context.ts';

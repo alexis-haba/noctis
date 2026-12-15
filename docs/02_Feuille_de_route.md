@@ -247,6 +247,8 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 **Contenu :** le Super Admin crée un club et invite le patron ; le patron configure un comptoir, un magasin, un frigo et un catalogue réduit avec ses formats ; ouverture de soirée par le gérant ou par un serveur désigné, avec fonds de caisse ; le serveur crée une commande (groupe ou client, lignes, comptoir, total) → file du comptoir (accepter, refuser avec motif) → préparer → remise → encaissement en espèces (remise d'argent par le serveur ou paiement direct du client, monnaie à rendre) ; vente directe « client debout » ; synthèse de soirée pour le patron.
 
 **Critères de validation**
+- [ ] Contrôle n° 4 de la matrice (S31) : le serveur désigné pour l'ouverture compte les restes. *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
+- [ ] Contrôle n° 5 (S32) : avec la seule mission d'ouverture, la vente est refusée. *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
 - [ ] T03 (doc 01) : client debout, 60 000 FG, confirmation rejouée → 1 vente, 1 encaissement, 1 sortie de stock, aucun serveur crédité.
 - [ ] S14 : les 80 000 FG détenus par un serveur apparaissent dans ses remises attendues et **pas** dans la caisse physique, jusqu'à la confirmation du dépôt.
 - [ ] D6 : une remise d'argent déclarée à 80 000 FG et comptée à 70 000 FG par le gérant crée un écart de −10 000 FG au nom des deux personnes ; aucun montant n'est écrasé.
@@ -270,6 +272,9 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 **Contenu :** espaces, sections VIP et tables (numéro + espace) ; **prix par espace** et règle d'origine du tarif ; plusieurs groupes et notes par table, déplacement de groupe ; ajout sur la facture d'un collègue avec accord explicite ; plusieurs gérants et lignes par comptoir ; annulation demandée par le serveur et décidée par le **gérant d'origine** ou son remplaçant officiel ; caisse provisoire du serveur désigné ; relève de gérant (normale, provisoire, forcée) et de serveur (reprise de factures) ; réservation à l'acceptation et **remise progressive** (D16).
 
 **Critères de validation**
+- [ ] Contrôle n° 2 (S19) : le gérant principal annule une ligne qu'il a lui-même acceptée à son comptoir. *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
+- [ ] Contrôle n° 5 (S32), suite : caisse provisoire du serveur désigné sous mission de vente. *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
+- [ ] Contrôle n° 8 (S66) : ajout à la facture d'un collègue avec son accord ; le gérant accepte encore les lignes. *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
 - [ ] T02 : deux clients sur VIP 03 et deux comptoirs ; ajout refusé par le premier serveur → facture séparée ; soldes distincts ; annulation tentée par le mauvais gérant **refusée**, puis acceptée par le bon.
 - [ ] Le gérant principal ne peut annuler une ligne que s'il l'a acceptée lui-même ou s'il remplace officiellement son titulaire (cas de contrôle de la matrice).
 - [ ] Un remplacement expiré ne laisse aucun droit résiduel.
@@ -294,6 +299,8 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 **Contenu :** réception (reçues, acceptées, abîmées, quarantaine, à retourner) avec coût (D17) ; magasins, frigos, transferts et transit ; contrôle des restes ; ventes au verre et au shot (ml), bouteille ouverte ; offerts et consommations internes ; réductions autorisées ; retraits, collecte au coffre, dépenses et avances de frais ; crédits (qui accorde, qui saisit), remboursements ; monnaie et solde client ; pourboires ; Mobile Money et banque (déclaré puis vérifié par un valideur désigné) ; paiements mixtes ; partage d'addition ; clôture progressive (serveur → comptoir → consolidation), comptage à l'aveugle ; écarts, excédents et rapprochements ; cahier central versionné ; **régularisations** après clôture ; reçus (provisoire, acquitté, duplicata) en PDF et partage.
 
 **Critères de validation** (chaque exemple est un test automatisé)
+- [ ] Contrôle n° 9 (S71) : sans accès au compte de réception, une capture mobile money reste « à confirmer ». *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
+- [ ] Contrôle n° 14 (S68) : le patron ne consulte pas les pourboires privés remis directement (aucune collecte). *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
 - [ ] C1 : ouverture 18 + transfert 24 − remise 12 − casse 1 → **29 physiques**, 6 réservées → **23 libres**.
 - [ ] C2 : fonds 200 000 + remise 500 000 − monnaie 20 000 − coffre 300 000 → **380 000 FG attendus**.
 - [ ] FIN-02 : fonds 100 000 + espèces 900 000 − dépense 70 000 − retrait 200 000 → attendu 730 000 ; compté 720 000 → **écart −10 000 FG, sans imputation**.
@@ -331,6 +338,7 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 **Contenu :** téléphone prêté et mode temporaire ; révocation et opérations tardives en quarantaine ; centre de synchronisation (file, conflits, personne habilitée) ; doublons probables soumis au gérant ; saisie de secours papier ; appareils et sessions ; journal d'activité ; départ d'un employé avec reprise de ses factures ; sauvegardes, **restauration par club** et exports (PDF, Excel, CSV, archive).
 
 **Critères de validation**
+- [ ] Contrôle n° 6 (S40), partie locale : sur un téléphone prêté, aucune lecture des brouillons du collègue (isolation locale livrée en 0.12, reprise ici avec le mode temporaire). *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
 - [ ] T04 : coupure, commande, relance de la PWA, commande retrouvée ; retour du réseau et envoi répété → frigo, caisse et facture cohérents ; deux commandes identiques voulues → toutes deux conservées.
 - [ ] T05 : passage du compte A au compte B sur le même téléphone, B ne lit rien de A ; A désactivé pendant une coupure → nouveaux actes bloqués à la reconnexion, opérations conservées pour examen.
 - [ ] Doc 03, cas A : deux demandes de 2 bières à 01 h 12 et 01 h 13 sur VIP 03 sont présentées au gérant comme doublon probable, avec les deux issues possibles tracées.
@@ -350,6 +358,7 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 **Contenu :** moteur de tarification versionné (D23) ; abonnements par club, essai, grâce, consultation et export, archivage avec préavis ; factures NOCTIS (lignes par rôle, prorata, lignes d'ajustement) ; paiement déclaratif vérifié (Mobile Money ou virement + justificatif) ; relances ; suspension administrative ; mise en sommeil ; cession ; tableau de bord du Super Admin ; assistance (tickets avec capture et contexte filtré, hors ligne, regroupement) ; intervention exceptionnelle (E09) ; notifications in-app puis push ; profils restreints du rôle Super Admin (D19) ; mode démonstration isolé (S80).
 
 **Critères de validation**
+- [ ] Contrôle n° 18 (S80) : le patron lance une simulation avec ses employés, soldes fictifs isolés. *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
 - [ ] Barème D1 : 1 P, 1 GP, 3 G, 12 S → **1 300 000 FG** en Standard, **2 800 000 FG** en Pro.
 - [ ] Prorata : un serveur Pro facturé 15 jours sur 30 → 50 000 FG (règle de jours et d'arrondi paramétrée).
 - [ ] Cumul : un gérant principal qui tient son comptoir n'est facturé qu'une fois ; un employé dans deux clubs apparaît sur les deux factures.
@@ -416,5 +425,7 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 | 7.11 | Saisie pour un serveur sans téléphone | S38 | Le classement crédite le vendeur, et le journal identifie l'opérateur |
 | 7.12 | Fidélité, planning et pointage QR, statistiques et rentabilité avancées | S47, S52, S55 | Une récompense ne peut pas être attribuée deux fois à la même opération |
 | 7.13 | Promotions SaaS configurables par le Super Admin | D15 | Un code « −15 % pendant 3 mois, nouveaux clubs Standard, 50 utilisations » s'applique uniquement aux clubs éligibles, non cumulable si paramétré ainsi, et l'aperçu correspond à la facture |
+
+Contrôles de la matrice encore à prouver de bout en bout dans ces sous-lots *(décision déjà testée au point C)* : n° 12 (S46, messagerie sur une boîte Standard → refus) en 7.3 ; n° 13 (S53, contrôle des entrées avec la seule mission de vente → refus) en 7.5.
 
 Chaque sous-lot respecte les critères transverses et vérifie qu'un club Standard **ne voit ni n'utilise** le module (le refus est aussi appliqué à la synchronisation).

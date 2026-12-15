@@ -106,6 +106,14 @@ Les protections décrites ici visent les **utilisateurs de l'application**. Elle
 ### 5.3 Appareil compromis
 - Un téléphone **rooté** ou dont le navigateur est compromis peut lire les données locales une fois le PIN saisi. Le chiffrement local protège contre le vol d'un appareil verrouillé, pas contre un appareil piégé pendant son usage. La révocation de l'appareil et la durée hors ligne limitée (D10) bornent l'exposition.
 
+### 5.4 Heure du téléphone modifiée à la main (vérifié au point C)
+L'heure déclarée par un téléphone **date** une saisie (date métier, rapports) ; elle ne suffit **jamais seule** à l'autoriser.
+- **Double vérification** : quand une saisie arrive plus de 60 s après l'heure qu'elle déclare (saisie hors ligne, ou horloge reculée), chaque droit est vérifié à l'heure déclarée **et** à l'heure de réception par le serveur. Cela couvre le rôle, la mission, l'affectation de stock, l'ajustement et l'accord. Un droit retiré entre-temps ne peut pas être prouvé par l'heure du téléphone : la saisie part **« À vérifier »** (`RIGHTS_CHANGED`), jamais appliquée d'office et jamais perdue (D21). Une saisie légitime faite juste avant un retrait de droit est donc examinée par un responsable, comme le prévoit le contrôle n° 17 de la matrice (« Examiner »).
+- **Horloge reculée sur un même téléphone** : les saisies d'un appareil sont numérotées dans l'ordre. Une saisie datée de plus de 5 min avant une saisie antérieure du même appareil est mise de côté (`CLOCK_SKEW`).
+- **Horloge avancée** : une heure de plus de 10 min dans le futur est refusée (`CLOCK_SKEW`).
+- **Accords D34** : un code d'accord vaut 5 min et est lié à une opération. Une confirmation vaut 15 min et est liée au contenu exact de l'opération (empreinte SHA-256). Une confirmation expirée à la réception est « À vérifier ».
+- **Limite** : un appareil hors ligne ne peut pas prouver l'heure réelle d'une saisie. NOCTIS ne prétend pas la deviner ; il refuse d'en tirer un droit. Les tests sont dans `packages/db/test/clock.test.ts`.
+
 ## 6. Signaler un problème de sécurité
 
 Pendant le développement, une faille découverte est notée immédiatement dans `docs/tests/securite.md` (date, gravité, correction) et corrigée avant la suite du lot. Une faille critique interrompt le lot.

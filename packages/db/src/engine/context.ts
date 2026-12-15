@@ -1,5 +1,6 @@
 // Contexte d'exécution d'une opération : acteur, rôle à l'instant de la saisie, formule, droits (invariant 6).
-import type { OperationEnvelope, permissions } from '@noctis/domain';
+import { createHash } from 'node:crypto';
+import { hashedContent, type OperationEnvelope, type permissions } from '@noctis/domain';
 import type { Client } from '../pool.ts';
 import { fail } from './errors.ts';
 import { Ledger } from './ledger.ts';
@@ -21,9 +22,24 @@ export interface ShiftRow {
   closed_at: Date | null;
 }
 
+/**
+ * Heure du téléphone non fiable (point C, consigne du fondateur). Au-delà de ce délai entre l'heure de saisie
+ * déclarée et la réception, chaque droit est vérifié DEUX fois : à l'heure de saisie ET à la réception.
+ * Un droit retiré entre-temps (rôle, mission, affectation, ajustement, accord) ne peut pas être prouvé par
+ * l'heure du téléphone : l'opération part « À vérifier » (RIGHTS_CHANGED), jamais appliquée d'office.
+ */
+export const RIGHTS_RECHECK_AFTER_MS = 60_000;
+
 export class OpContext {
   readonly ledger: Ledger;
+  /** Heure de saisie déclarée par l'appareil (date métier, rapports). */
   readonly at: string;
+  /** Heure de réception par le serveur (seule heure de confiance). */
+  readonly receivedAt: string;
+  /** Vrai si la saisie déclarée précède nettement la réception : les droits sont revérifiés à la réception. */
+  readonly delayed: boolean;
+  /** Empreinte du contenu (même calcul que contentHash du domaine) : lie un accord à l'opération exacte. */
+  readonly contentHash: string;
   /** Opération arrivée après la fin de service de sa soirée (D28). */
   late = false;
   private roleCache: permissions.Role | null | undefined;
@@ -35,6 +51,19 @@ export class OpContext {
     this.env = env;
     this.ledger = new Ledger(c, env.clubId);
     this.at = new Date(env.occurredAt).toISOString();
+    const now = Date.now();
+    this.receivedAt = new Date(now).toISOString();
+    this.delayed = now - new Date(env.occurredAt).getTime() > RIGHTS_RECHECK_AFTER_MS;
+    this.contentHash = createHash('sha256').update(hashedContent(env)).digest('hex');
+  }
+
+  /** Un droit acquis à l'heure de saisie mais perdu à la réception : à vérifier (jamais appliqué d'office). */
+  rightsChanged(what: string, detail: Record<string, unknown> = {}): never {
+    return fail(
+      'RIGHTS_CHANGED',
+      `${what} : retiré entre la saisie et la réception, à vérifier`,
+      detail,
+    );
   }
 
   get clubId(): string {
@@ -99,13 +128,19 @@ export class OpContext {
     extra: { nightId?: string; counterId?: string } = {},
     member = this.actor,
   ): Promise<boolean> {
-    const r = await this.q(
-      `SELECT 1 FROM club.mission WHERE club_id = $1 AND member_id = $2 AND kind = $3 AND valid @> $4::timestamptz
-         AND (ended_at IS NULL OR ended_at > $4::timestamptz)
-         AND ($5::uuid IS NULL OR night_id IS NULL OR night_id = $5) AND ($6::uuid IS NULL OR counter_id IS NULL OR counter_id = $6)`,
-      [this.clubId, member, kind, this.at, extra.nightId ?? null, extra.counterId ?? null],
-    );
-    return r.length > 0;
+    const covered = async (at: string) =>
+      (
+        await this.q(
+          `SELECT 1 FROM club.mission WHERE club_id = $1 AND member_id = $2 AND kind = $3 AND valid @> $4::timestamptz
+             AND (ended_at IS NULL OR ended_at > $4::timestamptz)
+             AND ($5::uuid IS NULL OR night_id IS NULL OR night_id = $5) AND ($6::uuid IS NULL OR counter_id IS NULL OR counter_id = $6)`,
+          [this.clubId, member, kind, at, extra.nightId ?? null, extra.counterId ?? null],
+        )
+      ).length > 0;
+    if (!(await covered(this.at))) return false;
+    if (this.delayed && !(await covered(this.receivedAt)))
+      this.rightsChanged('Mission', { mission: kind });
+    return true;
   }
 
   /** Vérifie un droit de la matrice pour un membre (l'acteur par défaut) ; refuse sinon. Point de décision unique. */
@@ -116,13 +151,13 @@ export class OpContext {
   ): Promise<void> {
     if (member === this.actor) await this.role(); // membre parti avant la saisie → MEMBER_INACTIVE
     const { nightId, counterId, ...rest } = facts;
-    const d = await decideFor(
-      this.c,
-      { clubId: this.clubId, memberId: member, at: this.at, nightId, counterId },
-      key,
-      rest,
-    );
+    const scope = { clubId: this.clubId, memberId: member, nightId, counterId };
+    const d = await decideFor(this.c, { ...scope, at: this.at }, key, rest);
     if (!d.allowed) fail('RIGHT_DENIED', d.reason, { key });
+    if (this.delayed) {
+      const now = await decideFor(this.c, { ...scope, at: this.receivedAt }, key, rest);
+      if (!now.allowed) this.rightsChanged('Droit', { key, reason: now.reason });
+    }
   }
 
   /**

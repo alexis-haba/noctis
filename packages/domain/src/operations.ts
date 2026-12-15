@@ -226,14 +226,20 @@ export const PAYLOADS = {
     reason: reason.optional(),
   }),
   'stock.assignment_end': z.object({ assignmentId: anyId, reason }),
-  /** D34 : confirmation personnelle, saisie sur l'appareil du responsable, liée à UNE opération. */
+  /** D37 : affectations par défaut du gérant principal (tous les emplacements actifs, sauf réserves privées). */
+  'stock.assign_defaults': z.object({ memberId: anyId, reason: reason.optional() }),
+  /**
+   * D34/D35 : confirmation personnelle, saisie sur l'appareil du responsable, liée à l'opération EXACTE :
+   * son identifiant et l'empreinte de son contenu (`targetHash`, voir contentHash). Valable 15 min au plus.
+   */
   'approval.grant': z.object({
     approvalId: id,
     targetOperationId: id,
+    targetHash: z.string().regex(/^[0-9a-f]{64}$/),
     permissionKey: z.string().min(3).max(80),
     requesterMemberId: anyId,
     maxAmountFg: positiveFg.optional(),
-    validMinutes: z.number().int().min(1).max(240).default(30),
+    validMinutes: z.number().int().min(1).max(15).default(15),
   }),
   'device.revoke': z.object({ deviceId: anyId, reason }),
   'tab.transfer': z.object({
@@ -299,6 +305,16 @@ export function hashedContent(env: OperationEnvelope): string {
   });
 }
 
+/**
+ * Empreinte SHA-256 (hexadécimal) du contenu d'une opération, calculée à l'identique sur le téléphone
+ * (Web Crypto) et sur le serveur. Sert à lier un accord (D35) à l'opération exacte.
+ */
+export async function contentHash(env: OperationEnvelope): Promise<string> {
+  const bytes = new TextEncoder().encode(hashedContent(env));
+  const d = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** Codes de résultat stables, traduits côté interface (jamais de donnée personnelle dans un message). */
 export const ERROR_CODES = [
   'VALIDATION',
@@ -323,6 +339,8 @@ export const ERROR_CODES = [
   'CLOSING_BLOCKED',
   'IMMUTABLE',
   'CLOCK_SKEW',
+  /** Droit retiré entre la saisie et la réception : l'heure du téléphone ne suffit pas à le prouver (à vérifier). */
+  'RIGHTS_CHANGED',
   'DEVICE_REVOKED',
   'APPROVAL_MISSING',
 ] as const;

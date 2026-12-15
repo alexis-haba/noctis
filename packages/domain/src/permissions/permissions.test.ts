@@ -3,7 +3,7 @@ import { canGrantAdjustment, decide, MATRIX } from './index.ts';
 
 describe('matrice Permissions v1', () => {
   it('contient les 153 actions importées, avec des valeurs connues', () => {
-    expect(MATRIX).toHaveLength(153);
+    expect(MATRIX.filter((r) => !/^D\d+$/.test(r.fiche))).toHaveLength(153);
     const allowed = new Set([
       'Oui',
       'Non',

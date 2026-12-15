@@ -46,9 +46,9 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D32 | Clôture de la soirée en l'absence du gérant principal | ✅ | 2026-12-14 |
 | D33 | Espèces reçues par un serveur : confirmées à son nom, remises en deux temps | ✅ | 2026-12-14 |
 | D34 | Forme de l'accord nominatif (crédit, remise, dérogation) | ✅ | 2026-12-14 |
-| D35 | Durées et seuils de sécurité des comptes | 🟡 | 2026-12-14 |
-| D36 | Qui consulte le diagnostic des droits | 🟡 | 2026-12-14 |
-| D37 | Emplacements de stock du gérant principal | 🟡 | 2026-12-14 |
+| D35 | Durées et seuils de sécurité des comptes | ✅ | 2026-12-14 |
+| D36 | Qui consulte le diagnostic des droits | ✅ | 2026-12-14 |
+| D37 | Emplacements de stock du gérant principal | ✅ | 2026-12-14 |
 
 ---
 
@@ -338,29 +338,35 @@ Aucune page web publiée et aucun déploiement sans accord explicite et écrit.
 
 ---
 
-## Questions soumises au point C
+## Décisions validées au point C
 
-### D35 · Durées et seuils de sécurité des comptes 🟡
-*Recommandée le 14/12/2026.* Valeurs appliquées par défaut à l'étape 0.9. Elles sont toutes des **paramètres** et ne sont pas codées en dur dans les règles :
-- invitation valable **72 h**, à usage unique ;
-- jeton d'accès de **15 min**, renouvelé automatiquement ; session de **30 jours** au plus, puis nouvelle connexion par mot de passe ;
-- mot de passe d'au moins **10 caractères**, avec les mots de passe courants refusés ;
-- PIN à **6 chiffres**, propre à chaque téléphone ; **5 erreurs** verrouillent le PIN, que seul le mot de passe débloque ;
-- **5 échecs en 15 min** bloquent le numéro pendant **15 min** ;
-- code d'accord D34 valable **10 à 20 min** ; confirmation personnelle D34 valable **30 min** par défaut, réglable par le responsable.
+### D35 · Paramètres de sécurité des comptes ✅
+*Validée le 14/12/2026, avec ajustements.* Paramètres **configurables par le Super Admin**, versionnés (une version publiée n'est jamais modifiée), et **bornés par des limites minimales de sécurité** : une valeur qui affaiblirait la sécurité au-delà de la borne est refusée.
 
-*Recommandation :* garder ces valeurs, et les rendre versionnables par le Super Admin au Lot 9 (D23).
+| Paramètre | Valeur | Bornes |
+|---|---|---|
+| Invitation, à usage unique | 72 h | 1 à 72 h |
+| Session personnelle | 30 jours au plus | 1 à 30 jours |
+| Session sur un téléphone emprunté | **limitée à la soirée** (fermée à la fin de service ; plafond de 12 h sans soirée ouverte) | plafond de 1 à 14 h |
+| Mot de passe, quand il est le seul facteur | **15 caractères minimum** | 15 à 64 |
+| Mot de passe complété par la 2FA (plateforme) | 12 caractères minimum | 12 à 64 |
+| PIN | 6 chiffres, **bloqué après 5 erreurs** | 3 à 5 erreurs |
+| Code d'autorisation à usage unique | **5 minutes** | 1 à 5 min |
+| Confirmation personnelle | **15 minutes, liée à l'opération exacte** (identifiant et contenu) | 1 à 15 min |
+| Tentatives de connexion | 5 échecs en 15 min → blocage de 15 min | 3 à 10 échecs ; fenêtre de 5 à 60 min ; blocage de 5 min à 24 h |
+| Jeton d'accès | 15 min, renouvelé automatiquement | 5 à 30 min |
 
-### D36 · Qui consulte le diagnostic des droits 🟡
-*Recommandée le 14/12/2026.* Le diagnostic montre, pour une personne, chaque droit effectif et son origine : rôle, mission, ajustement, formule.
+Un téléphone est « emprunté » quand la personne le déclare (« Ce téléphone n'est pas le mien ») ou quand un collègue y a configuré son PIN. Sur un téléphone emprunté, il n'y a jamais de PIN ni de clé d'accord, et le téléphone n'est pas enregistré au nom de l'emprunteur.
 
-Aujourd'hui, chacun voit le sien et **seul le patron** voit celui des autres. Restent à trancher :
-- les **associés** : lecture seule recommandée, comme pour les rapports ;
-- le **gérant principal**, pour les serveurs et gérants de son équipe : recommandé, en lecture seule, sans voir les ajustements accordés par le patron à d'autres responsables.
+### D36 · Diagnostic des permissions ✅
+*Validée le 14/12/2026.* Le diagnostic est consultable :
+- par le **patron** ;
+- par les **associés expressément autorisés** (délégation du patron) ;
+- par le **gérant principal**, en **lecture seule**, pour **son équipe** (serveurs et gérants).
 
-### D37 · Emplacements de stock du gérant principal 🟡
-*Recommandée le 14/12/2026.* Depuis le point C, un gérant n'agit que sur les emplacements de stock qui lui sont **affectés**. Faut-il en faire autant pour le gérant principal, ou lui donner d'office accès à tout le stock ?
+Chaque utilisateur consulte aussi ses propres permissions. Dans le code, cette règle est la ligne de complément `d36.consulter_les_droits_d_un_membre`, ajoutée à la matrice v1 sans la modifier.
 
-Aujourd'hui, le gérant principal reçoit des affectations explicites sur tous les emplacements. Il peut ainsi en être retiré, par exemple pour un magasin tenu par le patron seul.
-
-*Recommandation :* conserver les affectations explicites, en les créant automatiquement à la nomination du gérant principal, sans les rendre implicites.
+### D37 · Affectations de stock du gérant principal ✅
+*Validée le 14/12/2026.* Les affectations sont **explicites** et **créées automatiquement à la nomination** du gérant principal, sur tous les emplacements actifs, **à l'exception des réserves privées**.
+- Le **patron** peut les **modifier ou les retirer une par une**. Personne d'autre ne touche aux affectations du gérant principal ni aux réserves privées.
+- Quand le gérant principal quitte cette fonction, ses affectations automatiques prennent fin.

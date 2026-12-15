@@ -25,8 +25,8 @@ beforeAll(async () => {
 });
 afterAll(close);
 
-const orderOp = (nightId: string, at: Date, offline = false) =>
-  waiter.op(
+const orderOp = (nightId: string, at: Date, offline = false, dev: Device = waiter) =>
+  dev.op(
     'order.create',
     {
       orderId: newId(),
@@ -165,7 +165,12 @@ describe('commandes tardives et soirées successives', () => {
     await expect(
       sql(admin, "UPDATE club.night SET label = 'x' WHERE id = $1", [first.nightId]),
     ).rejects.toThrow(/NOCTIS_IMMUTABLE/);
-    const r = await apply(app, orderOp(first.nightId, new Date(Date.now() - 3_600_000), true));
+    // Téléphone resté hors ligne depuis une heure (ses saisies sont dans l'ordre de son horloge).
+    const offlinePhone = new Device(club.id, waiter.memberId);
+    const r = await apply(
+      app,
+      orderOp(first.nightId, new Date(Date.now() - 3_600_000), true, offlinePhone),
+    );
     expect(r).toMatchObject({ status: 'quarantined', errorCode: 'PERIOD_CLOSED' });
     const reports = await sql<{ kind: string; version: number }>(
       admin,

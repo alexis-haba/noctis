@@ -93,7 +93,18 @@ export async function nightEndService(
       WHERE club_id = $1 AND id = $2`,
     [ctx.clubId, n.id, ctx.at, ctx.actor],
   );
-  return { nightId: n.id, result: { status: 'service_ended' } };
+  // D35 : les sessions ouvertes sur un téléphone emprunté pour cette soirée prennent fin avec le service.
+  // Les saisies restées sur ces téléphones repartent à la reconnexion de leur auteur (D21).
+  const closed = await ctx.c.query(
+    `UPDATE platform.session SET revoked_at = now(), revoke_reason = 'night_ended'
+      WHERE kind = 'borrowed' AND revoked_at IS NULL
+        AND (night_id = $1 OR (night_id IS NULL AND active_club_id = $2))`,
+    [n.id, ctx.clubId],
+  );
+  return {
+    nightId: n.id,
+    result: { status: 'service_ended', borrowedSessionsClosed: closed.rowCount ?? 0 },
+  };
 }
 
 /** Chiffres de clôture calculés depuis le registre (aucune saisie manuelle). */

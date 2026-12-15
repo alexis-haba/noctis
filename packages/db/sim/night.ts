@@ -3,12 +3,13 @@
 // dépenses, coupures d'Internet (saisies hors ligne envoyées en retard), renvois réseau (doublons),
 // puis clôture centralisée. Un modèle de référence indépendant (calculé en mémoire à partir des prix du
 // jeu de données) est comparé aux chiffres de la base.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { OperationEnvelope } from '@noctis/domain';
 import pg from 'pg';
 import { ROOT, adminUrl, appUrl } from '../src/config.ts';
-import { applyOperation, type ApplyResult } from '../src/engine/apply.ts';
+import { applyOperation, payloadHash, type ApplyResult } from '../src/engine/apply.ts';
 import { closingFigures } from '../src/engine/handlers/night.ts';
 import type { FxClub, FxProduct } from '../src/fixtures.ts';
 import { migrate } from '../src/migrate.ts';
@@ -16,10 +17,44 @@ import { Device, newId } from '../src/ops.ts';
 import { createPool } from '../src/pool.ts';
 import { seed } from '../src/seed.ts';
 
-let ORDERS_PER_WAITER = Number(process.env['SIM_ORDERS'] ?? 20);
+/**
+ * Scénarios de référence FIGÉS, pour comparer les performances d'une version à l'autre (consigne du point C).
+ * Mêmes paramètres et même aléa (graines fixes) à chaque passage ; seul l'ordre exact des envois concurrents
+ * varie, d'où un nombre d'opérations très proche (à quelques dizaines près) mais pas strictement identique.
+ * Ne jamais modifier un scénario existant : en créer un nouveau (reference-v2…) et le noter dans
+ * docs/tests/Simulation_reference.md.
+ */
+export const SCENARIOS = {
+  'reference-v1': {
+    ordersPerWaiter: 20,
+    pauseMs: 0,
+    label: 'capacité : soirée compressée, 20 commandes par serveur',
+  },
+  'peak-v1': {
+    ordersPerWaiter: 6,
+    pauseMs: 10_000,
+    label: 'pointe réaliste ×10 : 6 commandes par serveur, une toutes les ~10 s',
+  },
+} as const;
+export type ScenarioName = keyof typeof SCENARIOS;
+
+const argScenario = (() => {
+  const i = process.argv.indexOf('--scenario');
+  return i > 0 ? process.argv[i + 1] : undefined;
+})();
+const SCENARIO: ScenarioName | null =
+  argScenario && argScenario in SCENARIOS ? (argScenario as ScenarioName) : null;
+if (argScenario && !SCENARIO)
+  throw new Error(`Scénario inconnu : ${argScenario} (${Object.keys(SCENARIOS).join(', ')})`);
+
+let ORDERS_PER_WAITER = SCENARIO
+  ? SCENARIOS[SCENARIO].ordersPerWaiter
+  : Number(process.env['SIM_ORDERS'] ?? 20);
 /** Pause moyenne entre deux commandes d'un même serveur (0 = test de capacité, soirée compressée). */
-let PAUSE_MS = Number(process.env['SIM_PAUSE_MS'] ?? 0);
-const RESULT_NAME = process.env['SIM_NAME'] ?? 'night-results';
+let PAUSE_MS = SCENARIO ? SCENARIOS[SCENARIO].pauseMs : Number(process.env['SIM_PAUSE_MS'] ?? 0);
+const RESULT_NAME = SCENARIO
+  ? `${SCENARIO}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}`
+  : (process.env['SIM_NAME'] ?? 'night-results');
 
 // ---------- Aléa reproductible ----------
 function mulberry32(seed: number) {
@@ -433,31 +468,27 @@ class ClubSim {
     const allocations = due.map((l) => ({ lineId: l.lineId, amountFg: l.qty * l.unitPrice }));
     const x = this.rng();
     if (x < 0.05) {
-      // Crédit accordé par le patron (D34) : confirmation personnelle depuis SON téléphone, liée à l'opération.
-      const creditOpId = newId();
+      // Crédit accordé par le patron (D34) : confirmation personnelle depuis SON téléphone, liée à
+      // l'opération EXACTE (D35 : identifiant + empreinte du contenu présenté au patron).
+      const credit = dev.op('credit.grant', {
+        creditId: newId(),
+        tabId,
+        customerName: 'Client fictif',
+        authorization: { mode: 'confirmation', by: this.club.owner },
+        allocations,
+      });
       await this.send(
         this.owner.op('approval.grant', {
           approvalId: newId(),
-          targetOperationId: creditOpId,
+          targetOperationId: credit.id,
+          targetHash: payloadHash(credit),
           permissionKey: 's25.accorder_un_credit',
           requesterMemberId: dev.memberId,
           maxAmountFg: total,
-          validMinutes: 30,
+          validMinutes: 15,
         }),
       );
-      const r = await this.send(
-        dev.op(
-          'credit.grant',
-          {
-            creditId: newId(),
-            tabId,
-            customerName: 'Client fictif',
-            authorization: { mode: 'confirmation', by: this.club.owner },
-            allocations,
-          },
-          { id: creditOpId },
-        ),
-      );
+      const r = await this.send(credit);
       if (r.status === 'applied') this.m.credits += total;
       return 0;
     }
@@ -878,6 +909,7 @@ export async function runSimulation(
   }
   const all = sims.flatMap((s) => s.metrics.filter((m) => !m.replay));
   const summary = {
+    scenario: SCENARIO,
     when: new Date().toISOString(),
     ordersPerWaiter: ORDERS_PER_WAITER,
     pauseMs: PAUSE_MS,
@@ -930,6 +962,36 @@ async function main(): Promise<void> {
     `Total ${summary.totalOperations} opérations en ${summary.serviceSeconds} s de service — ${summary.throughputOpsPerSec} op/s — p50 ${summary.latencyMs.p50} ms, p95 ${summary.latencyMs.p95} ms`,
   );
   console.info(`Détail : ${file}`);
+  if (SCENARIO) {
+    // Historique des passages de référence : une ligne par passage, comparable d'une version à l'autre.
+    const line = {
+      scenario: SCENARIO,
+      when: summary.when,
+      version: gitVersion(),
+      operations: summary.totalOperations,
+      opsPerSec: summary.throughputOpsPerSec,
+      p50: summary.latencyMs.p50,
+      p95: summary.latencyMs.p95,
+      p99: summary.latencyMs.p99,
+      anomalies: results.reduce((a, r) => a + r.anomalies.length, 0),
+    };
+    appendFileSync(join(dir, 'history.jsonl'), `${JSON.stringify(line)}\n`);
+    const previous = readFileSync(join(dir, 'history.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as typeof line)
+      .filter((l) => l.scenario === SCENARIO);
+    console.info(`\nHistorique ${SCENARIO} (${SCENARIOS[SCENARIO].label}) :`);
+    for (const h of previous.slice(-6))
+      console.info(
+        `  ${h.when.slice(0, 16)}  ${h.version.padEnd(9)} ${String(h.operations).padStart(6)} ops  ${String(h.opsPerSec).padStart(4)} op/s  p50 ${h.p50} ms  p95 ${h.p95} ms  anomalies ${h.anomalies}`,
+      );
+  }
+}
+
+function gitVersion(): string {
+  const r = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.trim() : 'inconnue';
 }
 
 if (import.meta.main)

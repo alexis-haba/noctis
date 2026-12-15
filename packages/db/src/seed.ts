@@ -143,20 +143,33 @@ async function insertClub(c: pg.ClientBase, club: FxClub): Promise<void> {
 export interface SeedResult {
   fixtures: Fixtures;
   created: boolean;
+  /** Opérations du seed appliquées lors de cet appel (les autres étaient déjà là : rejouées à l'identique). */
+  added: number;
   ms: number;
 }
 
-/** Insère les trois établissements (si absents) puis leur stock initial via le moteur. */
+/**
+ * Seed déterministe (D31). Sur une base déjà remplie, seule la phase « opérations » est rejouée : chaque
+ * opération a un identifiant fixe, donc ce qui existe est rejoué à l'identique (aucun doublon, rien d'effacé)
+ * et ce qui manque est ajouté. C'est ainsi qu'une base de développement plus ancienne reçoit les affectations
+ * de stock (étape 0.10) sans être recréée.
+ */
 export async function seed(admin: string, app: string): Promise<SeedResult> {
   const t0 = performance.now();
   const fx = buildFixtures();
+  const created = await baseRows(admin, fx);
+  const added = await seedOperations(app, fx);
+  return { fixtures: fx, created, added, ms: Math.round(performance.now() - t0) };
+}
+
+/** Données de référence (administrateur), seulement si la base est vide. Renvoie vrai si elles ont été créées. */
+async function baseRows(admin: string, fx: Fixtures): Promise<boolean> {
   const c = new pg.Client({ connectionString: admin });
   await c.connect();
   try {
     await loadPermissionCeilings(c);
     const exists = await c.query('SELECT 1 FROM platform.club WHERE id = $1', [fx.clubs.baobab.id]);
-    if (exists.rowCount)
-      return { fixtures: fx, created: false, ms: Math.round(performance.now() - t0) };
+    if (exists.rowCount) return false;
     await c.query('BEGIN');
     await c.query(
       `INSERT INTO platform.account (id, display_name, phone_e164, is_demo)
@@ -169,12 +182,18 @@ export async function seed(admin: string, app: string): Promise<SeedResult> {
     );
     for (const club of Object.values(fx.clubs)) await insertClub(c, club);
     await c.query('COMMIT');
+    return true;
   } catch (e) {
     await c.query('ROLLBACK').catch(() => undefined);
     throw e;
   } finally {
     await c.end();
   }
+}
+
+/** Opérations initiales (affectations de stock, stock d'ouverture) ; renvoie le nombre d'opérations ajoutées. */
+async function seedOperations(app: string, fx: Fixtures): Promise<number> {
+  let added = 0;
   const pool = createPool(app, 4);
   try {
     for (const club of Object.values(fx.clubs)) {
@@ -212,6 +231,7 @@ export async function seed(admin: string, app: string): Promise<SeedResult> {
         );
         if (res.status !== 'applied')
           throw new Error(`Affectation refusée (${club.key}) : ${res.errorCode ?? '?'}`);
+        if (!res.replay) added++;
       }
       const receipts = [
         ...club.storerooms.map((loc, i) => ({
@@ -246,12 +266,13 @@ export async function seed(admin: string, app: string): Promise<SeedResult> {
           throw new Error(
             `Stock initial refusé (${club.key}) : ${res.errorCode ?? '?'} ${JSON.stringify(res.result)}`,
           );
+        if (!res.replay) added++;
       }
     }
   } finally {
     await pool.end();
   }
-  return { fixtures: fx, created: true, ms: Math.round(performance.now() - t0) };
+  return added;
 }
 
 async function main(): Promise<void> {
@@ -263,7 +284,11 @@ async function main(): Promise<void> {
     (c) =>
       `${c.name} : ${c.members.length} membres, ${c.tables.length} tables, ${c.counters.length} comptoirs`,
   );
-  console.info(r.created ? `Seed ${instance} créé (${r.ms} ms)` : `Seed ${instance} déjà en place`);
+  console.info(
+    r.created
+      ? `Seed ${instance} créé (${r.ms} ms)`
+      : `Seed ${instance} déjà en place : ${r.added} opération(s) manquante(s) ajoutée(s), rien d'effacé (${r.ms} ms)`,
+  );
   for (const l of counts) console.info(`  ${l}`);
 }
 
