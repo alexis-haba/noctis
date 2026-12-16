@@ -19,6 +19,7 @@ import {
   Logo,
   PasswordField,
   PasswordMeter,
+  countryName,
   PhoneField,
   PinPad,
   Segmented,
@@ -31,6 +32,7 @@ import {
   useToast,
   type NavEntry,
 } from '@noctis/ui';
+import { checkPhone, phoneMessage, type PhoneValue } from '@noctis/domain';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { ApiFailure, errorText } from '../lib/api.ts';
 import { PLATFORM_LABEL } from '../lib/device.ts';
@@ -39,6 +41,7 @@ import { go, useRoute } from '../lib/router.tsx';
 import { useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
+import { firstName, greeting, plainName } from '../lib/text.ts';
 
 /** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
 function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] } {
@@ -88,7 +91,10 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
     [
       { href: '#/envois', label: 'Envois', icon: 'cloudUp' },
       { href: '#/compte', label: 'Compte', icon: 'user' },
-      { href: '#/catalogue', label: 'Composants', icon: 'palette' },
+      // Catalogue des composants : réservé aux développeurs (absent de l'application construite).
+      ...(import.meta.env.DEV
+        ? [{ href: '#/catalogue', label: 'Composants', icon: 'palette' } as const]
+        : []),
     ] satisfies NavEntry[]
   ).map(counted);
   const platform: NavEntry[] = [
@@ -109,18 +115,9 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
         current={current}
         footer={
           <div className="nx-row" style={{ gap: 12 }}>
-            <Avatar name={name.replace(/\s*\(fictif\)/, '')} />
-            <div style={{ minWidth: 0 }}>
-              <strong
-                style={{
-                  display: 'block',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {name}
-              </strong>
+            <Avatar name={plainName(name)} />
+            <div className="nx-sidebar__who">
+              <strong>{plainName(name)}</strong>
               <span className="nx-subtle">{s.roleLine()}</span>
             </div>
           </div>
@@ -173,12 +170,14 @@ export function HomeScreen() {
   const review = sync.items.filter((o) => o.status === 'review').length;
   const online = useOnline();
   if (!s.me) return null;
-  const first = s.me.displayName.replace(/\s*\(fictif\)/, '').split(/\s+/)[0] ?? '';
+  const first = firstName(s.me.displayName);
   return (
     <AppShell title="Accueil">
       <header className="nx-stack nx-stack--sm">
         <span className="nx-eyebrow">{s.roleLine() || 'Session hors ligne'}</span>
-        <h1 className="nx-title">Bonsoir {first}</h1>
+        <h1 className="nx-title">
+          {greeting()} {first}
+        </h1>
       </header>
       <div className="nx-grid">
         <Card title="Ma session" action={<Badge tone="confirmed">Active</Badge>}>
@@ -665,7 +664,7 @@ export function CatalogueScreen() {
   const [seg, setSeg] = useState<'all' | 'open' | 'done'>('all');
   const [check, setCheck] = useState(true);
   const [pw, setPw] = useState('nuit-de-conakry');
-  const [phone, setPhone] = useState('62');
+  const [phone, setPhone] = useState<PhoneValue>({ country: 'GN', national: '62' });
   const [code, setCode] = useState('482');
   const [dialog, setDialog] = useState(false);
   const body = (
@@ -767,7 +766,7 @@ export function CatalogueScreen() {
             <PhoneField
               value={phone}
               onValue={setPhone}
-              error={phone.length < 9 ? 'Numéro guinéen à 9 chiffres, commençant par 6.' : null}
+              error={phoneMessage(checkPhone(phone), countryName(phone.country))}
             />
             <PasswordField label="Mot de passe" value={pw} onValue={setPw} />
             <PasswordMeter value={pw} min={15} />

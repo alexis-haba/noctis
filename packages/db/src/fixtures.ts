@@ -20,6 +20,8 @@ export interface FxPerson {
   key: string;
   accountId: string;
   name: string;
+  /** Rôle descriptif dans les fixtures (« Gérant principal Le Baobab »), jamais affiché. */
+  role: string;
   phone: string;
 }
 
@@ -218,13 +220,77 @@ const SPECS = {
 } as const;
 
 let phoneSeq = 0;
-function person(key: string, name: string): FxPerson {
+// Noms fictifs réalistes (prénom + nom guinéens courants), marqués « (fictif) » (D31) : l'interface salue
+// par le prénom. Tirage déterministe : couples uniques jusqu'à 600 personnes.
+const FIRST = [
+  'Mamadou',
+  'Fatoumata',
+  'Ibrahima',
+  'Aïssatou',
+  'Alpha',
+  'Mariama',
+  'Ousmane',
+  'Kadiatou',
+  'Sékou',
+  'Hawa',
+  'Abdoulaye',
+  'Djénabou',
+  'Thierno',
+  'Aminata',
+  'Lansana',
+  'Nènè',
+  'Moussa',
+  'Fanta',
+  'Boubacar',
+  'Mabinty',
+  'Mohamed',
+  'Oumou',
+  'Amadou',
+  'Saran',
+  'Souleymane',
+  'Bintou',
+  'Kerfala',
+  'Mbalia',
+  'Facinet',
+  'Rouguiatou',
+] as const;
+const LAST = [
+  'Camara',
+  'Diallo',
+  'Sow',
+  'Barry',
+  'Sylla',
+  'Condé',
+  'Soumah',
+  'Touré',
+  'Keïta',
+  'Kouyaté',
+  'Bah',
+  'Baldé',
+  'Cissé',
+  'Fofana',
+  'Kaba',
+  'Bangoura',
+  'Konaté',
+  'Doumbouya',
+  'Traoré',
+  'Kourouma',
+] as const;
+function fictiveName(n: number): string {
+  const first = FIRST[n % FIRST.length] ?? 'Mamadou';
+  const last = LAST[(n + Math.floor(n / FIRST.length)) % LAST.length] ?? 'Camara';
+  return `${first} ${last} (fictif)`;
+}
+
+/** `role` décrit la personne dans les fixtures (lisibilité) ; le nom affiché est un nom réaliste. */
+function person(key: string, role: string): FxPerson {
   phoneSeq++;
   // Numéros fictifs (plage +224 600 xx xx xx réservée aux tests NOCTIS).
   return {
     key,
     accountId: detId(`account:${key}`),
-    name,
+    name: fictiveName(phoneSeq - 1),
+    role,
     phone: `+224600${String(phoneSeq).padStart(6, '0')}`,
   };
 }

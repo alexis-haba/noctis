@@ -92,12 +92,33 @@ async function staff(
   };
 }
 
+// D48 : numéros fictifs conformes au plan de numérotation mobile guinéen (anciens 69x invalides),
+// comptes existants renumérotés sur place.
+for (const [from, to] of [
+  ['+224699000001', '+224600900001'],
+  ['+224699000002', '+224600900002'],
+])
+  await db.query('UPDATE platform.account SET phone_e164 = $2 WHERE phone_e164 = $1', [from, to]);
+
+// Noms fictifs réalistes (fixtures) appliqués aux comptes et membres de démonstration déjà créés.
+for (const p of fx.people) {
+  await db.query('UPDATE platform.account SET display_name = $2 WHERE id = $1 AND is_demo', [
+    p.accountId,
+    p.name,
+  ]);
+  await db.query('UPDATE club.member SET display_name = $2 WHERE account_id = $1', [
+    p.accountId,
+    p.name,
+  ]);
+}
+
 const b = fx.clubs.baobab;
 const waiter = person('baobab', b.waiters[0] ?? '');
 const waiter2 = person('baobab', b.waiters[1] ?? '');
 const owner = person('baobab', b.owner);
 const manager = person('baobab', b.headManager);
-const multi = person('prestige', fx.clubs.prestige.owner);
+const pr = fx.clubs.prestige;
+const multi = person('prestige', pr.owner);
 const accounts: Record<string, Account> = {
   serveur: await withPassword('serveur', 'Serveur — Le Baobab', waiter.accountId, waiter.phone),
   serveur2: await withPassword(
@@ -113,12 +134,34 @@ const accounts: Record<string, Account> = {
     manager.accountId,
     manager.phone,
   ),
-  multi: await withPassword('multi', 'Patronne de deux clubs', multi.accountId, multi.phone),
-  superAdmin: await staff('superAdmin', 'Super Admin (fictif)', '+224699000001', true),
+  multi: await withPassword(
+    'multi',
+    'Patronne — Prestige et Horizon',
+    multi.accountId,
+    multi.phone,
+  ),
+  // Prestige Club (3 comptoirs, formule Standard) : vitrine et démonstration multi-comptoirs.
+  ...Object.fromEntries(
+    await Promise.all(
+      (
+        [
+          ['prestigeGerant', 'Gérant principal — Prestige (Bar 1)', pr.headManager],
+          ['prestigeGerant2', 'Gérant — Prestige (Bar 2)', pr.managers[0] ?? ''],
+          ['prestigeGerant3', 'Gérant — Prestige (Bar 3)', pr.managers[1] ?? ''],
+          ['prestigeServeur', 'Serveur — Prestige', pr.waiters[1] ?? ''],
+          ['prestigeServeur2', 'Serveur — Prestige', pr.waiters[2] ?? ''],
+        ] as const
+      ).map(async ([key, label, memberId]) => {
+        const p = person('prestige', memberId);
+        return [key, await withPassword(key, label, p.accountId, p.phone)] as const;
+      }),
+    ),
+  ),
+  superAdmin: await staff('superAdmin', 'Super Admin (fictif)', '+224600900001', true),
   superAdminNew: await staff(
     'superAdminNew',
     'Super Admin à configurer (fictif)',
-    '+224699000002',
+    '+224600900002',
     false,
   ),
 };

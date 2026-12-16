@@ -25,6 +25,7 @@ import { lineAmount, linesOf, openTabsOn, orderState, tabPlace } from '../lib/vi
 import { AppShell, useGuard } from './home.tsx';
 import { FloorPicker } from './order.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+import { count } from '../lib/text.ts';
 
 // ============================================================================ supervision (064)
 export function SupervisionScreen() {
@@ -78,19 +79,40 @@ function Supervision() {
           value={fgText(sup?.cashVarianceFg ?? 0)}
           icon="alert"
           tone={sup?.cashVarianceFg ? 'negative' : undefined}
-          hint={reviews.length ? `${String(reviews.length)} remise(s) à examiner` : 'Aucun écart'}
+          hint={count(reviews.length, 'remise à examiner', 'remises à examiner', 'Aucun écart')}
         />
       </div>
       <div className="nx-row nx-row--wrap" style={{ gap: 10 }}>
         <Badge tone="pending" icon="clock">
-          {sup?.pendingLines ?? 0} ligne(s) en attente du comptoir
+          {count(
+            sup?.pendingLines ?? 0,
+            'ligne en attente du comptoir',
+            'lignes en attente du comptoir',
+            'Aucune ligne en attente',
+          )}
         </Badge>
         <Badge tone="violet" icon="bottle">
-          {sup?.toDeliverLines ?? 0} à remettre
+          {count(
+            sup?.toDeliverLines ?? 0,
+            'ligne à remettre',
+            'lignes à remettre',
+            'Rien à remettre',
+          )}
         </Badge>
         <Badge tone="neutral" icon="table">
-          {sup?.occupiedTables ?? 0} table(s) occupée(s) · {sup?.openTabs ?? 0} facture(s)
-          ouverte(s)
+          {count(
+            sup?.occupiedTables ?? 0,
+            'table occupée',
+            'tables occupées',
+            'Aucune table occupée',
+          )}{' '}
+          ·{' '}
+          {count(
+            sup?.openTabs ?? 0,
+            'facture ouverte',
+            'factures ouvertes',
+            'aucune facture ouverte',
+          )}
         </Badge>
       </div>
       <Tabs
@@ -379,7 +401,7 @@ function Floor() {
   return (
     <div className="nx-stack nx-stack--lg">
       <PageHead
-        eyebrow={`${String(snap.tables.filter((t) => t.active).length)} tables · ${String(occupied)} occupée(s)`}
+        eyebrow={`${count(snap.tables.filter((t) => t.active).length, 'table', 'tables')} · ${count(occupied, 'occupée', 'occupées', 'toutes libres')}`}
         title="Espaces et tables"
         action={
           snap.caps.configure ? (

@@ -65,7 +65,7 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/qr/lire': QrScanScreen,
   '/avant-deconnexion': BeforeLogoutScreen,
   '/plateforme': PlatformScreen,
-  '/catalogue': CatalogueScreen,
+  ...(import.meta.env.DEV ? { '/catalogue': CatalogueScreen } : {}),
 };
 
 function Root() {

@@ -40,6 +40,7 @@ import {
 } from '../lib/view.ts';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+import { count } from '../lib/text.ts';
 
 const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
 const amountText = (v: number) => (v ? new Intl.NumberFormat('fr-FR').format(v) : '');
@@ -667,7 +668,7 @@ function TabDetail() {
                 <span className="nx-line__meta">
                   <StatePill tone={st.tone}>{st.label}</StatePill>
                   {l.cancelledQty > 0 && l.status !== 'cancelled' && (
-                    <span>{l.cancelledQty} annulée(s)</span>
+                    <span>{count(l.cancelledQty, 'annulée', 'annulées')}</span>
                   )}
                   {l.status === 'refused' && l.refuseReason && (
                     <span>Motif : {l.refuseReason}</span>

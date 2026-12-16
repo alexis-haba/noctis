@@ -70,8 +70,9 @@ export const SEND_STATE: Record<OpView['status'], StateView> = {
   review: { tone: 'alert', label: 'À vérifier' },
 };
 
+/** Montant affiché d'une ligne : une ligne refusée ne compte pas (rien n'a été vendu). */
 export const lineAmount = (l: ServiceLine) =>
-  (l.qty - l.cancelledQty) * (l.unitPriceFg - l.unitDiscountFg);
+  l.status === 'refused' ? 0 : (l.qty - l.cancelledQty) * (l.unitPriceFg - l.unitDiscountFg);
 
 export function linesOf(snap: ServiceSnapshot, order: ServiceOrder): ServiceLine[] {
   return snap.lines.filter((l) => l.orderId === order.id);

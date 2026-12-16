@@ -19,7 +19,7 @@
 //
 // Prérequis : pnpm demo:setup (soirée remise à zéro, mission d'ouverture), pnpm api:start, pnpm demo:web.
 // Usage : node apps/web/scripts/scenario-lot1.ts [dossier de sortie]
-import { adminUrl, createPool } from '@noctis/db';
+import { adminUrl, buildFixtures, createPool } from '@noctis/db';
 import { createHash, X509Certificate } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -332,7 +332,12 @@ try {
 
   // 8. Le client du serveur 2 règle au comptoir.
   await nav(gp, '/comptoir?f=done');
-  await row(gp, 'T7 · VIP', 'Serveur 2').click();
+  const fxb = buildFixtures().clubs.baobab;
+  const waiter2Name = (fxb.members.find((m) => m.id === fxb.waiters[1])?.person.name ?? '').replace(
+    /\s*\(fictif\)/,
+    '',
+  );
+  await row(gp, 'T7 · VIP', waiter2Name).click();
   await gp.getByRole('button', { name: 'Le client paie au comptoir' }).click();
   await shot(gp, 'L1-08a-paiement-au-comptoir', 'Comptoir : le client paie directement');
   await dialog(gp)

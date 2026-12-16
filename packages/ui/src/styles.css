@@ -818,18 +818,54 @@ button.nx-item:hover {
 .nx-empty {
   display: grid;
   justify-items: center;
+  align-content: center;
   text-align: center;
   gap: var(--nx-s3);
-  padding: var(--nx-s10) var(--nx-s6);
-  border: 1px dashed var(--nx-line-strong);
+  min-height: clamp(260px, 42vh, 460px);
+  padding: var(--nx-s8) var(--nx-s6);
+  border: 1px solid var(--nx-line);
   border-radius: var(--nx-r-lg);
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 0%, rgb(151 71 252 / 0.16), transparent 70%),
+    rgb(255 255 255 / 0.015);
+}
+.nx-empty__text {
+  max-width: 46ch;
+}
+.nx-empty__hints {
+  list-style: none;
+  margin: var(--nx-s3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--nx-s2);
+  text-align: left;
+  width: min(100%, 420px);
+}
+.nx-empty__hints li {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  padding: var(--nx-s3) var(--nx-s4);
+  border-radius: var(--nx-r-md);
+  background: rgb(151 71 252 / 0.07);
+  color: var(--nx-text-muted);
+}
+.nx-empty__hints li svg {
+  color: var(--nx-violet-300);
+  flex: none;
+}
+.nx-empty__action {
+  margin-top: var(--nx-s3);
 }
 .nx-empty__icon {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 20px;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  box-shadow:
+    0 0 0 1px rgb(151 71 252 / 0.3),
+    0 0 32px rgb(151 71 252 / 0.25);
   background: rgb(151 71 252 / 0.12);
   color: var(--nx-violet-300);
   margin-bottom: var(--nx-s2);
@@ -916,7 +952,8 @@ button.nx-item:hover {
 @media (max-width: 640px) {
   .nx-dialog {
     margin: auto 0 0;
-    width: 100vw;
+    width: 100%;
+    max-width: 100%;
   }
   .nx-dialog__panel {
     border-radius: var(--nx-r-xl) var(--nx-r-xl) 0 0;
@@ -995,7 +1032,14 @@ button.nx-item:hover {
   display: flex;
   gap: var(--nx-s6);
   border-bottom: 1px solid var(--nx-line);
+  /* Défilement horizontal sur petit écran, sans barre parasite (le soulignement actif déborde d'1 px). */
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.nx-tabs::-webkit-scrollbar,
+.nx-chips::-webkit-scrollbar {
+  display: none;
 }
 .nx-tabs button {
   position: relative;
@@ -1064,7 +1108,7 @@ button.nx-item:hover {
   align-content: start;
 }
 .nx-page--wide {
-  width: min(100%, 1180px);
+  width: min(100%, 1480px);
 }
 .nx-stack {
   display: grid;
@@ -1731,11 +1775,11 @@ button.nx-item:hover {
   font-weight: 650;
 }
 .nx-stat__value {
-  font-size: var(--nx-fs-xl);
+  /* Montant toujours lisible en entier : la taille s'adapte, jamais de points de suspension. */
+  font-size: clamp(1.25rem, 0.9rem + 0.9vw, var(--nx-fs-xl));
   font-weight: 800;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 .nx-stat__hint {
   color: var(--nx-text-subtle);
@@ -1753,7 +1797,7 @@ button.nx-item:hover {
 .nx-stats {
   display: grid;
   gap: var(--nx-s3);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
 }
 
 .nx-stepper {
@@ -1787,6 +1831,7 @@ button.nx-item:hover {
   display: flex;
   gap: var(--nx-s2);
   overflow-x: auto;
+  overflow-y: hidden;
   padding-bottom: 2px;
   scrollbar-width: none;
 }
@@ -2119,4 +2164,160 @@ button.nx-item:hover {
     monospace;
   letter-spacing: 0.1em;
   text-align: center;
+}
+
+/* ---------------------------------------------------------------- téléphone international (D48) */
+.nx-phone {
+  position: relative;
+}
+.nx-phone__country {
+  background: none;
+  color: inherit;
+  font: inherit;
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 0;
+  min-height: var(--nx-touch);
+  cursor: pointer;
+  border-radius: var(--nx-r-md) 0 0 var(--nx-r-md);
+}
+.nx-phone__country:focus-visible {
+  outline: 2px solid var(--nx-violet);
+  outline-offset: -2px;
+}
+.nx-flag--img {
+  display: block;
+  background: none;
+  object-fit: cover;
+}
+.nx-flag--code {
+  display: grid;
+  place-items: center;
+  background: var(--nx-midnight-700, #2a2145);
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+.nx-phone__picker {
+  position: absolute;
+  z-index: 30;
+  inset-inline: 0;
+  top: calc(100% + 6px);
+  background: var(--nx-midnight-800, #15102a);
+  border: 1px solid var(--nx-line-strong);
+  border-radius: var(--nx-r-md);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.55);
+  padding: var(--nx-s3);
+  max-width: 480px;
+}
+.nx-phone__search {
+  gap: var(--nx-s2);
+  padding-left: var(--nx-s3);
+  min-height: var(--nx-touch);
+}
+.nx-phone__search input {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.nx-phone__list {
+  list-style: none;
+  margin: var(--nx-s2) 0 0;
+  padding: 0;
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.nx-phone__option {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  width: 100%;
+  min-height: var(--nx-touch);
+  padding: 0 var(--nx-s3);
+  background: none;
+  border: 0;
+  border-radius: var(--nx-r-sm, 10px);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nx-phone__option:hover,
+.nx-phone__option:focus-visible {
+  background: rgb(151 71 252 / 0.14);
+  outline: none;
+}
+.nx-phone__option[aria-selected='true'] {
+  background: rgb(151 71 252 / 0.24);
+}
+.nx-phone__name {
+  flex: 1;
+}
+.nx-phone__dial {
+  color: var(--nx-text-muted, #a99fcc);
+  font-variant-numeric: tabular-nums;
+}
+.nx-phone__none {
+  padding: var(--nx-s3);
+  color: var(--nx-text-muted, #a99fcc);
+}
+
+/* Pied de la barre latérale : nom complet sur deux lignes au besoin, jamais tronqué. */
+.nx-sidebar__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.nx-sidebar__who strong {
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+/* Accueil de service : une colonne sur téléphone, deux sur grand écran. */
+.nx-home {
+  display: grid;
+  gap: var(--nx-s5);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .nx-home {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nx-home__wide {
+    grid-column: 1 / -1;
+  }
+}
+/* Boutons d'action : pleine largeur sur téléphone, à leur taille sur ordinateur. */
+.nx-actions {
+  display: grid;
+  gap: var(--nx-s3);
+}
+@media (min-width: 900px) {
+  .nx-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .nx-actions > .nx-btn {
+    width: auto;
+    min-width: 220px;
+  }
+}
+/* Liens secondaires (boîte d'envoi, QR) : discrets, en bas des accueils. */
+.nx-quicklinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-s2);
+  padding-top: var(--nx-s2);
+  border-top: 1px solid var(--nx-line);
+}
+.nx-quicklinks .nx-btn {
+  color: var(--nx-text-muted);
+}
+/* Tablette : indicateurs en 2 × 2 plutôt que 3 + 1. */
+@media (min-width: 600px) and (max-width: 1099px) {
+  .nx-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

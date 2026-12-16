@@ -1,15 +1,13 @@
 // D38 : mot de passe oublié (maquette 042). Trois méthodes : SMS, e-mail vérifié, procédure assistée
 // (lien remis en main propre par un responsable). Code à 6 chiffres : 5 min, usage unique, 5 essais,
 // renvoi après 60 s. La réussite ferme toutes les sessions, sans toucher aux saisies en attente (D21).
-import { DEFAULT_SECURITY_POLICY } from '@noctis/domain';
+import { DEFAULT_SECURITY_POLICY, toE164 } from '@noctis/domain';
 import {
   Banner,
   Button,
   CodeField,
   formatDuration,
-  gnE164,
   Icon,
-  isGnMobile,
   PasswordField,
   PasswordMeter,
   PhoneField,
@@ -194,10 +192,11 @@ export function ForgotScreen() {
     e.preventDefault();
     setTouched(true);
     setError(null);
-    if (!isGnMobile(phone)) return;
+    const e164 = toE164(phone);
+    if (!e164) return;
     setBusy(true);
     try {
-      apply(await api<Started>('/auth/recovery', { body: { phone: gnE164(phone), channel } }));
+      apply(await api<Started>('/auth/recovery', { body: { phone: e164, channel } }));
     } catch (err) {
       setError(errorText(err));
     } finally {

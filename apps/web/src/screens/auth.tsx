@@ -5,15 +5,15 @@ import {
   Checkbox,
   CodeField,
   ConfirmDialog,
+  countryName,
   formatDuration,
-  gnE164,
   Icon,
-  isGnMobile,
   PasswordField,
   PhoneField,
   useCountdown,
   useToast,
 } from '@noctis/ui';
+import { checkPhone, phoneMessage, toE164, type PhoneValue } from '@noctis/domain';
 import { renderSVG } from 'uqr';
 import { useEffect, useRef, useState } from 'react';
 import { ApiFailure, errorText } from '../lib/api.ts';
@@ -34,11 +34,10 @@ const REASONS: Record<string, string> = {
 /** Identifiants gardés en mémoire le temps de saisir le code 2FA (jamais stockés). */
 let pendingMfa: { phone: string; password: string } | null = null;
 
-export function phoneError(national: string, touched: boolean): string | null {
+/** Message d'erreur du numéro, selon les règles du pays choisi (D48). */
+export function phoneError(v: PhoneValue, touched: boolean): string | null {
   if (!touched) return null;
-  if (!national) return 'Saisissez votre numéro de téléphone.';
-  if (!isGnMobile(national)) return 'Numéro guinéen à 9 chiffres, commençant par 6.';
-  return null;
+  return phoneMessage(checkPhone(v), countryName(v.country));
 }
 
 export function LoginScreen() {
@@ -64,14 +63,15 @@ export function LoginScreen() {
     e.preventDefault();
     setTouched(true);
     setError(null);
-    if (!isGnMobile(phone) || !password) return;
+    const e164 = toE164(phone);
+    if (!e164 || !password) return;
     if (!online) {
       setError('Pas de connexion Internet : la connexion avec mot de passe exige le réseau.');
       return;
     }
     setBusy(true);
     try {
-      const t = await s.login({ phone: gnE164(phone), password, borrowed });
+      const t = await s.login({ phone: e164, password, borrowed });
       setPassword('');
       if (t === 'confirm') go('/remplacer-session');
       else if (t.scope === 'mfa_setup') go('/2fa/configurer', { replace: true });
@@ -79,7 +79,7 @@ export function LoginScreen() {
       else go('/apres-connexion', { replace: true });
     } catch (err) {
       if (err instanceof ApiFailure && err.code === 'MFA_REQUIRED') {
-        pendingMfa = { phone: gnE164(phone), password };
+        pendingMfa = { phone: e164, password };
         go('/2fa');
       } else if (err instanceof ApiFailure && err.code === 'TOO_MANY_ATTEMPTS') {
         const sec = Number(err.extra?.['retryAfterSeconds'] ?? 900);

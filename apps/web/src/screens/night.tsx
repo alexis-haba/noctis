@@ -20,7 +20,8 @@ import { go } from '../lib/router.tsx';
 import { fgText, nightTitle, plainName, timeText, useService } from '../lib/service.tsx';
 import { useSync } from '../lib/sync.tsx';
 import { AppShell, useGuard } from './home.tsx';
-import { PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+import { count, firstName, greeting } from '../lib/text.ts';
 
 const ROLE_LABEL: Record<string, string> = {
   owner: 'Patron',
@@ -39,12 +40,12 @@ export function ServiceHomeScreen() {
   const s = useGuard();
   const svc = useService();
   const sync = useSync();
-  const first = plainName(s.me?.displayName ?? '').split(/\s+/)[0] ?? '';
+  const first = firstName(s.me?.displayName ?? '');
   return (
     <AppShell title="Accueil">
       <PageHead
         eyebrow={`${sync.scope?.clubName ?? ''} · ${ROLE_LABEL[svc.snap?.me.role ?? ''] ?? s.roleLine()}`}
-        title={`Bonsoir ${first}`}
+        title={`${greeting()} ${first}`}
       />
       <ViewBanner />
       <PendingStrip types={['night.open', 'shift.open', 'mission.assign']} />
@@ -62,48 +63,54 @@ function HomeBody() {
   const mineTabs = snap.tabs.filter((t) => t.holderId === snap.me.memberId && t.status === 'open');
   const designated = snap.me.missions.includes('opening');
   return (
-    <div className="nx-stack nx-stack--lg">
-      <Card
-        title={n ? nightTitle(n.businessDate) : 'Soirée'}
-        action={
-          n ? <Badge tone="confirmed">En cours</Badge> : <Badge tone="pending">Non ouverte</Badge>
-        }
-      >
-        {n ? (
-          <p className="nx-muted">
-            Ouverte à {timeText(n.openedAt)} {MODE_LABEL[n.openingMode]} (
-            {plainName(n.openedByName)}).
-          </p>
-        ) : (
-          <div className="nx-stack">
-            {designated && (
-              <Banner tone="info" title="Désigné pour cette soirée" icon="key">
-                Vous ouvrez la soirée ; le gérant ouvrira sa caisse à son arrivée.
-              </Banner>
-            )}
-            {snap.caps.openNight || role === 'owner' ? (
-              <Button block size="lg" icon="key" onClick={() => go('/soiree/ouvrir')}>
-                {snap.caps.openNight ? 'Ouvrir la soirée' : 'Préparer l’ouverture'}
-              </Button>
-            ) : (
-              <p className="nx-muted">
-                La soirée n’est pas encore ouverte. Le gérant, ou le serveur désigné, l’ouvre en
-                arrivant.
-              </p>
-            )}
-          </div>
-        )}
-      </Card>
+    <div className="nx-home">
+      {(n || designated || snap.caps.openNight || role === 'owner') && (
+        <Card
+          className="nx-home__wide"
+          title={n ? nightTitle(n.businessDate) : 'Soirée'}
+          action={
+            n ? <Badge tone="confirmed">En cours</Badge> : <Badge tone="pending">Non ouverte</Badge>
+          }
+        >
+          {n ? (
+            <p className="nx-muted">
+              Ouverte à {timeText(n.openedAt)} {MODE_LABEL[n.openingMode]} (
+              {plainName(n.openedByName)}).
+            </p>
+          ) : (
+            <div className="nx-stack">
+              {designated && (
+                <Banner tone="info" title="Désigné pour cette soirée" icon="key">
+                  Vous ouvrez la soirée ; le gérant ouvrira sa caisse à son arrivée.
+                </Banner>
+              )}
+              {snap.caps.openNight || role === 'owner' ? (
+                <Button block size="lg" icon="key" onClick={() => go('/soiree/ouvrir')}>
+                  {snap.caps.openNight ? 'Ouvrir la soirée' : 'Préparer l’ouverture'}
+                </Button>
+              ) : (
+                <p className="nx-muted">Le gérant, ou le serveur désigné, l’ouvre en arrivant.</p>
+              )}
+            </div>
+          )}
+        </Card>
+      )}
+
+      {!n && (
+        <div className="nx-home__wide">
+          <NoNight />
+        </div>
+      )}
 
       {n && role === 'waiter' && (
-        <div className="nx-grid">
+        <>
           <Card title="Service">
-            <div className="nx-stack">
+            <div className="nx-actions">
               <Button block size="lg" icon="cart" onClick={() => go('/commande')}>
                 Nouvelle commande
               </Button>
               <Button variant="secondary" block icon="receipt" onClick={() => go('/commandes')}>
-                Mes factures ouvertes ({mineTabs.length})
+                {count(mineTabs.length, 'facture ouverte', 'factures ouvertes', 'Mes factures')}
               </Button>
             </div>
           </Card>
@@ -119,17 +126,15 @@ function HomeBody() {
                   : undefined
               }
             />
-            <Button
-              variant="secondary"
-              block
-              icon="coins"
-              style={{ marginTop: 16 }}
-              onClick={() => go('/argent')}
-            >
-              Remettre l’argent
-            </Button>
+            {(snap.position?.heldFg ?? 0) > 0 && (
+              <div className="nx-actions" style={{ marginTop: 16 }}>
+                <Button variant="secondary" block icon="coins" onClick={() => go('/argent')}>
+                  Remettre l’argent
+                </Button>
+              </div>
+            )}
           </Card>
-        </div>
+        </>
       )}
 
       {n && (role === 'manager' || role === 'head_manager') && <CounterEntry />}
@@ -145,34 +150,22 @@ function HomeBody() {
               tone="positive"
             />
           </div>
-          <Button
-            variant="secondary"
-            block
-            icon="grid"
-            style={{ marginTop: 16 }}
-            onClick={() => go('/supervision')}
-          >
-            Suivi de la soirée
-          </Button>
+          <div className="nx-actions" style={{ marginTop: 16 }}>
+            <Button variant="secondary" block icon="grid" onClick={() => go('/supervision')}>
+              Suivi de la soirée
+            </Button>
+          </div>
         </Card>
       )}
 
-      <Card title="Envois et QR">
-        <div className="nx-stack">
-          <ListItem
-            icon={<Icon name="cloudUp" />}
-            title="Boîte d’envoi"
-            subtitle="Saisies sur ce téléphone, envoyées, reçues ou à vérifier"
-            onClick={() => go('/envois')}
-          />
-          <ListItem
-            icon={<Icon name="qr" />}
-            title="Lire le QR d’un collègue"
-            subtitle="Transmettre sa saisie quand son téléphone n’a pas de réseau"
-            onClick={() => go('/qr/lire')}
-          />
-        </div>
-      </Card>
+      <nav className="nx-quicklinks nx-home__wide" aria-label="Envois et QR">
+        <Button variant="ghost" icon="cloudUp" onClick={() => go('/envois')}>
+          Boîte d’envoi
+        </Button>
+        <Button variant="ghost" icon="qr" onClick={() => go('/qr/lire')}>
+          Lire le QR d’un collègue
+        </Button>
+      </nav>
     </div>
   );
 }
@@ -192,15 +185,11 @@ function CounterEntry() {
         <p className="nx-muted">
           {c?.name ?? 'Comptoir'} · ouverte à {c?.shift ? timeText(c.shift.openedAt) : '—'}
         </p>
-        <Button
-          block
-          size="lg"
-          icon="register"
-          style={{ marginTop: 16 }}
-          onClick={() => go('/comptoir')}
-        >
-          Aller au comptoir
-        </Button>
+        <div className="nx-actions" style={{ marginTop: 16 }}>
+          <Button block size="lg" icon="register" onClick={() => go('/comptoir')}>
+            Aller au comptoir
+          </Button>
+        </div>
       </Card>
     );
   }
@@ -232,19 +221,21 @@ function CounterEntry() {
         {free.length === 0 ? (
           <Banner tone="pending" title="Tous les comptoirs sont tenus" />
         ) : (
-          free.map((c) => (
-            <Button
-              key={c.id}
-              block
-              size="lg"
-              icon="register"
-              busy={busy}
-              disabled={waiting || !snap.caps.openShift}
-              onClick={() => void open(c.id)}
-            >
-              Ouvrir ma caisse · {c.name}
-            </Button>
-          ))
+          <div className="nx-actions">
+            {free.map((c) => (
+              <Button
+                key={c.id}
+                block
+                size="lg"
+                icon="register"
+                busy={busy}
+                disabled={waiting || !snap.caps.openShift}
+                onClick={() => void open(c.id)}
+              >
+                Ouvrir ma caisse · {c.name}
+              </Button>
+            ))}
+          </div>
         )}
       </div>
     </Card>

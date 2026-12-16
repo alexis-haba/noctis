@@ -176,4 +176,4 @@ export const nightTitle = (businessDate: string) => {
   const month = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' }).format(next);
   return `Nuit du ${day(d)} au ${day(next)} ${month}`;
 };
-export const plainName = (n: string) => n.replace(/\s*\(fictif\)/, '');
+export { plainName } from './text.ts';

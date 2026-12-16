@@ -1,0 +1,197 @@
+{
+  "when": "2026-12-16T14:53:50.510Z",
+  "shots": [
+    {
+      "file": "V-01-connexion-numero-colle-ordinateur.png",
+      "title": "Connexion : +224 collé, séparé automatiquement · ordinateur"
+    },
+    {
+      "file": "V-02-connexion-choix-pays-ordinateur.png",
+      "title": "Connexion : recherche du pays · ordinateur"
+    },
+    {
+      "file": "V-01-connexion-numero-colle-tablette.png",
+      "title": "Connexion : +224 collé, séparé automatiquement · tablette"
+    },
+    {
+      "file": "V-02-connexion-choix-pays-tablette.png",
+      "title": "Connexion : recherche du pays · tablette"
+    },
+    {
+      "file": "V-01-connexion-numero-colle-telephone.png",
+      "title": "Connexion : +224 collé, séparé automatiquement · telephone"
+    },
+    {
+      "file": "V-02-connexion-choix-pays-telephone.png",
+      "title": "Connexion : recherche du pays · telephone"
+    },
+    {
+      "file": "V-03-patron-accueil-ordinateur.png",
+      "title": "Patronne : accueil · ordinateur"
+    },
+    {
+      "file": "V-03-patron-accueil-tablette.png",
+      "title": "Patronne : accueil · tablette"
+    },
+    {
+      "file": "V-03-patron-accueil-telephone.png",
+      "title": "Patronne : accueil · telephone"
+    },
+    {
+      "file": "V-04-patron-supervision-ordinateur.png",
+      "title": "Patronne : supervision de la soirée · ordinateur"
+    },
+    {
+      "file": "V-04-patron-supervision-tablette.png",
+      "title": "Patronne : supervision de la soirée · tablette"
+    },
+    {
+      "file": "V-04-patron-supervision-telephone.png",
+      "title": "Patronne : supervision de la soirée · telephone"
+    },
+    {
+      "file": "V-05-patron-salle-ordinateur.png",
+      "title": "Patronne : salle, une table VIP · ordinateur"
+    },
+    {
+      "file": "V-05-patron-salle-tablette.png",
+      "title": "Patronne : salle, une table VIP · tablette"
+    },
+    {
+      "file": "V-05-patron-salle-telephone.png",
+      "title": "Patronne : salle, une table VIP · telephone"
+    },
+    {
+      "file": "V-06-gerant-comptoir-ordinateur.png",
+      "title": "Gérant : comptoir, commandes nouvelles · ordinateur"
+    },
+    {
+      "file": "V-06-gerant-comptoir-tablette.png",
+      "title": "Gérant : comptoir, commandes nouvelles · tablette"
+    },
+    {
+      "file": "V-06-gerant-comptoir-telephone.png",
+      "title": "Gérant : comptoir, commandes nouvelles · telephone"
+    },
+    {
+      "file": "V-07-gerant-comptoir-toutes-ordinateur.png",
+      "title": "Gérant : comptoir, toutes les commandes · ordinateur"
+    },
+    {
+      "file": "V-07-gerant-comptoir-toutes-tablette.png",
+      "title": "Gérant : comptoir, toutes les commandes · tablette"
+    },
+    {
+      "file": "V-07-gerant-comptoir-toutes-telephone.png",
+      "title": "Gérant : comptoir, toutes les commandes · telephone"
+    },
+    {
+      "file": "V-08-gerant-remises-argent-ordinateur.png",
+      "title": "Gérant : remises d’argent · ordinateur"
+    },
+    {
+      "file": "V-08-gerant-remises-argent-tablette.png",
+      "title": "Gérant : remises d’argent · tablette"
+    },
+    {
+      "file": "V-08-gerant-remises-argent-telephone.png",
+      "title": "Gérant : remises d’argent · telephone"
+    },
+    {
+      "file": "V-09-gerant-vente-directe-ordinateur.png",
+      "title": "Gérant : vente directe · ordinateur"
+    },
+    {
+      "file": "V-09-gerant-vente-directe-tablette.png",
+      "title": "Gérant : vente directe · tablette"
+    },
+    {
+      "file": "V-09-gerant-vente-directe-telephone.png",
+      "title": "Gérant : vente directe · telephone"
+    },
+    {
+      "file": "V-10-serveur-accueil-ordinateur.png",
+      "title": "Serveur : accueil · ordinateur"
+    },
+    {
+      "file": "V-10-serveur-accueil-tablette.png",
+      "title": "Serveur : accueil · tablette"
+    },
+    {
+      "file": "V-10-serveur-accueil-telephone.png",
+      "title": "Serveur : accueil · telephone"
+    },
+    {
+      "file": "V-11-serveur-commandes-ordinateur.png",
+      "title": "Serveur : mes factures · ordinateur"
+    },
+    {
+      "file": "V-11-serveur-commandes-tablette.png",
+      "title": "Serveur : mes factures · tablette"
+    },
+    {
+      "file": "V-11-serveur-commandes-telephone.png",
+      "title": "Serveur : mes factures · telephone"
+    },
+    {
+      "file": "V-12-serveur-facture-ordinateur.png",
+      "title": "Serveur : détail d’une facture · ordinateur"
+    },
+    {
+      "file": "V-12-serveur-facture-tablette.png",
+      "title": "Serveur : détail d’une facture · tablette"
+    },
+    {
+      "file": "V-12-serveur-facture-telephone.png",
+      "title": "Serveur : détail d’une facture · telephone"
+    },
+    {
+      "file": "V-13-serveur-argent-ordinateur.png",
+      "title": "Serveur : argent · ordinateur"
+    },
+    {
+      "file": "V-13-serveur-argent-tablette.png",
+      "title": "Serveur : argent · tablette"
+    },
+    {
+      "file": "V-13-serveur-argent-telephone.png",
+      "title": "Serveur : argent · telephone"
+    },
+    {
+      "file": "V-14-serveur-nouvelle-commande-ordinateur.png",
+      "title": "Serveur : choix de la table · ordinateur"
+    },
+    {
+      "file": "V-14-serveur-nouvelle-commande-tablette.png",
+      "title": "Serveur : choix de la table · tablette"
+    },
+    {
+      "file": "V-14-serveur-nouvelle-commande-telephone.png",
+      "title": "Serveur : choix de la table · telephone"
+    },
+    {
+      "file": "V-15-vide-accueil-ordinateur.png",
+      "title": "Écran sans données : accueil sans soirée · ordinateur"
+    },
+    {
+      "file": "V-15-vide-accueil-tablette.png",
+      "title": "Écran sans données : accueil sans soirée · tablette"
+    },
+    {
+      "file": "V-15-vide-accueil-telephone.png",
+      "title": "Écran sans données : accueil sans soirée · telephone"
+    },
+    {
+      "file": "V-16-vide-commandes-ordinateur.png",
+      "title": "Écran sans données : aucune facture · ordinateur"
+    },
+    {
+      "file": "V-16-vide-commandes-tablette.png",
+      "title": "Écran sans données : aucune facture · tablette"
+    },
+    {
+      "file": "V-16-vide-commandes-telephone.png",
+      "title": "Écran sans données : aucune facture · telephone"
+    }
+  ]
+}

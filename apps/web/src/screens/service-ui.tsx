@@ -1,5 +1,5 @@
 // Briques communes des écrans de service (Lot 1).
-import { Banner, Button, EmptyState, Skeleton, StatePill } from '@noctis/ui';
+import { Banner, Button, EmptyState, Skeleton, StatePill, type IconName } from '@noctis/ui';
 import type { OpView } from '@noctis/sync';
 import type { ReactNode } from 'react';
 import { go } from '../lib/router.tsx';
@@ -105,11 +105,37 @@ export function WithSnap({ children }: { children: (ready: true) => ReactNode })
   return <>{children(true)}</>;
 }
 
+/** Ce que chaque rôle pourra faire une fois la soirée ouverte (écrans sans données). */
+const NIGHT_HINTS: Record<string, { icon: IconName; text: string }[]> = {
+  waiter: [
+    { icon: 'table', text: 'Prendre les commandes par table, même sur une table occupée' },
+    { icon: 'coins', text: 'Encaisser vos clients et suivre leurs factures' },
+    { icon: 'wallet', text: 'Remettre l’argent au gérant, suivi jusqu’à son comptage' },
+  ],
+  manager: [
+    { icon: 'register', text: 'Ouvrir votre caisse et recevoir les commandes en direct' },
+    { icon: 'bottle', text: 'Accepter, remettre et vendre directement au comptoir' },
+    { icon: 'coins', text: 'Compter l’argent remis par les serveurs' },
+  ],
+  owner: [
+    { icon: 'grid', text: 'Suivre les ventes et l’argent de chaque comptoir' },
+    { icon: 'users', text: 'Voir ce que détient chaque serveur' },
+    { icon: 'alert', text: 'Examiner les écarts et les annulations' },
+  ],
+};
+
 export function NoNight({ action }: { action?: ReactNode }) {
+  const svc = useService();
+  const role = svc.snap?.me.role ?? 'waiter';
+  const key = role === 'head_manager' ? 'manager' : role === 'partner' ? 'owner' : role;
   return (
-    <EmptyState icon="clock" title="Soirée non ouverte">
-      Les commandes s’ouvrent avec la soirée.
-      {action && <div style={{ marginTop: 16 }}>{action}</div>}
+    <EmptyState
+      icon="clock"
+      title="Soirée non ouverte"
+      hints={NIGHT_HINTS[key] ?? NIGHT_HINTS['waiter'] ?? []}
+      {...(action ? { action } : {})}
+    >
+      Tout s’active à l’ouverture de la soirée. Pendant la soirée, vous pourrez :
     </EmptyState>
   );
 }

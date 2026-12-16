@@ -58,15 +58,28 @@ export async function tableSave(ctx: OpContext, p: Payload<'table.save'>): Promi
       'SELECT id FROM club.vip_section WHERE club_id = $1 AND area_id = $2 ORDER BY name LIMIT 1',
       [ctx.clubId, p.areaId],
     );
-    vipSection =
-      s[0]?.id ??
-      (
+    vipSection = s[0]?.id ?? null;
+    if (!vipSection) {
+      vipSection = (
         await ctx.one<{ id: string }>(
           `INSERT INTO club.vip_section (club_id, area_id, name) VALUES ($1, $2, $3) RETURNING id`,
           [ctx.clubId, p.areaId, `VIP · ${area.name}`],
           'Carré VIP',
         )
       ).id;
+      // D49 (proposition) : un nouveau carré VIP reprend le tarif VIP en vigueur dans l'établissement
+      // (le plus récent par format), pour qu'une table VIP ne soit jamais vendue au tarif général par
+      // oubli. Le tarif propre du carré se règle ensuite dans le catalogue (nouvelles lignes de prix).
+      await ctx.c.query(
+        `INSERT INTO club.price (club_id, sale_format_id, vip_section_id, price_fg, zero_reason, valid_from, set_by)
+         SELECT DISTINCT ON (p.sale_format_id) p.club_id, p.sale_format_id, $2, p.price_fg, p.zero_reason, $3, $4
+           FROM club.price p
+          WHERE p.club_id = $1 AND p.vip_section_id IS NOT NULL AND p.vip_section_id <> $2
+            AND p.valid_from <= $3
+          ORDER BY p.sale_format_id, p.valid_from DESC, p.created_at DESC`,
+        [ctx.clubId, vipSection, ctx.at, ctx.env.memberId],
+      );
+    }
   }
   const r = await ctx.c.query<{ created: boolean }>(
     `INSERT INTO club.venue_table (club_id, id, area_id, vip_section_id, label, capacity, active)

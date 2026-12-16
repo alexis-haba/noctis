@@ -407,6 +407,34 @@ describe('D46 — espaces et tables', () => {
     ]);
   });
 
+  it('chaque espace a ses tables ordinaires et VIP ; un nouveau carré VIP reprend le tarif VIP (D49)', async () => {
+    const salle = club.areas.find((a) => a.name === 'Salle')!;
+    const tableId = newId();
+    await ok(
+      app,
+      gp.op('table.save', {
+        tableId,
+        areaId: salle.id,
+        label: 'S-VIP1',
+        capacity: 6,
+        vip: true,
+        active: true,
+      }),
+    );
+    const inSalle = await sql<{ vip: number; plain: number }>(
+      admin,
+      `SELECT count(*) FILTER (WHERE vip_section_id IS NOT NULL)::int AS vip,
+              count(*) FILTER (WHERE vip_section_id IS NULL)::int AS plain
+         FROM club.venue_table WHERE club_id = $1 AND area_id = $2`,
+      [club.id, salle.id],
+    );
+    expect(inSalle[0]?.vip).toBe(1);
+    expect(inSalle[0]?.plain).toBeGreaterThan(0);
+    const o = await order(w1, { tabId: newId(), isNew: true, tableId }, 'skol', 1);
+    const lines = o.r.result['lines'] as { unitPriceFg: number }[];
+    expect(lines[0]?.unitPriceFg).toBe(product(club, 'skol').vipPriceFg);
+  });
+
   it('une table qui porte une facture ouverte ne se désactive pas ; une table inactive ne prend pas de commande', async () => {
     const r = await apply(
       app,

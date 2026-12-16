@@ -59,6 +59,8 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D45 | QR signé, code de secours de 8 caractères, QR plein écran et découpé ; un code seul n'autorise jamais d'opération financière | ✅ | 2026-12-15 |
 | D46 | Espaces et tables (ordinaires, VIP) anticipés au Lot 1 ; plusieurs factures et serveurs par table | ✅ | 2026-12-15 |
 | D47 | Appareils de démonstration : grand écran du gérant, téléphones des serveurs, double format du patron | ✅ | 2026-12-15 |
+| D48 | Téléphones internationaux : indicatif détecté, pays changé sans ambiguïté, E.164 unique, Guinée par défaut | ✅ | 2026-12-16 |
+| D49 | Tarif d'un nouveau carré VIP : reprise du tarif VIP en vigueur | 🟡 | 2026-12-16 |
 
 ---
 
@@ -480,3 +482,23 @@ Restent au Lot 2 : réservations, acomptes VIP (D7), prix par espace, plan graph
 - **Patron** : les deux formats (téléphone et grand écran).
 
 Chaque écran métier du Lot 1 est donc conçu et vérifié dans les deux formats (téléphone 390 px et grand écran 1440 px), sauf la prise de commande, conçue d'abord pour le téléphone.
+
+## Décisions du 16/12/2026 (retours des premiers essais du fondateur)
+
+### D48 · Numéros de téléphone internationaux ✅
+Demandé par le fondateur le 16/12/2026. Un seul composant pour tous les formulaires (connexion, activation, invitations, récupération du compte, configuration des établissements) :
+- le pays et le numéro national sont **séparés automatiquement** à la frappe, au collage et au remplissage automatique (`+224 600…`, `00224…`, `(+224) 600.00.00.04`, `224600…` sans « + », `011…` depuis l'Amérique du Nord) ;
+- un autre indicatif **change le pays** s'il est sans ambiguïté. Pour un indicatif partagé (+1, +7, +44…), le numéro tranche quand il le peut (Toronto → Canada) ; sinon on garde le pays choisi s'il partage l'indicatif, ou bien le pays principal ;
+- **formatage progressif** et **validation propres à chaque pays** (plans de numérotation mobile de libphonenumber, données embarquées : tout fonctionne **hors ligne**). Les zéros significatifs sont conservés, seuls les préfixes nationaux de numérotation sont retirés ;
+- **enregistrement unique au format E.164** ;
+- recherche du pays par **nom** (accents ignorés), **indicatif** ou **code** ; drapeaux en images (Windows n'affiche pas les drapeaux emoji) ; **Guinée par défaut** à la première utilisation, puis le pays du dernier numéro utilisé sur l'appareil.
+
+Les numéros fictifs du Super Admin (`+22469900000x`, hors plan mobile guinéen) deviennent `+22460090000x`.
+
+### D49 · Tarif d'un nouveau carré VIP 🟡 (proposition)
+Une table VIP peut être créée dans n'importe quel espace (D46). Elle rejoint alors le carré VIP de cet espace, créé au besoin. Or le tarif VIP est porté par chaque carré (S34 : carré VIP > espace > général). Un carré nouveau n'aurait donc aucun prix VIP, et ses tables seraient vendues **au tarif général sans que personne s'en aperçoive**.
+
+**Proposition (appliquée provisoirement) :** un nouveau carré VIP reprend le **tarif VIP en vigueur** dans l'établissement (le plus récent par format). Ce sont de nouvelles lignes de prix, datées et attribuées à l'auteur. Le gérant principal ou le patron peut ensuite fixer un tarif propre au carré dans le catalogue (étape 1.7).
+
+**Alternative :** un tarif VIP unique pour tout l'établissement, quel que soit le carré. C'est plus simple, mais on ne peut plus différencier un carré « rooftop » d'un carré « salle ».
+

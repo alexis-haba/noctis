@@ -233,57 +233,6 @@ export function PasswordField(props: Omit<TextFieldProps, 'type' | 'end'>) {
   );
 }
 
-/** Numéro guinéen : 9 chiffres nationaux (6XX XX XX XX), valeur renvoyée au format E.164 (+224…). */
-export function formatGnNational(digits: string): string {
-  const d = digits.replace(/\D/g, '').slice(0, 9);
-  return [d.slice(0, 3), d.slice(3, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean).join(' ');
-}
-export const gnE164 = (national: string) => `+224${national.replace(/\D/g, '')}`;
-export const isGnMobile = (national: string) => /^6[0-9]{8}$/.test(national.replace(/\D/g, ''));
-
-export function PhoneField({
-  label = 'Numéro de téléphone',
-  value,
-  onValue,
-  error,
-  hint,
-  autoFocus,
-  id,
-}: {
-  label?: ReactNode;
-  value: string;
-  onValue: (national: string) => void;
-  error?: string | null | undefined;
-  hint?: ReactNode;
-  autoFocus?: boolean;
-  id?: string;
-}) {
-  const auto = useId();
-  const fid = id ?? auto;
-  return (
-    <FieldShell label={label} icon="phone" hint={hint} error={error} id={fid}>
-      <div className="nx-input" data-invalid={error ? 'true' : undefined}>
-        <span className="nx-input__prefix" aria-label="Guinée, indicatif +224">
-          <span className="nx-flag" aria-hidden />
-          <span aria-hidden>+224</span>
-        </span>
-        <input
-          id={fid}
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel-national"
-          placeholder="6XX XX XX XX"
-          value={formatGnNational(value)}
-          onChange={(e) => onValue(e.target.value.replace(/\D/g, '').slice(0, 9))}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${fid}-err` : hint ? `${fid}-hint` : undefined}
-          autoFocus={autoFocus}
-        />
-      </div>
-    </FieldShell>
-  );
-}
-
 /** Code à 6 chiffres (2FA, code d'invitation chiffré) : un seul champ, clavier numérique du téléphone. */
 export function CodeField({
   label,
@@ -699,11 +648,14 @@ export function EmptyState({
   title,
   children,
   action,
+  hints,
 }: {
   icon?: IconName;
   title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
+  /** Ce qui deviendra possible (« Pendant la soirée, vous pourrez… »). */
+  hints?: readonly { icon: IconName; text: ReactNode }[];
 }) {
   return (
     <div className="nx-empty">
@@ -711,8 +663,18 @@ export function EmptyState({
         <Icon name={icon} />
       </span>
       <h3 className="nx-h2">{title}</h3>
-      {children && <p className="nx-muted">{children}</p>}
-      {action}
+      {children && <p className="nx-muted nx-empty__text">{children}</p>}
+      {hints && hints.length > 0 && (
+        <ul className="nx-empty__hints">
+          {hints.map((h, i) => (
+            <li key={i}>
+              <Icon name={h.icon} size={20} />
+              <span>{h.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {action && <div className="nx-empty__action">{action}</div>}
     </div>
   );
 }

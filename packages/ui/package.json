@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@noctis/domain": "workspace:*",
+    "country-flag-icons": "1.6.20",
     "react": "19.3.1"
   },
   "devDependencies": {

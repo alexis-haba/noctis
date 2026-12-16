@@ -3,6 +3,7 @@
 //   Avant la création du PIN, il vit seulement dans l'onglet (sessionStorage).
 // - Téléphone emprunté : rien n'est mémorisé (mémoire seulement), pas de PIN, fin avec la soirée.
 // - Une seule session par compte : SESSION_REPLACED mène à l'écran « Session remplacée ».
+import { DEFAULT_COUNTRY, fromE164, type PhoneValue } from '@noctis/domain';
 import { DEFAULT_SECURITY_POLICY } from '@noctis/domain';
 import { DeviceVault, type VaultRecord } from '@noctis/sync';
 import {
@@ -113,7 +114,12 @@ export function useSession(): Ctx {
   return c;
 }
 
-export const lastPhone = () => localStorage.getItem(LAST_PHONE) ?? '';
+/** Dernier numéro utilisé sur ce téléphone (E.164 ; ancien format : chiffres guinéens nationaux). */
+export function lastPhone(): PhoneValue {
+  const v = localStorage.getItem(LAST_PHONE) ?? '';
+  if (!v) return { country: DEFAULT_COUNTRY, national: '' };
+  return v.startsWith('+') ? fromE164(v) : { country: 'GN', national: v };
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>(empty);
@@ -276,7 +282,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const afterLogin = useCallback(
     async (tokens: Tokens, o: { phone: string; borrowed: boolean; isPlatform: boolean }) => {
       reportNetwork(true);
-      if (!o.borrowed) localStorage.setItem(LAST_PHONE, o.phone.replace('+224', ''));
+      if (!o.borrowed) localStorage.setItem(LAST_PHONE, o.phone);
       setKey(null);
       setReplaced(tokens.replacedOtherDevice === true);
       const isPlatform = o.isPlatform || tokens.scope === 'mfa_setup';

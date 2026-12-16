@@ -1,13 +1,11 @@
 // Activation par invitation (maquettes 042, 164), création du PIN (042), déverrouillage par PIN (162).
-import { DEFAULT_SECURITY_POLICY } from '@noctis/domain';
+import { DEFAULT_COUNTRY, DEFAULT_SECURITY_POLICY, toE164, type PhoneValue } from '@noctis/domain';
 import {
   Avatar,
   Badge,
   Banner,
   Button,
-  gnE164,
   Icon,
-  isGnMobile,
   PasswordField,
   PasswordMeter,
   PhoneField,
@@ -23,6 +21,7 @@ import { go, useRoute } from '../lib/router.tsx';
 import { useSession } from '../lib/session.tsx';
 import { phoneError } from './auth.tsx';
 import { AuthLayout, SessionNote } from './layout.tsx';
+import { firstName, greeting } from '../lib/text.ts';
 
 interface Preview {
   clubName: string;
@@ -53,7 +52,7 @@ export function ActivateScreen() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [checking, setChecking] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState<PhoneValue>({ country: DEFAULT_COUNTRY, national: '' });
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState(false);
@@ -95,18 +94,14 @@ export function ActivateScreen() {
     e.preventDefault();
     setTouched(true);
     setError(null);
-    if (
-      password.length < min ||
-      confirm !== password ||
-      (preview?.phoneRequired && !isGnMobile(phone))
-    )
+    if (password.length < min || confirm !== password || (preview?.phoneRequired && !toE164(phone)))
       return;
     setBusy(true);
     try {
       await s.activate({
         invitationToken: code.trim(),
         password,
-        ...(preview?.phoneRequired ? { phone: gnE164(phone) } : {}),
+        ...(preview?.phoneRequired ? { phone: toE164(phone) ?? '' } : {}),
       });
       go('/pin/creer', { replace: true });
     } catch (err) {
@@ -161,7 +156,7 @@ export function ActivateScreen() {
       </AuthLayout>
     );
 
-  const first = (preview.displayName ?? '').replace(/\s*\(fictif\)/, '').split(/\s+/)[0] ?? '';
+  const first = firstName(preview.displayName ?? '');
   return (
     <AuthLayout back="/connexion" foot={<SessionNote />}>
       <header className="nx-stack nx-center" style={{ justifyItems: 'center' }}>
@@ -169,7 +164,11 @@ export function ActivateScreen() {
         <Badge tone="violet" icon="building">
           {preview.clubName}
         </Badge>
-        {first && <p className="nx-h2">Bonjour {first}</p>}
+        {first && (
+          <p className="nx-h2">
+            {greeting()} {first}
+          </p>
+        )}
       </header>
       <dl className="nx-kv nx-card">
         <dt>Rôle</dt>

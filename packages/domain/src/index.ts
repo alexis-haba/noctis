@@ -9,6 +9,7 @@ export * from './time.ts';
 export * from './stock.ts';
 export * from './cash.ts';
 export * from './tab.ts';
+export * from './phone.ts';
 export * as cost from './cost.ts';
 export * from './ids.ts';
 export * from './approval.ts';
