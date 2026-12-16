@@ -1,0 +1,142 @@
+{
+  "when": "2026-12-16T15:28:16.008Z",
+  "ok": true,
+  "outOfScope": [
+    "Changement de table d’un client avec une facture ouverte : S18, Lot 2",
+    "Encaissement centralisé de plusieurs comptoirs : S63, formule Pro, Lot 7.1"
+  ],
+  "steps": [
+    "Point de départ : soirée précédente terminée, stock vérifié (Hennessy au Bar 1 : 2)",
+    "Sept appareils connectés : 3 gérants (2 grands écrans, 1 tablette), 3 serveurs, la patronne",
+    "✔ 1. Soirée ouverte par le gérant principal",
+    "✔ 1. Trois caisses ouvertes (Bar 1, Bar 2, Bar 3), trois gérants",
+    "✔ 2. Une facture, deux comptoirs, deux gérants (chacun sa part)",
+    "✔ 3. Accord du titulaire pour un serveur, refus motivé pour l’autre ; chaque commande garde son serveur",
+    "✔ 3. T12 porte deux factures (la facture partagée et la facture distincte)",
+    "✔ 4. Le Bar 1 a encaissé ses seules boissons ; les autres comptoirs restent dus (D6)",
+    "✔ 5. Paiement partiel enregistré, reste dû 80000 FG",
+    "✔ 6. Deux commandes identiques, deux identifiants distincts",
+    "✔ 7. Rupture : la commande est refusée avec un motif, puis servie au Bar 2",
+    "✔ 8. Annulation avant remise : 1 bouteille libérée, 1 toujours réservée",
+    "✔ 9. La déconnexion avertit de l’argent détenu puis en transit ; rien n’est perdu",
+    "✔ 10. Commande hors ligne reçue, refusée avec motif (stock épuisé) : aucune sortie de stock",
+    "✔ 11. Commande de 3 lignes : un seul QR compact (589 caractères)",
+    "✔ 11. Déclaration reçue avant la saisie : en attente, rien d’encaissé",
+    "✔ 11. Saisie signée arrivée : déclaration rapprochée",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "L1B-01-gerant-bar3-tablette.png",
+      "title": "Gérant du Bar 3 sur tablette : caisse ouverte"
+    },
+    {
+      "file": "L1B-02a-choix-du-comptoir.png",
+      "title": "Serveur : trois caisses ouvertes, choix du comptoir"
+    },
+    {
+      "file": "L1B-02b-bar1-sa-part.png",
+      "title": "Bar 1 : seule sa commande de T12 apparaît (Skol)"
+    },
+    {
+      "file": "L1B-02c-bar2-sa-part.png",
+      "title": "Bar 2 : sa commande de T12 (Guinness), autre gérant"
+    },
+    {
+      "file": "L1B-03a-demande-envoyee.png",
+      "title": "Serveur 2 : demande d’ajout envoyée au titulaire"
+    },
+    {
+      "file": "L1B-03b-titulaire-recoit-la-demande.png",
+      "title": "Titulaire : accord explicite demandé"
+    },
+    {
+      "file": "L1B-03c-accord-recu.png",
+      "title": "Serveur 2 : accord reçu, ajout possible"
+    },
+    {
+      "file": "L1B-03d-refus-facture-distincte.png",
+      "title": "Serveur 3 : refus motivé, il ouvre sa facture"
+    },
+    {
+      "file": "L1B-03e-facture-trois-comptoirs.png",
+      "title": "Facture partagée : 3 comptoirs, 2 serveurs tracés"
+    },
+    {
+      "file": "L1B-04a-bar1-encaisse-sa-part.png",
+      "title": "Bar 1 : encaisse sa part ; le reste aux Bars 2 et 3"
+    },
+    {
+      "file": "L1B-05a-paiement-partiel.png",
+      "title": "Serveur : paiement partiel de 30 000 FG"
+    },
+    {
+      "file": "L1B-05b-reste-du.png",
+      "title": "Facture : réglée en partie, reste dû"
+    },
+    {
+      "file": "L1B-06a-commande-identique.png",
+      "title": "Commande identique en attente : confirmation explicite"
+    },
+    {
+      "file": "L1B-07a-rupture-au-comptoir.png",
+      "title": "Bar 1 : stock réservé par la commande précédente"
+    },
+    {
+      "file": "L1B-07b-serveur-refus-rupture.png",
+      "title": "Serveur 3 : refus motivé (rupture au Bar 1)"
+    },
+    {
+      "file": "L1B-07c-rupture-visible.png",
+      "title": "Serveur 3 : rupture visible au Bar 1"
+    },
+    {
+      "file": "L1B-08a-annulation-avant-remise.png",
+      "title": "Bar 1 : annulation d’une ligne acceptée, non remise"
+    },
+    {
+      "file": "L1B-09a-deconnexion-argent-a-remettre.png",
+      "title": "Avant de se déconnecter : argent à remettre"
+    },
+    {
+      "file": "L1B-09b-deconnexion-argent-en-transit.png",
+      "title": "Après la remise : argent en transit à son nom"
+    },
+    {
+      "file": "L1B-10a-hors-ligne-stock-perime.png",
+      "title": "Serveur 3 hors ligne : stock d’avant l’épuisement"
+    },
+    {
+      "file": "L1B-10b-commande-hors-ligne-epuisee.png",
+      "title": "Bar 2 : commande hors ligne, Moët épuisé entre-temps"
+    },
+    {
+      "file": "L1B-10c-serveur-informe.png",
+      "title": "Serveur 3 : informé du refus, avec le motif"
+    },
+    {
+      "file": "L1B-11a-qr-unique.png",
+      "title": "Un seul QR signé (NX2) et son code de secours"
+    },
+    {
+      "file": "L1B-11b-declaration-par-code.png",
+      "title": "Gérant hors ligne : déclaration par code (aucun effet)"
+    },
+    {
+      "file": "L1B-11c-declaration-rapprochee.png",
+      "title": "Déclaration rapprochée de la saisie signée"
+    },
+    {
+      "file": "L1B-12a-supervision-trois-comptoirs.png",
+      "title": "Patronne : supervision, trois comptoirs"
+    },
+    {
+      "file": "L1B-12b-supervision-serveurs.png",
+      "title": "Patronne : ventes et argent par serveur"
+    },
+    {
+      "file": "L1B-12c-salle-t12.png",
+      "title": "Patronne : T12, deux factures dont une partagée"
+    }
+  ]
+}

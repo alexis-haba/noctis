@@ -134,13 +134,13 @@ export interface SyncResponse {
 // ---------------------------------------------------------------- QR signé
 export const QR_PREFIX = 'NX1:';
 
-/** Opération signée → texte du QR (préfixe de version + JSON en base64url). */
-export function encodeQr(op: SignedOp): string {
+/** Opération signée → QR `NX1:` (JSON en base64url). Toujours lu ; écrit seulement en repli de `NX2:`. */
+export function encodeQr1(op: SignedOp): string {
   return QR_PREFIX + toB64url(new TextEncoder().encode(JSON.stringify(op)));
 }
 
 /** Texte lu → opération signée, ou null si ce n'est pas un QR NOCTIS valide (la signature se vérifie à part). */
-export function decodeQr(text: string): SignedOp | null {
+export function decodeQr1(text: string): SignedOp | null {
   const t = text.trim();
   if (!t.startsWith(QR_PREFIX)) return null;
   try {

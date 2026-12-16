@@ -462,14 +462,14 @@ try {
   const opId = paramOf(w1, 'id');
   const qrText = (await w1.locator('[data-qr]').first().getAttribute('data-qr')) ?? '';
   const rescue = (await w1.locator('[data-rescue]').first().getAttribute('data-rescue')) ?? '';
-  check(qrText.startsWith('NX1:'), '12. QR signé de la commande affiché');
+  check(qrText.startsWith('NX2:'), '12. QR signé compact (NX2) de la commande affiché');
   check(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(rescue), `Code de secours affiché (${rescue})`);
   await shot(w1, 'L1-12b-qr-et-code-de-secours', 'QR signé et code de secours (D45)');
   await w1.getByRole('button', { name: 'Agrandir en plein écran' }).click();
   await shot(w1, 'L1-12c-qr-plein-ecran', 'QR en plein écran, lisible dans le noir', false);
   await w1.keyboard.press('Escape');
   await nav(gp, '/qr/lire');
-  await gp.getByLabel('Contenu (commence par NX1:)').fill(qrText);
+  await gp.getByLabel('Contenu (commence par NX2: ou NX1:)').fill(qrText);
   await gp.getByRole('button', { name: 'Vérifier et récupérer' }).click();
   await gp.getByText('Saisie récupérée').first().waitFor({ timeout: T });
   await shot(gp, 'L1-12d-gerant-lit-le-qr', 'Gérant hors ligne : QR vérifié, commande récupérée');

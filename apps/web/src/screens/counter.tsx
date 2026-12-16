@@ -2,7 +2,7 @@
 // Recevoir, accepter (réservation, D16) ou refuser avec motif, remettre (sortie au coût figé, D17), encaisser
 // le client au comptoir, compter une remise d'argent (D6 : écart examiné, jamais effacé), valider ou refuser
 // une demande d'annulation quand on est le gérant d'origine (S19). Le moteur revérifie chaque droit.
-import { allocatePayment, changeDue, fg } from '@noctis/domain';
+import { allocatePayment, changeDue, fg, tabTotals } from '@noctis/domain';
 import {
   displayPrice,
   type CancelRequestView,
@@ -261,6 +261,19 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
   const lines = linesOf(snap, order);
   const tab = snap.tabs.find((t) => t.id === order.tabId) ?? null;
   const tabAllLines = tab ? snap.lines.filter((l) => l.tabId === tab.id) : [];
+  // D6 (Standard) : le comptoir n'encaisse que la part de ses propres lignes ; le reste se règle aux autres
+  // comptoirs, ou auprès du serveur. L'encaissement centralisé relève de la formule Pro (Lot 7.1).
+  const myCounter = snap.myShift?.counterId;
+  const ownLines = tabAllLines.filter((l) => l.counterId === myCounter);
+  const ownDue = tabTotals(ownLines).dueFg;
+  const othersDue = tab ? tab.dueFg - ownDue : 0;
+  const otherNames = [
+    ...new Set(
+      tabAllLines
+        .filter((l) => l.counterId !== myCounter && tabTotals([l]).dueFg > 0)
+        .map((l) => snap.counters.find((c) => c.id === l.counterId)?.name ?? 'autre comptoir'),
+    ),
+  ];
   const [busy, setBusy] = useState(false);
   const [refuse, setRefuse] = useState(false);
   const [reason, setReason] = useState('');
@@ -270,6 +283,16 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
   const [decline, setDecline] = useState<CancelRequestView | null>(null);
   const pending = lines.filter((l) => l.status === 'pending');
   const toDeliver = lines.filter((l) => l.status === 'accepted' && l.reservedQty > 0);
+  // Rupture : le stock est réservé à l'acceptation (D16). En ligne, une ligne sans stock libre suffisant
+  // serait refusée par le serveur ; on le dit avant, et on propose le refus motivé au serveur.
+  const freeOf = (formatId: string) =>
+    snap.catalog.find((i) => i.formatId === formatId)?.freeByCounter[order.counterId] ?? null;
+  const short = pending.flatMap((l) => {
+    const free = freeOf(l.formatId);
+    return free !== null && free < l.qty - l.cancelledQty ? [{ line: l, free }] : [];
+  });
+  const blocked = short.length > 0 && svc.source === 'live';
+  const counterName = snap.counters.find((c) => c.id === order.counterId)?.name ?? 'comptoir';
   const reqs = snap.cancelRequests.filter(
     (r) => r.status === 'pending' && lines.some((l) => l.lineId === r.lineId),
   );
@@ -319,7 +342,7 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
         tabId: tab.id,
         method: 'cash',
         amountFg: amount,
-        allocations: allocatePayment(fg(amount), tabAllLines),
+        allocations: allocatePayment(fg(amount), ownLines),
       });
       setPay(false);
     });
@@ -443,18 +466,36 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
             </Banner>
           );
         })}
+        {pending.length > 0 && short.length > 0 && (
+          <Banner tone="error" title="Stock insuffisant à ce comptoir" icon="alert">
+            {short
+              .map(
+                ({ line, free }) =>
+                  `${line.name} : ${String(free)} disponible${free > 1 ? 's' : ''} pour ${String(line.qty - line.cancelledQty)} demandé${line.qty - line.cancelledQty > 1 ? 's' : ''}`,
+              )
+              .join(' · ')}
+            . Refusez avec un motif : le serveur pourra commander à un autre comptoir.
+          </Banner>
+        )}
         {pending.length > 0 && (
           <>
-            <Button block size="lg" icon="check" busy={busy} onClick={() => void accept()}>
+            <Button
+              block
+              size="lg"
+              icon="check"
+              busy={busy}
+              disabled={blocked}
+              onClick={() => void accept()}
+            >
               Accepter la commande
             </Button>
             <Button
-              variant="secondary"
+              variant={blocked ? 'primary' : 'secondary'}
               block
               icon="x"
               disabled={busy}
               onClick={() => {
-                setReason('');
+                setReason(short[0] ? `Plus de ${short[0].line.name} au ${counterName}` : '');
                 setRefuse(true);
               }}
             >
@@ -470,20 +511,26 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
             <p className="nx-subtle nx-center">Le paiement reste à encaisser.</p>
           </>
         )}
-        {tab && tab.dueFg > 0 && !payPending && (
+        {tab && ownDue > 0 && !payPending && (
           <Button
             variant={pending.length || toDeliver.length ? 'secondary' : 'primary'}
             block
             size="lg"
             icon="coins"
             onClick={() => {
-              setAmount(tab.dueFg);
+              setAmount(ownDue);
               setGiven(0);
               setPay(true);
             }}
           >
-            Le client paie au comptoir · {fgText(tab.dueFg)}
+            Le client paie au comptoir · {fgText(ownDue)}
           </Button>
+        )}
+        {tab && othersDue > 0 && (
+          <p className="nx-subtle nx-center" data-others-due={othersDue}>
+            Reste {fgText(othersDue)} à régler à {otherNames.join(', ')} ou auprès du serveur :
+            chaque comptoir n’encaisse que ses boissons.
+          </p>
         )}
       </div>
       <ConfirmDialog
@@ -528,7 +575,7 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
         title="Le client paie au comptoir"
         confirmLabel={`Encaisser ${fgText(amount)}`}
         busy={busy}
-        confirmDisabled={!tab || amount <= 0 || amount > tab.dueFg || (given > 0 && given < amount)}
+        confirmDisabled={!tab || amount <= 0 || amount > ownDue || (given > 0 && given < amount)}
         onCancel={() => setPay(false)}
         onConfirm={() => void doPay()}
       >
@@ -538,8 +585,12 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
             inputMode="numeric"
             value={amountText(amount)}
             onValue={(v) => setAmount(digits(v))}
-            hint={tab ? `Reste dû sur la facture : ${fgText(tab.dueFg)}` : undefined}
-            error={tab && amount > tab.dueFg ? 'Supérieur au reste dû.' : null}
+            hint={
+              othersDue > 0
+                ? `Part de ce comptoir : ${fgText(ownDue)} (facture : ${fgText(tab?.dueFg ?? 0)})`
+                : `Reste dû sur la facture : ${fgText(ownDue)}`
+            }
+            error={amount > ownDue ? 'Supérieur à la part de ce comptoir.' : null}
           />
           <TextField
             label="Billets reçus (FG, facultatif)"

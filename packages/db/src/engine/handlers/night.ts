@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { businessDateForOpening, canonicalJson, type Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
+import { expireRescue } from './rescue.ts';
 import type { HandlerResult } from './types.ts';
 
 export async function nightOpen(ctx: OpContext, p: Payload<'night.open'>): Promise<HandlerResult> {
@@ -101,6 +102,8 @@ export async function nightEndService(
         AND (night_id = $1 OR (night_id IS NULL AND active_club_id = $2))`,
     [n.id, ctx.clubId],
   );
+  // D45 : une déclaration par code dont la saisie d'origine n'est pas arrivée passe « À vérifier ».
+  await expireRescue(ctx.c, ctx.clubId, n.id, ctx.at);
   return {
     nightId: n.id,
     result: { status: 'service_ended', borrowedSessionsClosed: closed.rowCount ?? 0 },

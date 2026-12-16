@@ -18,9 +18,8 @@ import {
   type Payload,
 } from '@noctis/domain';
 import { scopeOf, seal, unseal, type OpView, type Outbox } from './outbox.ts';
+import { decodeQr, encodeQr } from './compact.ts';
 import {
-  decodeQr,
-  encodeQr,
   exportPublicKey,
   signEnvelope,
   uuidv7,

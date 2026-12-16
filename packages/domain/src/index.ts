@@ -14,5 +14,6 @@ export * as cost from './cost.ts';
 export * from './ids.ts';
 export * from './approval.ts';
 export * from './security.ts';
+export * from './rescue.ts';
 export * as permissions from './permissions/index.ts';
 export * from './operations.ts';

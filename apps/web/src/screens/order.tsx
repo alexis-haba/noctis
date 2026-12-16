@@ -41,9 +41,11 @@ import {
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
 import { count } from '../lib/text.ts';
+import { canOrderOn, ColleagueTab, ShareLog, ShareRequests } from './share.tsx';
 
 const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
 const amountText = (v: number) => (v ? new Intl.NumberFormat('fr-FR').format(v) : '');
+const COUNTER_KEY = 'nx.order.counter';
 
 // ============================================================================ prise de commande
 export function NewOrderScreen() {
@@ -75,12 +77,18 @@ function OrderFlow() {
   const [category, setCategory] = useState('Tout');
   const [busy, setBusy] = useState(false);
   const [twin, setTwin] = useState(false);
+  const [counterPick, setCounterPick] = useState<string | null>(() =>
+    localStorage.getItem(COUNTER_KEY),
+  );
   const locals = localOrders(snap, svc.pending);
 
   if (!snap.night) return <NoNight />;
   const night = snap.night;
   const me = snap.me.memberId;
-  const counter = snap.counters.find((c) => c.shift) ?? snap.counters[0];
+  // Plusieurs caisses ouvertes : le serveur choisit le comptoir (dernier choix retenu sur ce téléphone).
+  const openCounters = snap.counters.filter((c) => c.shift);
+  const counter =
+    openCounters.find((c) => c.id === counterPick) ?? openCounters[0] ?? snap.counters[0];
   const tabOfPlace =
     place?.kind === 'tab'
       ? (snap.tabs.find((t) => t.id === place.tabId) ??
@@ -236,11 +244,10 @@ function OrderFlow() {
                 {onTable
                   .filter((t) => t.holderId !== me)
                   .map((t) => (
-                    <ListItem
+                    <ColleagueTab
                       key={t.id}
-                      icon={<Icon name="user" />}
-                      title={`Facture n° ${String(t.number)} · ${plainName(t.holderName)}`}
-                      subtitle="Facture d’un collègue : ouvrez la vôtre pour votre client"
+                      tab={t}
+                      onPick={() => setPlace({ kind: 'tab', tabId: t.id })}
                     />
                   ))}
                 <hr className="nx-divider" />
@@ -285,6 +292,17 @@ function OrderFlow() {
           La commande sera reçue ; le comptoir la traitera à l’ouverture de la caisse.
         </Banner>
       )}
+      {openCounters.length > 1 && counter && (
+        <Chips
+          label="Comptoir"
+          value={counter.id}
+          onChange={(v) => {
+            setCounterPick(v);
+            localStorage.setItem(COUNTER_KEY, v);
+          }}
+          items={openCounters.map((c) => ({ value: c.id, label: c.name }))}
+        />
+      )}
       <Chips
         label="Catégories"
         value={category}
@@ -295,7 +313,8 @@ function OrderFlow() {
         {shown.map((it) => {
           const q = cart[it.formatId] ?? 0;
           const price = displayPrice(it, table);
-          const out = it.freeUnits !== null && it.freeUnits <= 0;
+          const free = counter ? (it.freeByCounter[counter.id] ?? it.freeUnits) : it.freeUnits;
+          const out = free !== null && free <= 0;
           return (
             <div key={it.formatId} className="nx-product" data-picked={q > 0 || undefined}>
               <span>
@@ -428,7 +447,8 @@ function MyTabs() {
   const snap = svc.snap as ServiceSnapshot;
   if (!snap.night) return <NoNight />;
   const me = snap.me.memberId;
-  const mine = snap.tabs.filter((t) => t.holderId === me && t.status === 'open');
+  // Ses factures, et celles des collègues qui ont accepté qu'il y ajoute (D50).
+  const mine = snap.tabs.filter((t) => t.status === 'open' && canOrderOn(snap, t));
   const locals = localOrders(snap, svc.pending).filter(
     (o) => o.isNewTab && !snap.tabs.some((t) => t.id === o.tabId),
   );
@@ -443,6 +463,7 @@ function MyTabs() {
           </Button>
         }
       />
+      <ShareRequests />
       {mine.length === 0 && locals.length === 0 ? (
         <EmptyState icon="receipt" title="Aucune facture ouverte">
           Choisissez une table pour prendre la première commande.
@@ -488,6 +509,7 @@ function MyTabs() {
                     N° {t.number} · {tabPlace(snap, t)}
                   </span>
                   <span className="nx-orow__sub" style={{ display: 'block' }}>
+                    {t.holderId !== me ? `Facture de ${plainName(t.holderName)} · partagée · ` : ''}
                     {t.customerLabel && t.tableId ? `${t.customerLabel} · ` : ''}
                     Ouverte à {timeText(t.openedAt)}
                   </span>
@@ -559,6 +581,10 @@ function TabDetail() {
       </EmptyState>
     );
   const mine = tab ? tab.holderId === snap.me.memberId : true;
+  // D50 : le titulaire, ou un collègue qui a son accord, ajoute des commandes ; seul le titulaire encaisse.
+  const canOrder = tab ? canOrderOn(snap, tab) : true;
+  const orderOf = (orderId: string) => snap.orders.find((o) => o.id === orderId);
+  const waiters = new Set(lines.map((l) => orderOf(l.orderId)?.waiterId));
   const place = tab
     ? tabPlace(snap, tab)
     : tabPlace(snap, locals[0] ?? { tableId: null, customerLabel: null });
@@ -676,7 +702,11 @@ function TabDetail() {
                   {req?.status === 'declined' && (
                     <span>Annulation refusée : {req.declineReason}</span>
                   )}
-                  {mine &&
+                  {waiters.size > 1 && (
+                    <span>Par {plainName(orderOf(l.orderId)?.waiterName ?? '')}</span>
+                  )}
+                  {(orderOf(l.orderId)?.waiterId ?? (mine ? snap.me.memberId : null)) ===
+                    snap.me.memberId &&
                     left > 0 &&
                     (l.status === 'pending' ||
                       ((l.status === 'accepted' || l.status === 'delivered') &&
@@ -742,12 +772,14 @@ function TabDetail() {
           qu’après confirmation du serveur.
         </Banner>
       )}
-      {mine && (
+      {tab && <ShareRequests tabId={tab.id} />}
+      {tab && <ShareLog tabId={tab.id} />}
+      {canOrder && (
         <div className="nx-stack">
           <Button block size="lg" icon="plus" onClick={() => go(`/commande?tab=${id}`)}>
             Ajouter une commande
           </Button>
-          {tab && tab.dueFg > 0 && pendingPay.length === 0 && (
+          {mine && tab && tab.dueFg > 0 && pendingPay.length === 0 && (
             <Button
               variant="secondary"
               block

@@ -5,3 +5,4 @@ export * from './outbox.ts';
 export * from './engine.ts';
 export * from './service.ts';
 export * from './rescue.ts';
+export * from './compact.ts';

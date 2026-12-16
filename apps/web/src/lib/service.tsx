@@ -44,6 +44,17 @@ export function useService(): Ctx {
 
 const VIEW = 'service';
 
+/** Copie locale écrite par une version précédente : les listes ajoutées depuis sont vides (jamais absentes). */
+function upgrade(v: Partial<ServiceSnapshot> | undefined): ServiceSnapshot | null {
+  if (!v) return null;
+  return {
+    tabShares: [],
+    rescueDeclarations: [],
+    ...v,
+    catalog: (v.catalog ?? []).map((i) => ({ ...i, freeByCounter: { ...i.freeByCounter } })),
+  } as ServiceSnapshot;
+}
+
 export function ServiceProvider({ children }: { children: ReactNode }) {
   const s = useSession();
   const sync = useSync();
@@ -71,7 +82,7 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
       await sy.saveView(VIEW, v);
     } catch (e) {
       if (e instanceof ApiFailure && e.offline) {
-        const cached = await sy.loadView<ServiceSnapshot>(VIEW);
+        const cached = upgrade(await sy.loadView<Partial<ServiceSnapshot>>(VIEW));
         if (cached) {
           setSnap((cur) => cur ?? cached);
           setSource((cur) => (cur === 'live' ? 'cache' : cur === 'none' ? 'cache' : cur));
@@ -90,7 +101,7 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     const ctl = { live: true };
     void (async () => {
-      const cached = await ref.current.sync.loadView<ServiceSnapshot>(VIEW);
+      const cached = upgrade(await ref.current.sync.loadView<Partial<ServiceSnapshot>>(VIEW));
       if (ctl.live && cached) {
         setSnap((cur) => cur ?? cached);
         setSource((cur) => (cur === 'none' ? 'cache' : cur));

@@ -21,6 +21,7 @@ import { fgText, nightTitle, plainName, timeText, useService } from '../lib/serv
 import { useSync } from '../lib/sync.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+import { ShareRequests } from './share.tsx';
 import { count, firstName, greeting } from '../lib/text.ts';
 
 const ROLE_LABEL: Record<string, string> = {
@@ -104,6 +105,7 @@ function HomeBody() {
 
       {n && role === 'waiter' && (
         <>
+          <ShareRequests className="nx-home__wide" />
           <Card title="Service">
             <div className="nx-actions">
               <Button block size="lg" icon="cart" onClick={() => go('/commande')}>

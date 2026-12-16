@@ -49,6 +49,7 @@
     "demo:captures": "node apps/web/scripts/capture.ts && node apps/web/scripts/scenario.ts && node apps/web/scripts/compare.ts && node apps/web/scripts/gallery.ts",
     "demo:scenario": "node apps/web/scripts/scenario.ts",
     "demo:lot1": "node apps/web/scripts/scenario-lot1.ts",
+    "demo:lot1b": "node apps/web/scripts/scenario-lot1b.ts",
     "demo:showcase": "node apps/web/scripts/demo-setup.ts && node apps/web/scripts/showcase.ts",
     "demo:gallery": "node apps/web/scripts/gallery.ts"
   },

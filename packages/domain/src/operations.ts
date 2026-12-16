@@ -136,6 +136,26 @@ export const PAYLOADS = {
   'line.cancel_request': z.object({ requestId: id, lineId: id, qty, reason }),
   /** S19 : le gérant d'origine refuse la demande, avec un motif renvoyé au serveur. */
   'line.cancel_decline': z.object({ requestId: id, reason }),
+  /** D50 (S66) : un serveur demande au titulaire d'ajouter des consommations sur sa facture. */
+  'tab.share_request': z.object({
+    shareId: id,
+    tabId: id,
+    note: z.string().trim().max(200).optional(),
+  }),
+  /** D50 (S66) : le titulaire répond explicitement ; un refus porte un motif (le demandeur ouvre sa facture). */
+  'tab.share_decide': z.object({ shareId: id, accept: z.boolean(), reason: reason.optional() }),
+  /**
+   * D45/D51 : déclaration par code de secours, hors ligne, quand ni la caméra ni le réseau ne sont là.
+   * Aucun effet financier ni de stock : elle est seulement rapprochée de la saisie signée d'origine.
+   */
+  'rescue.declare': z.object({
+    declarationId: id,
+    nightId: id,
+    code: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/),
+    kind: z.enum(['order', 'payment', 'cash_handover', 'other']),
+    amountFg: positiveFg.optional(),
+    note: z.string().trim().max(200).optional(),
+  }),
   /** D46 : espace de la salle (créé ou modifié ; désactivé, jamais supprimé). */
   'area.save': z.object({
     areaId: anyId,

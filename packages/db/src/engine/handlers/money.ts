@@ -132,6 +132,19 @@ export async function paymentRecord(
   });
   if (p.method === 'cash' && !shift)
     await ctx.require('s14.declarer_des_especes_recues', { nightId: n.id, ownRecord: own });
+  // D6 : un comptoir n'encaisse que ses propres lignes. Encaisser pour plusieurs comptoirs relève de la
+  // formule Pro avec accord (S63, Lot 7.1). Le serveur, lui, peut recevoir le total puis déposer chaque part.
+  if (shift) {
+    const others = await ctx.q(
+      `SELECT 1 FROM club.order_line WHERE club_id = $1 AND id = ANY($2::uuid[]) AND counter_id <> $3 LIMIT 1`,
+      [ctx.clubId, p.allocations.map((a) => a.lineId), shift.counter_id],
+    );
+    if (others.length > 0)
+      await ctx.require('s63.encaisser_pour_plusieurs_comptoirs', {
+        nightId: n.id,
+        assigned: true,
+      });
+  }
   const receivable = await ctx.ledger.account('tab_receivable', { ref: t.id });
   const status = await recordPaymentLedger(ctx, {
     paymentId: p.paymentId,

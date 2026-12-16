@@ -150,6 +150,7 @@ const accounts: Record<string, Account> = {
           ['prestigeGerant3', 'Gérant — Prestige (Bar 3)', pr.managers[1] ?? ''],
           ['prestigeServeur', 'Serveur — Prestige', pr.waiters[1] ?? ''],
           ['prestigeServeur2', 'Serveur — Prestige', pr.waiters[2] ?? ''],
+          ['prestigeServeur3', 'Serveur — Prestige', pr.waiters[3] ?? ''],
         ] as const
       ).map(async ([key, label, memberId]) => {
         const p = person('prestige', memberId);

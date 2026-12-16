@@ -432,6 +432,9 @@ export function AccountScreen() {
   const [busy, setBusy] = useState(false);
   const sync = useSync();
   const waiting = sync.items.filter((o) => o.status === 'local' || o.status === 'sent').length;
+  // Argent encore au nom de la personne (détenu ou en transit) : on l'avertit avant de partir.
+  const position = useService().snap?.position;
+  const money = (position?.heldFg ?? 0) + (position?.inTransitFg ?? 0);
 
   const load = () =>
     s
@@ -475,7 +478,7 @@ export function AccountScreen() {
         <Button
           variant="danger"
           icon="logout"
-          onClick={() => (waiting ? go('/avant-deconnexion') : setLeaving(true))}
+          onClick={() => (waiting || money > 0 ? go('/avant-deconnexion') : setLeaving(true))}
         >
           Se déconnecter
         </Button>

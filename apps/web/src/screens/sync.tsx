@@ -13,7 +13,7 @@ import {
   useToast,
   type IconName,
 } from '@noctis/ui';
-import { QrAssembler, rescueCode, splitQr, type OpView } from '@noctis/sync';
+import { decodeQr, operationRescueCode, QrAssembler, splitQr, type OpView } from '@noctis/sync';
 import jsQR from 'jsqr';
 import { useEffect, useRef, useState } from 'react';
 import { renderSVG } from 'uqr';
@@ -21,7 +21,9 @@ import { useOnline } from '../lib/online.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
+import { fgText, useService } from '../lib/service.tsx';
 import { AppShell, useGuard } from './home.tsx';
+import { RescueCard } from './rescue.tsx';
 
 const time = (ms: number | string) =>
   new Intl.DateTimeFormat('fr-FR', {
@@ -72,6 +74,9 @@ const OP_LABEL: Record<string, string> = {
   'line.cancel': 'Annulation',
   'line.cancel_request': 'Demande d’annulation',
   'line.cancel_decline': 'Refus d’annulation',
+  'tab.share_request': 'Demande d’ajout à une facture',
+  'tab.share_decide': 'Réponse à une demande d’ajout',
+  'rescue.declare': 'Déclaration par code',
   'payment.record': 'Encaissement',
   'money.transfer.declare': 'Remise d’argent',
   'money.transfer.confirm': 'Réception d’argent',
@@ -372,7 +377,9 @@ export function QrShowScreen() {
       .qrFor(id)
       .then(async (t) => {
         setQr(t);
-        setCode(await rescueCode(t));
+        const signed = decodeQr(t);
+        // D51 : le code ne dépend que de l'identité de la saisie (calculé à l'identique par le serveur).
+        if (signed) setCode(await operationRescueCode(signed.env.clubId, signed.env.id));
       })
       .catch(() => setError('Saisie introuvable sur ce téléphone.'));
   }, [id, sync.status]);
@@ -684,7 +691,7 @@ export function QrScanScreen() {
           }}
         >
           <TextAreaField
-            label="Contenu (commence par NX1:)"
+            label="Contenu (commence par NX2: ou NX1:)"
             value={text}
             onValue={setText}
             rows={3}
@@ -699,6 +706,7 @@ export function QrScanScreen() {
           </Button>
         </form>
       </Card>
+      <RescueCard />
     </AppShell>
   );
 }
@@ -710,6 +718,10 @@ export function BeforeLogoutScreen() {
   const online = useOnline();
   const pending = sync.items.filter(isPending);
   const borrowed = s.tokens?.sessionKind === 'borrowed';
+  // Argent encore au nom de la personne : se déconnecter ne le remet à personne (D6, D33).
+  const position = useService().snap?.position;
+  const held = position?.heldFg ?? 0;
+  const transit = position?.inTransitFg ?? 0;
   useEffect(() => {
     if (s.ready && !s.tokens) go('/connexion', { replace: true });
   }, [s.ready, s.tokens]);
@@ -731,21 +743,41 @@ export function BeforeLogoutScreen() {
       </div>
       <h1 className="nx-title">Avant de se déconnecter</h1>
       <div className="nx-hero-icon nx-pop" data-tone="pending">
-        <Icon name="cloudOff" />
+        <Icon name={pending.length > 0 ? 'cloudOff' : 'wallet'} />
       </div>
-      <Banner
-        tone="pending"
-        title={`${plural(pending.length, 'saisie', 'saisies')} en attente`}
-        icon="alertCircle"
-      />
-      <ul className="nx-list">
-        {pending.map((op) => (
-          <OpRow key={op.id} op={op} />
-        ))}
-      </ul>
-      <p className="nx-lead">
-        Ces saisies sont encore sur ce téléphone. Reconnectez-vous à Internet pour les envoyer.
-      </p>
+      {held > 0 && (
+        <Banner tone="pending" title={`${fgText(held)} à remettre`} icon="wallet">
+          Cet argent reste à votre nom après la déconnexion, jusqu’à sa remise au gérant et son
+          comptage.
+        </Banner>
+      )}
+      {transit > 0 && (
+        <Banner tone="pending" title={`${fgText(transit)} en transit`} icon="hourglass">
+          Remise déclarée, pas encore comptée par le gérant : elle reste à votre nom d’ici là.
+        </Banner>
+      )}
+      {held > 0 && (
+        <Button size="lg" block icon="wallet" onClick={() => go('/argent')}>
+          Remettre l’argent au gérant
+        </Button>
+      )}
+      {pending.length > 0 && (
+        <>
+          <Banner
+            tone="pending"
+            title={`${plural(pending.length, 'saisie', 'saisies')} en attente`}
+            icon="alertCircle"
+          />
+          <ul className="nx-list">
+            {pending.map((op) => (
+              <OpRow key={op.id} op={op} />
+            ))}
+          </ul>
+          <p className="nx-lead">
+            Ces saisies sont encore sur ce téléphone. Reconnectez-vous à Internet pour les envoyer.
+          </p>
+        </>
+      )}
       <div className="nx-stack">
         {borrowed ? (
           <Button size="lg" block icon="qr" onClick={() => go('/envois')}>

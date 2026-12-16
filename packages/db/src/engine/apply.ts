@@ -7,6 +7,7 @@ import {
   PAYLOADS,
   envelopeSchema,
   hashedContent,
+  operationRescueCode,
   type ErrorCode,
   type OperationEnvelope,
   type OperationType,
@@ -49,6 +50,8 @@ import {
 } from './handlers/stock.ts';
 import { priceSet, txReverse } from './handlers/admin.ts';
 import { memoCreate } from './handlers/memo.ts';
+import { reconcileRescue, rescueDeclare } from './handlers/rescue.ts';
+import { tabShareDecide, tabShareRequest } from './handlers/share.ts';
 import { areaSave, tableSave } from './handlers/config.ts';
 import { approvalGrant } from './handlers/authorization.ts';
 import {
@@ -83,6 +86,9 @@ const HANDLERS: Record<OperationType, Handler> = {
   'line.cancel': lineCancel,
   'line.cancel_request': lineCancelRequest,
   'line.cancel_decline': lineCancelDecline,
+  'tab.share_request': tabShareRequest,
+  'tab.share_decide': tabShareDecide,
+  'rescue.declare': rescueDeclare,
   'area.save': areaSave,
   'table.save': tableSave,
   'sale.direct': saleDirect,
@@ -297,10 +303,12 @@ export async function applyOperation(
         if (!exists.rowCount) nightId = null;
       }
     }
+    // D51 : code de secours de la saisie, calculé comme sur le téléphone (identité de la saisie).
+    const rescue = await operationRescueCode(env.clubId, env.id);
     const inserted = await c.query<{ result: Record<string, unknown> }>(
       `INSERT INTO club.operation (club_id, id, device_id, device_seq, member_id, type, schema_version, payload, payload_hash,
-         night_id, occurred_at, clock_offset_ms, captured_offline, source, status, late, result, error_code, duration_ms)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+         night_id, occurred_at, clock_offset_ms, captured_offline, source, status, late, result, error_code, duration_ms, rescue_code)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        RETURNING result`,
       [
         env.clubId,
@@ -322,6 +330,7 @@ export async function applyOperation(
         result,
         errorCode,
         Math.round(performance.now() - t0),
+        rescue,
       ],
     );
     if (status === 'quarantined') {
@@ -330,6 +339,8 @@ export async function applyOperation(
         [env.clubId, env.id, errorCode, result],
       );
     }
+    // D45 : une déclaration par code qui attendait cette saisie est rapprochée (aucun effet financier).
+    if (status === 'applied') await reconcileRescue(c, env.clubId, env.id, rescue, ctx.at);
     // Réponse sous sa forme stockée : un rejeu renverra exactement la même chose.
     const storedResult = inserted.rows[0]?.result ?? result;
     return {

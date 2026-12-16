@@ -147,6 +147,7 @@ export async function serviceSnapshot(
       counter: mine !== undefined,
       supervise,
       configure: await allowed('d46.configurer_les_espaces_et_les_tables', {}),
+      shareTabs: nightId !== null && (await allowed('s66.demander_un_ajout_chez_un_collegue', {})),
     };
 
     // ------------------------------------------------------------------ salle et catalogue
@@ -192,18 +193,20 @@ export async function serviceSnapshot(
       [clubId, at],
     );
     const counterId = mine?.id ?? counters.rows[0]?.id ?? null;
-    const stock = counterId
-      ? await c.query<{ product_id: string; s: string }>(
-          `SELECT a.product_id, sum(b.balance)::bigint AS s
-             FROM club.stock_location l
-             JOIN club.ledger_account a ON a.club_id = l.club_id AND a.location_id = l.id AND a.kind = 'stock_free'
-             JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
-            WHERE l.club_id = $1 AND l.counter_id = $2 AND l.active AND l.kind IN ('counter_shelf', 'fridge')
-            GROUP BY a.product_id`,
-          [clubId, counterId],
-        )
-      : null;
-    const free = new Map(stock?.rows.map((r) => [r.product_id, n(r.s)]) ?? []);
+    // Stock libre de chaque comptoir (étagère et frigo) : le serveur voit la rupture au comptoir choisi.
+    const stock = await c.query<{ counter_id: string; product_id: string; s: string }>(
+      `SELECT l.counter_id, a.product_id, sum(b.balance)::bigint AS s
+         FROM club.stock_location l
+         JOIN club.ledger_account a ON a.club_id = l.club_id AND a.location_id = l.id AND a.kind = 'stock_free'
+         JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
+        WHERE l.club_id = $1 AND l.counter_id IS NOT NULL AND l.active AND l.kind IN ('counter_shelf', 'fridge')
+        GROUP BY l.counter_id, a.product_id`,
+      [clubId],
+    );
+    const freeAt = (ct: string | null, product: string) =>
+      stock.rows
+        .filter((r) => r.counter_id === ct && r.product_id === product)
+        .reduce((a, r) => a + n(r.s), 0);
     const byFormat = new Map<string, PriceRule[]>();
     for (const p of prices.rows) {
       const rule: PriceRule = p.vip_section_id
@@ -220,7 +223,15 @@ export async function serviceSnapshot(
       category: f.category,
       format: f.format,
       prices: byFormat.get(f.format_id) ?? [],
-      freeUnits: stock ? Math.floor((free.get(f.product_id) ?? 0) / (f.units_out ?? 1)) : null,
+      freeUnits: counterId
+        ? Math.floor(freeAt(counterId, f.product_id) / (f.units_out ?? 1))
+        : null,
+      freeByCounter: Object.fromEntries(
+        counters.rows.map((ct) => [
+          ct.id,
+          Math.floor(freeAt(ct.id, f.product_id) / (f.units_out ?? 1)),
+        ]),
+      ),
     }));
 
     const base: ServiceSnapshot = {
@@ -257,6 +268,8 @@ export async function serviceSnapshot(
       orders: [],
       lines: [],
       cancelRequests: [],
+      tabShares: [],
+      rescueDeclarations: [],
       transfers: [],
       payments: [],
       position: null,
@@ -377,9 +390,55 @@ export async function serviceSnapshot(
     const linesByTab = new Map<string, BillLine[]>();
     for (const l of allLines)
       if (l.tabId) linesByTab.set(l.tabId, [...(linesByTab.get(l.tabId) ?? []), l]);
+    // D50 : demandes d'ajout ; un serveur dont la demande est accordée voit la facture partagée en détail.
+    const shares = await c.query<{
+      id: string;
+      tab_id: string;
+      tab_number: number;
+      holder_id: string;
+      holder_name: string;
+      requested_by: string;
+      requested_by_name: string;
+      requested_at: Date;
+      note: string | null;
+      status: 'pending' | 'accepted' | 'declined';
+      decided_at: Date | null;
+      decline_reason: string | null;
+    }>(
+      `SELECT s.id, s.tab_id, t.number AS tab_number, t.holder_member_id AS holder_id, h.display_name AS holder_name,
+              s.requested_by, r.display_name AS requested_by_name, s.requested_at, s.note, s.status, s.decided_at,
+              s.decline_reason
+         FROM club.tab_share s
+         JOIN club.tab t ON t.club_id = s.club_id AND t.id = s.tab_id
+         JOIN club.member h ON h.club_id = t.club_id AND h.id = t.holder_member_id
+         JOIN club.member r ON r.club_id = s.club_id AND r.id = s.requested_by
+        WHERE s.club_id = $1 AND s.night_id = $2 ORDER BY s.requested_at`,
+      [clubId, nightId],
+    );
+    base.tabShares = shares.rows
+      .filter((x) => seeAll || x.requested_by === me || x.holder_id === me)
+      .map((x) => ({
+        id: x.id,
+        tabId: x.tab_id,
+        tabNumber: x.tab_number,
+        holderId: x.holder_id,
+        holderName: x.holder_name,
+        requestedBy: x.requested_by,
+        requestedByName: x.requested_by_name,
+        requestedAt: x.requested_at.toISOString(),
+        note: x.note,
+        status: x.status,
+        decidedAt: iso(x.decided_at),
+        declineReason: x.decline_reason,
+      }));
+    const sharedWithMe = new Set(
+      shares.rows
+        .filter((x) => x.requested_by === me && x.status === 'accepted')
+        .map((x) => x.tab_id),
+    );
     const visibleTab = new Set<string>();
     base.tabs = tabs.rows.map((t): ServiceTab => {
-      const detail = seeAll || t.holder_member_id === me;
+      const detail = seeAll || t.holder_member_id === me || sharedWithMe.has(t.id);
       if (detail) visibleTab.add(t.id);
       const tot = tabTotals(linesByTab.get(t.id) ?? []);
       return {
@@ -455,6 +514,47 @@ export async function serviceSnapshot(
         status: r.status,
         decidedByName: r.decided_by_name,
         declineReason: r.decline_reason,
+      }));
+
+    // D45/D51 : déclarations par code de secours (le déclarant, le comptoir et la supervision les voient).
+    const decl = await c.query<{
+      id: string;
+      code: string;
+      kind: 'order' | 'payment' | 'cash_handover' | 'other';
+      amount_fg: string | null;
+      note: string | null;
+      declared_by: string;
+      declared_by_name: string;
+      declared_at: Date;
+      status: 'pending' | 'matched' | 'to_review';
+      review_reason: 'kind_mismatch' | 'amount_mismatch' | 'night_mismatch' | 'missing' | null;
+      matched_type: string | null;
+      matched_by_name: string | null;
+    }>(
+      `SELECT d.id, d.code, d.kind, d.amount_fg, d.note, d.declared_by, a.display_name AS declared_by_name, d.declared_at,
+              d.status, d.review_reason, o.type AS matched_type, om.display_name AS matched_by_name
+         FROM club.rescue_declaration d
+         JOIN club.member a ON a.club_id = d.club_id AND a.id = d.declared_by
+         LEFT JOIN club.operation o ON o.club_id = d.club_id AND o.id = d.matched_operation_id
+         LEFT JOIN club.member om ON om.club_id = o.club_id AND om.id = o.member_id
+        WHERE d.club_id = $1 AND d.night_id = $2 ORDER BY d.declared_at`,
+      [clubId, nightId],
+    );
+    base.rescueDeclarations = decl.rows
+      .filter((d) => seeAll || d.declared_by === me)
+      .map((d) => ({
+        id: d.id,
+        code: d.code,
+        kind: d.kind,
+        amountFg: d.amount_fg === null ? null : n(d.amount_fg),
+        note: d.note,
+        declaredBy: d.declared_by,
+        declaredByName: d.declared_by_name,
+        declaredAt: d.declared_at.toISOString(),
+        status: d.status,
+        reviewReason: d.review_reason,
+        matchedType: d.matched_type,
+        matchedByName: d.matched_by_name,
       }));
 
     // ------------------------------------------------------------------ argent

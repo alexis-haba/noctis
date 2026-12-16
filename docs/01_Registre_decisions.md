@@ -61,6 +61,8 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D47 | Appareils de démonstration : grand écran du gérant, téléphones des serveurs, double format du patron | ✅ | 2026-12-15 |
 | D48 | Téléphones internationaux : indicatif détecté, pays changé sans ambiguïté, E.164 unique, Guinée par défaut | ✅ | 2026-12-16 |
 | D49 | Tarif d'un nouveau carré VIP : reprise du tarif VIP en vigueur | 🟡 | 2026-12-16 |
+| D50 | Facture partagée : demande au titulaire, accord explicite ou refus motivé (facture distincte), traçabilité de chaque serveur | ✅ | 2026-12-16 |
+| D51 | QR compact NX2 (un seul QR pour les commandes courantes) ; code de secours calculé sur l'identité de la saisie ; déclaration par code | 🟡 | 2026-12-16 |
 
 ---
 
@@ -501,4 +503,53 @@ Une table VIP peut être créée dans n'importe quel espace (D46). Elle rejoint 
 **Proposition (appliquée provisoirement) :** un nouveau carré VIP reprend le **tarif VIP en vigueur** dans l'établissement (le plus récent par format). Ce sont de nouvelles lignes de prix, datées et attribuées à l'auteur. Le gérant principal ou le patron peut ensuite fixer un tarif propre au carré dans le catalogue (étape 1.7).
 
 **Alternative :** un tarif VIP unique pour tout l'établissement, quel que soit le carré. C'est plus simple, mais on ne peut plus différencier un carré « rooftop » d'un carré « salle ».
+
+### D50 · Facture partagée avec l'accord du titulaire ✅
+Demandé par le fondateur le 16/12/2026 (anticipation de S66, prévue au Lot 2). Complète D46.
+- Un deuxième serveur **demande** au titulaire d'une facture l'autorisation d'y ajouter des consommations. Rien n'est ajouté avant la réponse : **le silence ne suffit pas** (matrice S66).
+- **Seul le titulaire répond.** Ni le gérant, ni le patron, ni le demandeur ne peuvent répondre à sa place.
+- **Accord** : le demandeur commande sur cette facture, à n'importe quel comptoir. Le titulaire reste le même ; **seul le titulaire encaisse** la facture.
+- **Refus** : il porte un motif. Le demandeur ouvre **sa propre facture**, sur la même table.
+- **Traçabilité** : chaque commande garde son serveur. La demande garde son auteur et son heure, la réponse garde son auteur, son heure et son motif. La facture affiche « Par … » sur chaque ligne dès que plusieurs serveurs y ont commandé.
+- Une demande ouverte ou accordée par serveur et par facture ; une demande traitée n'est jamais effacée.
+
+Restent au Lot 2 : la consignation hors ligne de l'accord par le gérant (S66), le retrait d'un accord, le partage des performances (S67).
+
+### D51 · QR compact et code de secours lié à la saisie 🟡 (proposition, appliquée)
+Demandé par le fondateur le 16/12/2026 : « réduire les commandes courantes à un seul QR signé sans compromettre les garanties de sécurité ». Précise D45.
+
+**QR `NX2:`.** Même saisie, même signature, écriture plus courte :
+- l'enveloppe est écrite en JSON canonique ; chaque identifiant (UUID) devient 16 octets ;
+- le tout est compressé (deflate, dictionnaire des clés usuelles) ;
+- la signature ECDSA reste en binaire brut (64 octets) ;
+- les octets sont écrits en Base45 (RFC 9285), que le QR code en **mode alphanumérique**, plus dense que le mode octet.
+
+Mesures (correction L) :
+
+| Commande | Avant (NX1) | Après (NX2) |
+|---|---|---|
+| 1 ligne | 3 QR (version 25) | **1 QR (version 12)** |
+| 3 lignes | 3 QR (version 28) | **1 QR (version 13)** |
+| 5 lignes | 4 QR (version 31) | **1 QR (version 15)** |
+| 8 lignes | 4 QR (version 35) | **1 QR (version 16)** |
+| 12 lignes | 4 QR | 2 QR (version 18) |
+| 20 lignes | 4 QR | 2 QR (version 22) |
+
+Le seuil de découpage garde la **même densité** qu'avant : le découpage devient exceptionnel (au-delà d'environ 10 lignes).
+
+**Garanties inchangées.** La signature est vérifiée sur l'enveloppe **reconstruite** ; elle ne peut être fabriquée sans la clé privée de l'appareil d'origine. Le codage vérifie lui-même que la relecture redonne exactement la même saisie, sinon il écrit l'ancien format `NX1:`, qui reste lu.
+
+**Code de secours.** Il est calculé sur l'**identité de la saisie** (club + UUIDv7 permanent, D12) et non plus sur le texte du QR. Ainsi :
+- le code est le même quel que soit le format du QR ;
+- le **serveur le recalcule** et l'enregistre avec chaque saisie, ce qui permet le rapprochement ;
+- la probabilité de collision et la clé de contrôle de D45 sont inchangées.
+
+**Déclaration par code (fin de D45).** Le destinataire saisit le code, la nature (commande, encaissement, remise d'argent, autre) et, s'il le connaît, le montant annoncé. La déclaration :
+- n'a **aucun effet** financier ni de stock ;
+- est **rapprochée** (affichée « Confirmé ») dès que la saisie signée d'origine arrive, avant ou après elle ;
+- passe **« À vérifier »** en cas d'écart (nature, montant, soirée). À la fin du service, une déclaration dont la saisie d'origine n'est jamais arrivée passe aussi « À vérifier ». Si cette saisie arrive en retard, la déclaration est rapprochée à son arrivée.
+
+Pour la déclarer, il faut seulement pouvoir synchroniser ses opérations (S39, tous les rôles), puisqu'elle n'autorise rien.
+
+**Point à valider :** le changement de base de calcul du code (identité de la saisie au lieu du texte du QR).
 

@@ -54,6 +54,8 @@ export interface CatalogItem {
   prices: PriceRule[];
   /** Unités libres à l'étagère du comptoir (null : comptoir inconnu). */
   freeUnits: number | null;
+  /** Unités libres par comptoir ouvert ou non (rupture au comptoir choisi par le serveur). */
+  freeByCounter: Record<string, number>;
 }
 
 export interface ServiceLine extends BillLine {
@@ -100,6 +102,38 @@ export interface ServiceTab {
   pendingFg: number;
   paidFg: number;
   dueFg: number;
+}
+
+/** D50 (S66) : demande d'ajout à la facture d'un collègue ; seul le titulaire répond. */
+export interface TabShareView {
+  id: string;
+  tabId: string;
+  tabNumber: number;
+  holderId: string;
+  holderName: string;
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt: string;
+  note: string | null;
+  status: 'pending' | 'accepted' | 'declined';
+  decidedAt: string | null;
+  declineReason: string | null;
+}
+
+/** D45/D51 : déclaration par code de secours (aucun effet financier), rapprochée ou « À vérifier ». */
+export interface RescueDeclarationView {
+  id: string;
+  code: string;
+  kind: 'order' | 'payment' | 'cash_handover' | 'other';
+  amountFg: number | null;
+  note: string | null;
+  declaredBy: string;
+  declaredByName: string;
+  declaredAt: string;
+  status: 'pending' | 'matched' | 'to_review';
+  reviewReason: 'kind_mismatch' | 'amount_mismatch' | 'night_mismatch' | 'missing' | null;
+  matchedType: string | null;
+  matchedByName: string | null;
 }
 
 export interface CancelRequestView {
@@ -176,6 +210,8 @@ export interface ServiceCaps {
   counter: boolean;
   supervise: boolean;
   configure: boolean;
+  /** D50 : demander l'ajout à la facture d'un collègue (serveur). */
+  shareTabs: boolean;
 }
 
 export interface ServiceSnapshot {
@@ -193,6 +229,8 @@ export interface ServiceSnapshot {
   orders: ServiceOrder[];
   lines: ServiceLine[];
   cancelRequests: CancelRequestView[];
+  tabShares: TabShareView[];
+  rescueDeclarations: RescueDeclarationView[];
   transfers: TransferView[];
   payments: PaymentView[];
   /** Serveur : espèces détenues et à remettre (D33). */

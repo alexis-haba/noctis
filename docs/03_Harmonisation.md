@@ -155,6 +155,9 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Réservation VIP | Booking | `booking` |
 | Lot (de stock) | Arrivage | `stock_lot` |
 | Dette du personnel, retenue | Débit salarial | `staff_debt`, `payroll_deduction` |
+| Demande d'ajout à une facture (facture partagée, D50) | Partage, co-facture | `tab_share` |
+| Code de secours, déclaration par code (D45, D51) | Code de repli, ticket papier | `rescue_code`, `rescue_declaration` |
+| QR compact (D51) | QR v2 | `NX2` (préfixe), `compact` |
 
 **États affichés :** Confirmé · En attente · Hors ligne. Pour un envoi : Sur ce téléphone → Envoyée → Reçue → À vérifier.
 

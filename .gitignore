@@ -29,5 +29,5 @@ Thumbs.db
 !.vscode/extensions.json
 
 # Galeries autonomes et archives de captures (locales, volumineuses)
-docs/tests/**/NOCTIS_*_captures.html
-docs/tests/**/NOCTIS_*_captures.zip
+docs/tests/**/NOCTIS_*_captures*.html
+docs/tests/**/NOCTIS_*_captures*.zip

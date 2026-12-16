@@ -5,6 +5,7 @@ import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
 import type { Entry } from '../ledger.ts';
 import { checkAuthorization } from './authorization.ts';
+import { sharedWith } from './share.ts';
 import type { HandlerResult } from './types.ts';
 
 interface LineRow {
@@ -194,9 +195,10 @@ export async function orderCreate(
     );
     if (t.night_id !== n.id) fail('VALIDATION', 'La facture appartient à une autre soirée');
     if (t.status !== 'open') fail('LINE_STATE', 'Facture fermée');
+    // D50 : le titulaire, ou un serveur qui a obtenu son accord explicite (facture partagée).
     await ctx.require('s36.presenter_une_commande_par_qr', {
       nightId: n.id,
-      ownRecord: t.holder_member_id === ctx.actor,
+      ownRecord: t.holder_member_id === ctx.actor || (await sharedWith(ctx, t.id)),
       assigned: (await ctx.heldShift(n.id, p.counterId)) !== undefined,
     });
     tabId = t.id;

@@ -14,9 +14,11 @@
   },
   "dependencies": {
     "@noctis/domain": "workspace:*",
-    "dexie": "4.4.7"
+    "dexie": "4.4.7",
+    "fflate": "0.8.2"
   },
   "devDependencies": {
-    "fake-indexeddb": "6.2.9"
+    "fake-indexeddb": "6.2.9",
+    "uqr": "0.1.3"
   }
 }
