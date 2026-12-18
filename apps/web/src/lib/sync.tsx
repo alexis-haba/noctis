@@ -90,7 +90,10 @@ interface Ctx {
   /** Stockage du navigateur presque plein (≥ 90 %) : prévenir avant qu'une saisie soit refusée. */
   storageLow: boolean;
   flush(): Promise<FlushReport | null>;
-  captureMemo(body: string): Promise<OperationEnvelope>;
+  captureMemo(
+    body: string,
+    opts?: { priority?: boolean; nightId?: string },
+  ): Promise<OperationEnvelope>;
   /** Saisie métier (Lot 1) : identifiant dès la saisie, signée, chiffrée, envoyée dès que possible. */
   capture<T extends OperationType>(type: T, payload: Payload<T>): Promise<OperationEnvelope>;
   /** Copie locale chiffrée d'une vue (lecture hors ligne). */
@@ -306,12 +309,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       othersPending,
       storageLow,
       flush,
-      async captureMemo(body) {
+      async captureMemo(body, opts = {}) {
         if (!engine) throw new Error('Saisie indisponible');
         try {
           const env = await engine.capture('memo.create', {
             memoId: uuidv7(),
             body,
+            ...(opts.nightId ? { nightId: opts.nightId } : {}),
+            ...(opts.priority ? { priority: true } : {}),
           });
           void flush();
           return env;

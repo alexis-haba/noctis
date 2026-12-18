@@ -249,12 +249,15 @@ describe('changement de rôle, missions temporaires et diagnostic des droits (0.
     const diag = await call(t, 'GET', `/club/rights/${w.memberId}`, { token: o.accessToken });
     const rights = diag.body['rights'] as { key: string; status: string; origin: string }[];
     expect(diag.body['role']).toBe('manager');
-    expect(rights).toHaveLength(156); // 153 lignes de la matrice v1 + compléments D36, D41 et D46
+    expect(rights).toHaveLength(161); // 153 lignes de la matrice v1 + D36, D41 (consignes et entitlements Pro), D46
     expect(rights.find((r) => r.key === 's59.compter_le_magasin')).toMatchObject({
       status: 'conditional',
     });
     expect(rights.find((r) => r.key === 's41.consolider_et_verrouiller_la_soiree')).toMatchObject({
       status: 'denied',
+    });
+    expect(rights.find((r) => r.key === 'd41.ecrire_une_consigne_prioritaire')).toMatchObject({
+      status: 'allowed',
     });
   });
 

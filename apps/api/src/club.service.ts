@@ -310,9 +310,11 @@ export class ClubService {
         written_at: Date;
         source: string;
         relayed_name: string | null;
+        priority: boolean;
+        night_id: string | null;
       }>(
         `SELECT m.id, m.received_seq, m.body, m.author_id, a.display_name AS author_name, m.written_at, m.source,
-                r.display_name AS relayed_name
+                r.display_name AS relayed_name, m.priority, m.night_id
            FROM club.memo m
            JOIN club.member a ON a.club_id = m.club_id AND a.id = m.author_id
            LEFT JOIN club.member r ON r.club_id = m.club_id AND r.id = m.relayed_by
@@ -331,6 +333,8 @@ export class ClubService {
       writtenAt: m.written_at.toISOString(),
       source: m.source,
       relayedByName: m.relayed_name,
+      priority: m.priority,
+      nightId: m.night_id,
     }));
     const p = await securityPolicy(this.pool, new Date(this.now()));
     return {

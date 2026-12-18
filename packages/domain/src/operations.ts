@@ -289,11 +289,13 @@ export const PAYLOADS = {
     validMinutes: z.number().int().min(1).max(15).default(15),
   }),
   'device.revoke': z.object({ deviceId: anyId, reason }),
-  // Étape 0.12 : mémo de soirée, opération de démonstration de la chaîne hors ligne (saisie, QR, envoi).
+  // Étape 0.12, puis 1.9 (D41) : consigne de soirée (ancien mémo), simple ou prioritaire.
   'memo.create': z.object({
     memoId: id,
     body: z.string().trim().min(1).max(280),
     nightId: anyId.optional(),
+    /** D41 (étape 1.9) : consigne prioritaire, affichée en tête à l'ouverture du service. */
+    priority: z.boolean().optional(),
   }),
   'tab.transfer': z.object({
     tabTransferId: id,

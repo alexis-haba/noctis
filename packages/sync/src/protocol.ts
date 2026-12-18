@@ -118,6 +118,9 @@ export interface MemoChange {
   writtenAt: string;
   source: string;
   relayedByName: string | null;
+  /** D41 (étape 1.9) : consigne prioritaire ; soirée visée (null : consigne générale). */
+  priority?: boolean;
+  nightId?: string | null;
 }
 export interface SyncResponse {
   results: SyncResult[];

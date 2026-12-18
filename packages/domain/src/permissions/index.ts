@@ -45,7 +45,7 @@ export const SUPPLEMENT: readonly MatrixRow[] = [
     key: 'e012.ecrire_un_memo_de_soiree',
     fiche: 'D41',
     domain: 'Soirée',
-    action: 'Écrire un mémo de soirée (opération d’essai de la synchronisation, D41)',
+    action: 'Écrire une consigne de soirée (ancien mémo, D41)',
     roles: {
       super_admin: 'Non',
       owner: 'Oui',
@@ -55,8 +55,33 @@ export const SUPPLEMENT: readonly MatrixRow[] = [
     },
     plan: 'Toutes',
     conditions:
-      'Proposition D41 (étape 0.12) : éprouve la chaîne hors ligne sans attendre le Lot 1. Aucune incidence sur l’argent ni le stock.',
+      'D41 : consigne simple, visible par l’équipe. Aucune incidence sur l’argent ni le stock.',
   },
+  {
+    key: 'd41.ecrire_une_consigne_prioritaire',
+    fiche: 'D41',
+    domain: 'Soirée',
+    action: 'Écrire une consigne prioritaire',
+    roles: { super_admin: 'Non', owner: 'Oui', head_manager: 'Oui', manager: 'Oui', waiter: 'Non' },
+    plan: 'Toutes',
+    conditions: 'D41 : affichée en tête de l’accueil de chaque membre pendant la soirée.',
+  },
+  ...(
+    [
+      ['d41.suivre_les_accuses_de_lecture', 'Suivre les accusés de lecture des consignes'],
+      ['d41.cibler_une_consigne', 'Cibler une consigne (équipe, comptoir, personne)'],
+      ['d41.programmer_une_consigne', 'Programmer une consigne'],
+      ['d41.joindre_une_piece_a_une_consigne', 'Joindre une pièce à une consigne'],
+    ] as const
+  ).map(([key, action]): MatrixRow => ({
+    key,
+    fiche: 'D41',
+    domain: 'Soirée',
+    action,
+    roles: { super_admin: 'Non', owner: 'Oui', head_manager: 'Oui', manager: 'Oui', waiter: 'Non' },
+    plan: 'Pro',
+    conditions: 'D41 : fonction Pro, prévue dans les entitlements, développée plus tard.',
+  })),
   {
     key: 'd46.configurer_les_espaces_et_les_tables',
     fiche: 'D46',
