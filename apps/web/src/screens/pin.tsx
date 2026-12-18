@@ -88,20 +88,21 @@ export function ActivateScreen() {
   const pwErr = touched && password.length < min ? `Au moins ${String(min)} caractères.` : null;
   const cErr =
     touched && confirm !== password ? 'Les deux mots de passe ne correspondent pas.' : null;
-  const pErr = preview?.phoneRequired ? phoneError(phone, touched) : null;
+  // phoneFixed : le numéro est imposé par l'invitation et n'est pas révélé (0013) ; aucun champ à saisir.
+  const askPhone = preview?.phoneRequired === true && !preview.phoneFixed;
+  const pErr = askPhone ? phoneError(phone, touched) : null;
 
   async function activate(e: { preventDefault(): void }) {
     e.preventDefault();
     setTouched(true);
     setError(null);
-    if (password.length < min || confirm !== password || (preview?.phoneRequired && !toE164(phone)))
-      return;
+    if (password.length < min || confirm !== password || (askPhone && !toE164(phone))) return;
     setBusy(true);
     try {
       await s.activate({
         invitationToken: code.trim(),
         password,
-        ...(preview?.phoneRequired ? { phone: toE164(phone) ?? '' } : {}),
+        ...(askPhone ? { phone: toE164(phone) ?? '' } : {}),
       });
       go('/pin/creer', { replace: true });
     } catch (err) {
@@ -183,7 +184,15 @@ export function ActivateScreen() {
         <dd>{dateTime(preview.expiresAt)}</dd>
       </dl>
       <form className="nx-stack nx-stack--lg" onSubmit={(e) => void activate(e)} noValidate>
-        {preview.phoneRequired && <PhoneField value={phone} onValue={setPhone} error={pErr} />}
+        {askPhone ? (
+          <PhoneField value={phone} onValue={setPhone} error={pErr} />
+        ) : (
+          preview.phoneFixed && (
+            <p className="nx-field__hint">
+              Le numéro enregistré dans votre invitation sera utilisé, sans saisie supplémentaire.
+            </p>
+          )
+        )}
         <div className="nx-stack nx-stack--sm">
           <PasswordField
             label="Mot de passe"

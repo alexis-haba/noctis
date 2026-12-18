@@ -103,9 +103,15 @@ export function splitPhone(raw: string, current: CountryCode): PhoneValue | null
   return { country: current, national: digits.slice(0, MAX_DIGITS) };
 }
 
-/** Affichage progressif selon le pays (« 600 00 00 04 », « 06 12 34 56 78 »). */
+/**
+ * Affichage progressif selon le pays (« 600 00 00 04 », « 06 12 34 56 78 »).
+ * Un numéro complet collé depuis un E.164 n'a pas le préfixe national : on le reformate
+ * avec le plan du pays pour qu'il reste lisible, sans jamais réafficher l'indicatif.
+ */
 export function formatNational(v: PhoneValue): string {
   if (!v.national) return '';
+  const complete = parsePhoneNumberFromString(v.national, v.country);
+  if (complete?.isValid()) return complete.formatNational();
   return new AsYouType(v.country).input(v.national);
 }
 

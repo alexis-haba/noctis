@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>NOCTIS · Lot 1 — avant / après les corrections de la passe B</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f0b1e;
+        --card: #1a1430;
+        --line: #2e2550;
+        --v: #9747fc;
+        --t: #f4f1ff;
+        --m: #a99fcc;
+        --mint: #6ee7b7;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--t);
+        font:
+          15px/1.55 Manrope,
+          system-ui,
+          sans-serif;
+      }
+      header {
+        padding: 32px 32px 8px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+      }
+      p.sub {
+        margin: 0;
+        color: var(--m);
+        max-width: 900px;
+      }
+      main {
+        padding: 16px 32px 48px;
+      }
+      h2 {
+        font-size: 17px;
+        color: var(--mint);
+        margin: 28px 0 10px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin: 10px 0 26px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--card);
+      }
+      .col {
+        padding: 12px;
+      }
+      .col img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border-radius: 8px;
+        background: #000;
+      }
+      .lab {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        margin-bottom: 8px;
+      }
+      .lab b {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 2px 10px;
+        color: var(--m);
+      }
+      .after b {
+        border-color: var(--mint);
+        color: var(--mint);
+      }
+      .note {
+        font-size: 12px;
+        color: var(--m);
+        margin-top: 8px;
+      }
+      footer {
+        padding: 0 32px 40px;
+        color: var(--m);
+        font-size: 13px;
+      }
+      @media (max-width: 760px) {
+        .pair {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>NOCTIS · Lot 1 — avant / après</h1>
+      <p class="sub">
+        Comparaison visuelle des corrections de la passe B (interface et téléphone). « Avant » =
+        première démonstration du 16/12 ; « Après » = vitrine multi-rôles sur cinq résolutions. Les
+        scénarios diffèrent : la comparaison porte sur la présentation, pas sur les données métier.
+        Fichier local, non publié (D26).
+      </p>
+    </header>
+    <main>
+      <h2>Grands écrans — barre latérale, boutons et montants</h2>
+      <div class="pair">
+        <div class="col">
+          <div class="lab"><b>Avant</b> Supervision grand écran (1440 × 900)</div>
+          <img src="captures/L1-13a-supervision-grand-ecran.png" alt="Supervision avant" />
+          <div class="note">Boutons étirés, nom truncqué, peu d'usage de la largeur.</div>
+        </div>
+        <div class="col after">
+          <div class="lab"><b>Après</b> Supervision patronne (1920 × 1080)</div>
+          <img src="vues/V-04-patron-supervision-bureau1920.png" alt="Supervision après" />
+          <div class="note">
+            Boutons compacts, nom sur plusieurs lignes, grille large, montants entiers.
+          </div>
+        </div>
+      </div>
+      <div class="pair">
+        <div class="col">
+          <div class="lab"><b>Avant</b> Salle grand écran</div>
+          <img src="captures/L1-14a-salle-grand-ecran.png" alt="Salle avant" />
+        </div>
+        <div class="col after">
+          <div class="lab"><b>Après</b> Salle, table VIP (1920 × 1080)</div>
+          <img src="vues/V-05-patron-salle-bureau1920.png" alt="Salle après" />
+        </div>
+      </div>
+
+      <h2>Comptoir — tables ordinaires et VIP, états vides</h2>
+      <div class="pair">
+        <div class="col">
+          <div class="lab"><b>Avant</b> Comptoir, nouvelles commandes</div>
+          <img src="captures/L1-04a-comptoir-nouvelle-commande.png" alt="Comptoir avant" />
+        </div>
+        <div class="col after">
+          <div class="lab"><b>Après</b> Comptoir, nouvelles commandes (1920 × 1080)</div>
+          <img src="vues/V-06-gerant-comptoir-bureau1920.png" alt="Comptoir après" />
+        </div>
+      </div>
+      <div class="pair">
+        <div class="col">
+          <div class="lab"><b>Avant</b> Accueil sans soirée</div>
+          <img src="captures/L1-00-serveur-accueil-sans-soiree.png" alt="État vide avant" />
+        </div>
+        <div class="col after">
+          <div class="lab"><b>Après</b> Accueil sans soirée (1920 × 1080)</div>
+          <img src="vues/V-15-vide-accueil-bureau1920.png" alt="État vide après" />
+        </div>
+      </div>
+
+      <h2>Téléphone — navigation, envois/QR et lisibilité</h2>
+      <div class="pair">
+        <div class="col">
+          <div class="lab"><b>Avant</b> Patron sur téléphone</div>
+          <img src="captures/L1-15a-patron-telephone.png" alt="Patron téléphone avant" />
+        </div>
+        <div class="col after">
+          <div class="lab"><b>Après</b> Accueil serveur (390 × 844)</div>
+          <img src="vues/V-10-serveur-accueil-telephone390.png" alt="Téléphone après" />
+        </div>
+      </div>
+      <div class="pair">
+        <div class="col">
+          <div class="lab"><b>Avant</b> Serveur, soirée ouverte</div>
+          <img src="captures/L1-01b-serveur-soiree-ouverte.png" alt="Serveur avant" />
+        </div>
+        <div class="col after">
+          <div class="lab"><b>Après</b> Facture serveur (390 × 844)</div>
+          <img src="vues/V-12-serveur-facture-telephone390.png" alt="Facture après" />
+        </div>
+      </div>
+    </main>
+    <footer>
+      Galerie complète avant : <code>NOCTIS_Lot1_demo1_captures.html</code> · galerie complète après
+      : <code>NOCTIS_Lot1_vues_captures.html</code> (intégrée, autonome) · archive :
+      <code>NOCTIS_Lot1_vues_captures.zip</code>.
+    </footer>
+  </body>
+</html>

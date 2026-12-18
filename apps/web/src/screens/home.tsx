@@ -1,29 +1,19 @@
 // Coque de l'application (téléphone : navigation basse ; grand écran : barre latérale, maquettes 036, 057, 090),
-// compte et sessions (057, 129, 170), espace plateforme, catalogue de composants.
+// compte et sessions (057, 129, 170), espace plateforme.
 import {
-  Amount,
   Avatar,
   Badge,
   Banner,
   BottomNav,
   Button,
   Card,
-  Checkbox,
   CodeField,
   ConfirmDialog,
   ConnectionPill,
   EmptyState,
   Icon,
-  ICON_NAMES,
   ListItem,
   Logo,
-  PasswordField,
-  PasswordMeter,
-  countryName,
-  PhoneField,
-  PinPad,
-  Segmented,
-  SendSteps,
   Sidebar,
   Skeleton,
   StatusBadge,
@@ -32,7 +22,6 @@ import {
   useToast,
   type NavEntry,
 } from '@noctis/ui';
-import { checkPhone, phoneMessage, type PhoneValue } from '@noctis/domain';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { ApiFailure, errorText } from '../lib/api.ts';
 import { PLATFORM_LABEL } from '../lib/device.ts';
@@ -41,7 +30,7 @@ import { go, useRoute } from '../lib/router.tsx';
 import { useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
-import { firstName, greeting, plainName } from '../lib/text.ts';
+import { count, firstName, greeting, plainName } from '../lib/text.ts';
 
 /** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
 function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] } {
@@ -91,10 +80,7 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
     [
       { href: '#/envois', label: 'Envois', icon: 'cloudUp' },
       { href: '#/compte', label: 'Compte', icon: 'user' },
-      // Catalogue des composants : réservé aux développeurs (absent de l'application construite).
-      ...(import.meta.env.DEV
-        ? [{ href: '#/catalogue', label: 'Composants', icon: 'palette' } as const]
-        : []),
+      // Le catalogue de composants n'apparaît dans aucun espace utilisateur (y compris les démos).
     ] satisfies NavEntry[]
   ).map(counted);
   const platform: NavEntry[] = [
@@ -117,8 +103,10 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
           <div className="nx-row" style={{ gap: 12 }}>
             <Avatar name={plainName(name)} />
             <div className="nx-sidebar__who">
-              <strong>{plainName(name)}</strong>
-              <span className="nx-subtle">{s.roleLine()}</span>
+              <strong title={plainName(name)}>{plainName(name)}</strong>
+              <span className="nx-subtle" title={s.roleLine()}>
+                {s.roleLine()}
+              </span>
             </div>
           </div>
         }
@@ -209,9 +197,9 @@ export function HomeScreen() {
                   sync.status === 'needs_pin'
                     ? 'PIN requis pour lire et envoyer vos saisies'
                     : waiting
-                      ? `${String(waiting)} saisie${waiting > 1 ? 's' : ''} sur ce téléphone, en attente d’envoi`
+                      ? `${count(waiting, 'saisie', 'saisies')} sur ce téléphone, en attente d’envoi`
                       : review
-                        ? `${String(review)} saisie${review > 1 ? 's' : ''} à vérifier`
+                        ? `${count(review, 'saisie', 'saisies')} à vérifier`
                         : 'Aucune saisie en attente'
                 }
                 end={
@@ -221,24 +209,21 @@ export function HomeScreen() {
               />
             </li>
           </ul>
-          <div className="nx-stack" style={{ marginTop: 16 }}>
+          <nav className="nx-quicklinks" aria-label="Envois et QR">
             <Button
-              block
+              variant="ghost"
               icon="receipt"
               disabled={sync.status !== 'ready'}
               onClick={() => go('/memo')}
             >
               Mémo de soirée
             </Button>
-            <Button variant="secondary" block icon="qr" onClick={() => go('/qr/lire')}>
+            <Button variant="ghost" icon="qr" onClick={() => go('/qr/lire')}>
               Lire le QR d’un collègue
             </Button>
-          </div>
+          </nav>
         </Card>
       </div>
-      <EmptyState icon="sparkle" title="Les écrans de service arrivent avec le Lot 1">
-        Commandes, tables et comptoirs s’appuieront sur ces mêmes composants.
-      </EmptyState>
     </AppShell>
   );
 }
@@ -657,194 +642,5 @@ export function PlatformScreen() {
         )}
       </Card>
     </AppShell>
-  );
-}
-
-/** Catalogue vivant du design system : chaque composant, chaque état. */
-export function CatalogueScreen() {
-  const s = useSession();
-  const toast = useToast();
-  const [seg, setSeg] = useState<'all' | 'open' | 'done'>('all');
-  const [check, setCheck] = useState(true);
-  const [pw, setPw] = useState('nuit-de-conakry');
-  const [phone, setPhone] = useState<PhoneValue>({ country: 'GN', national: '62' });
-  const [code, setCode] = useState('482');
-  const [dialog, setDialog] = useState(false);
-  const body = (
-    <>
-      <header className="nx-stack nx-stack--sm">
-        <span className="nx-eyebrow">Design system · étape 0.11</span>
-        <h1 className="nx-title">Composants NOCTIS</h1>
-        <p className="nx-lead">
-          Jetons G2, logo D6, Manrope. Chaque état porte une icône et un texte.
-        </p>
-      </header>
-      <Card title="Identité">
-        <div className="nx-row nx-row--wrap" style={{ gap: 32 }}>
-          <Logo variant="stacked" size={16} />
-          <Logo size={22} />
-          <Logo variant="mark" size={28} />
-          <img
-            src="/icon-192.png"
-            width={72}
-            height={72}
-            alt="Icône de l’application"
-            style={{ borderRadius: 16 }}
-          />
-        </div>
-        <div
-          className="nx-grid"
-          style={{ marginTop: 20, gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))' }}
-        >
-          {[
-            ['Minuit', '#0F0B26'],
-            ['Fond', '#0B0719'],
-            ['Carte', '#141029'],
-            ['Violet', '#9747FC'],
-            ['Menthe', '#81F7BB'],
-            ['Ambre', '#FD9F3C'],
-            ['Corail', '#FE605F'],
-          ].map(([n, c]) => (
-            <div key={n} className="nx-swatch">
-              <span className="nx-swatch__chip" style={{ background: c }} />
-              <strong>{n}</strong>
-              <span className="nx-subtle nx-num">{c}</span>
-            </div>
-          ))}
-        </div>
-      </Card>
-      <div className="nx-grid">
-        <Card title="Boutons">
-          <div className="nx-stack">
-            <Button block size="lg" iconEnd="arrowRight">
-              Principal
-            </Button>
-            <Button block variant="secondary" icon="refresh">
-              Secondaire
-            </Button>
-            <Button block busy>
-              Chargement
-            </Button>
-            <Button block variant="danger" icon="logout">
-              Action sensible
-            </Button>
-            <Button block variant="ghost" onClick={() => setDialog(true)}>
-              Ouvrir une confirmation
-            </Button>
-          </div>
-        </Card>
-        <Card title="États">
-          <div className="nx-stack">
-            <div className="nx-row nx-row--wrap">
-              <StatusBadge status="confirmed" />
-              <StatusBadge status="pending" />
-              <StatusBadge status="offline" />
-            </div>
-            <SendSteps step="local" />
-            <SendSteps step="sent" />
-            <SendSteps step="received" />
-            <SendSteps step="review" />
-            <div className="nx-row nx-row--between">
-              <Amount value={1_250_000} tone="positive" size="lg" />
-              <Amount value={45_000} tone="pending" />
-            </div>
-            <div className="nx-row nx-row--wrap">
-              <Button
-                variant="secondary"
-                onClick={() => toast('confirmed', 'Commande confirmée par le serveur')}
-              >
-                Toast confirmé
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => toast('pending', 'Sur ce téléphone, en attente d’envoi')}
-              >
-                Toast en attente
-              </Button>
-            </div>
-          </div>
-        </Card>
-        <Card title="Champs">
-          <div className="nx-stack">
-            <PhoneField
-              value={phone}
-              onValue={setPhone}
-              error={phoneMessage(checkPhone(phone), countryName(phone.country))}
-            />
-            <PasswordField label="Mot de passe" value={pw} onValue={setPw} />
-            <PasswordMeter value={pw} min={15} />
-            <TextField label="Note" placeholder="Saisie libre" hint="Aide contextuelle" />
-            <CodeField label="Code à 6 chiffres" value={code} onValue={setCode} />
-            <Checkbox
-              checked={check}
-              onChange={setCheck}
-              label="Téléphone emprunté"
-              description="Ne pas mémoriser ce compte"
-            />
-            <Segmented
-              label="Filtre"
-              value={seg}
-              onChange={setSeg}
-              options={[
-                { value: 'all', label: 'Toutes' },
-                { value: 'open', label: 'En cours' },
-                { value: 'done', label: 'Réglées' },
-              ]}
-            />
-          </div>
-        </Card>
-        <Card title="Pavé PIN">
-          <PinPad onComplete={(p) => toast('info', `PIN saisi : ${'•'.repeat(p.length)}`)} />
-        </Card>
-        <Card title="Bandeaux, listes, vides">
-          <div className="nx-stack">
-            <Banner tone="offline" title="Hors ligne">
-              Vos saisies restent sur ce téléphone.
-            </Banner>
-            <Banner tone="pending" title="2 commandes en attente">
-              Elles partiront au retour du réseau.
-            </Banner>
-            <Banner tone="confirmed" title="Tout est envoyé" />
-            <ListItem
-              icon={<Icon name="receipt" />}
-              title="N° 184 · VIP 03"
-              subtitle="Awa · 3 articles"
-              end={<Amount value={85_000} />}
-            />
-            <Skeleton height={56} radius={14} />
-            <EmptyState icon="receipt" title="Aucune commande">
-              Les commandes de la soirée apparaîtront ici.
-            </EmptyState>
-          </div>
-        </Card>
-        <Card title={`Icônes (${String(ICON_NAMES.length)})`}>
-          <div className="nx-row nx-row--wrap" style={{ gap: 14 }}>
-            {ICON_NAMES.map((n) => (
-              <span key={n} title={n} className="nx-muted">
-                <Icon name={n} size={26} />
-              </span>
-            ))}
-          </div>
-        </Card>
-      </div>
-      <ConfirmDialog
-        open={dialog}
-        title="Confirmer l’action ?"
-        icon="shieldCheck"
-        confirmLabel="Confirmer"
-        onConfirm={() => {
-          setDialog(false);
-          toast('confirmed', 'Action confirmée');
-        }}
-        onCancel={() => setDialog(false)}
-      >
-        Une confirmation rappelle toujours l’effet exact de l’action.
-      </ConfirmDialog>
-    </>
-  );
-  return s.tokens ? (
-    <AppShell title="Composants">{body}</AppShell>
-  ) : (
-    <main className="nx-page nx-page--wide nx-screen">{body}</main>
   );
 }

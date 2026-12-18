@@ -1110,6 +1110,11 @@ button.nx-item:hover {
 .nx-page--wide {
   width: min(100%, 1480px);
 }
+@media (min-width: 1700px) {
+  .nx-page--wide {
+    width: min(100%, 1640px);
+  }
+}
 .nx-stack {
   display: grid;
   gap: var(--nx-s4);
@@ -2269,8 +2274,10 @@ button.nx-item:hover {
   display: grid;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 auto;
 }
-.nx-sidebar__who strong {
+.nx-sidebar__who strong,
+.nx-sidebar__who span {
   overflow-wrap: anywhere;
   line-height: 1.25;
 }
@@ -2289,6 +2296,14 @@ button.nx-item:hover {
     grid-column: 1 / -1;
   }
 }
+@media (min-width: 1600px) {
+  .nx-home {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .nx-home__wide {
+    grid-column: 1 / -1;
+  }
+}
 /* Boutons d'action : pleine largeur sur téléphone, à leur taille sur ordinateur. */
 .nx-actions {
   display: grid;
@@ -2298,10 +2313,23 @@ button.nx-item:hover {
   .nx-actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: flex-start;
   }
   .nx-actions > .nx-btn {
     width: auto;
     min-width: 220px;
+    flex: 0 0 auto;
+  }
+  /* Évite les boutons étirés sur grand écran dans le contenu applicatif. */
+  .nx-page .nx-btn--block {
+    width: auto;
+    min-width: 220px;
+    align-self: flex-start;
+  }
+  .nx-auth__panel .nx-btn--block,
+  .nx-modal__actions .nx-btn--block {
+    width: 100%;
+    min-width: 0;
   }
 }
 /* Liens secondaires (boîte d'envoi, QR) : discrets, en bas des accueils. */

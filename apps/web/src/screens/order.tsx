@@ -393,9 +393,7 @@ export function FloorPicker({
             <section key={a.id} className="nx-area" aria-label={a.name}>
               <div className="nx-area__head">
                 <strong className="nx-h2">{a.name}</strong>
-                <span className="nx-subtle">
-                  {tables.length} table{tables.length > 1 ? 's' : ''}
-                </span>
+                <span className="nx-subtle">{count(tables.length, 'table', 'tables')}</span>
               </div>
               <div className="nx-tables">
                 {tables.map((t) => {
@@ -408,7 +406,7 @@ export function FloorPicker({
                       data-vip={t.vipSectionId ? true : undefined}
                       data-busy={n ? true : undefined}
                       aria-pressed={selected === t.id}
-                      aria-label={`Table ${t.label}${t.vipSectionId ? ' VIP' : ''}, ${n ? `occupée, ${String(n)} facture${n > 1 ? 's' : ''}` : 'libre'}`}
+                      aria-label={`Table ${t.label}${t.vipSectionId ? ' VIP' : ''}, ${n ? `occupée, ${count(n, 'facture', 'factures')}` : 'libre'}`}
                       onClick={() => onPick(t.id)}
                     >
                       {t.vipSectionId && (

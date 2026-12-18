@@ -1,4 +1,4 @@
-// Captures des écrans du Lot 1 sur ordinateur, tablette et téléphone, avec les données de la vitrine
+// Captures des écrans du Lot 1 sur cinq résolutions (ordinateur, tablette, téléphone), avec les données de la vitrine
 // (pnpm demo:showcase, Prestige Club) et un écran sans données (Le Baobab, soirée non ouverte).
 // Prérequis : pnpm demo:showcase, pnpm api:start, pnpm demo:web. Rien n'est publié (D26).
 // Usage : node apps/web/scripts/capture-views.ts [dossier de sortie]
@@ -40,9 +40,11 @@ type Ctx = Awaited<ReturnType<typeof browser.newContext>>;
 type Page = Awaited<ReturnType<Ctx['newPage']>>;
 
 const FORMATS = {
-  ordinateur: { width: 1440, height: 900 },
-  tablette: { width: 820, height: 1180 },
-  telephone: { width: 412, height: 915 },
+  bureau1920: { width: 1920, height: 1080 },
+  bureau1366: { width: 1366, height: 768 },
+  tablette1024: { width: 1024, height: 768 },
+  telephone390: { width: 390, height: 844 },
+  telephone320: { width: 320, height: 568 },
 } as const;
 type Format = keyof typeof FORMATS;
 const shots: { file: string; title: string }[] = [];
@@ -91,15 +93,23 @@ async function signIn(page: Page, a: Account, club: string) {
     undefined,
     { timeout: 25_000 },
   );
-  if (page.url().includes('remplacer-session'))
+  if (page.url().includes('remplacer-session')) {
     await page.getByRole('button', { name: 'Remplacer la session' }).click();
-  await at(page, '/pin/creer');
-  await page.keyboard.type(PIN);
-  await page.getByText('Confirmez votre code PIN').waitFor();
-  await page.keyboard.type(PIN);
-  await page.waitForFunction(() => /#\/(club|accueil)/.test(location.hash), undefined, {
+    await page.waitForFunction(() => !location.hash.includes('remplacer-session'), undefined, {
+      timeout: 25_000,
+    });
+  }
+  await page.waitForFunction(() => /#\/(pin\/creer|club|accueil)/.test(location.hash), undefined, {
     timeout: 25_000,
   });
+  if (page.url().includes('pin/creer')) {
+    await page.keyboard.type(PIN);
+    await page.getByText('Confirmez votre code PIN').waitFor();
+    await page.keyboard.type(PIN);
+    await page.waitForFunction(() => /#\/(club|accueil)/.test(location.hash), undefined, {
+      timeout: 25_000,
+    });
+  }
   if (page.url().includes('#/club')) await page.getByText(club).first().click();
   await at(page, '/accueil');
 }
@@ -114,7 +124,7 @@ async function role(
     locale: 'fr-FR',
     timezoneId: 'Africa/Conakry',
     reducedMotion: 'reduce',
-    viewport: FORMATS.ordinateur,
+    viewport: FORMATS.bureau1920,
   });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => jsErrors.push(`${key} : ${e.message}`));
@@ -132,7 +142,7 @@ const num = () => String(++n).padStart(2, '0');
 
 // Connexion : numéro collé avec son indicatif, puis liste des pays.
 {
-  const ctx = await browser.newContext({ locale: 'fr-FR', viewport: FORMATS.ordinateur });
+  const ctx = await browser.newContext({ locale: 'fr-FR', viewport: FORMATS.bureau1920 });
   const page = await ctx.newPage();
   const id1 = num();
   const id2 = num();

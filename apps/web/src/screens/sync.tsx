@@ -1,10 +1,11 @@
-// Écrans de l'étape 0.12 : Synchronisation (maquette 130), mémo de soirée (saisie d'essai de bout en bout),
+// Écrans de l'étape 0.12 : Synchronisation (maquette 130), consignes de soirée (ancien mémo, D41),
 // QR signé d'une saisie (afficher, lire et relayer), « Avant de se déconnecter » (maquette 169, droite).
 import {
   Badge,
   Banner,
   Button,
   Card,
+  Checkbox,
   EmptyState,
   Icon,
   ListItem,
@@ -22,8 +23,11 @@ import { go, useRoute } from '../lib/router.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
 import { fgText, useService } from '../lib/service.tsx';
+import { count } from '../lib/text.ts';
 import { AppShell, useGuard } from './home.tsx';
 import { RescueCard } from './rescue.tsx';
+import { InstructionList, nightInstructions } from './instructions.tsx';
+import { PendingStrip } from './service-ui.tsx';
 
 const time = (ms: number | string) =>
   new Intl.DateTimeFormat('fr-FR', {
@@ -44,8 +48,6 @@ const STATUS_ICON: Record<OpView['status'], IconName> = {
   received: 'check',
   review: 'alert',
 };
-const plural = (n: number, one: string, many: string) => `${String(n)} ${n > 1 ? many : one}`;
-
 function describe(op: OpView): string {
   if (op.type === 'memo.create') {
     const raw = (op.env.payload as { body?: unknown }).body;
@@ -56,7 +58,7 @@ function describe(op: OpView): string {
   if (op.type === 'order.create' || op.type === 'sale.direct') {
     const lines = (op.env.payload as { lines?: { qty?: number }[] }).lines ?? [];
     const n = lines.reduce((a, l) => a + (l.qty ?? 0), 0);
-    return `${label ?? 'Commande'} · ${plural(n, 'article', 'articles')}`;
+    return `${label ?? 'Commande'} · ${count(n, 'article', 'articles')}`;
   }
   if (op.type === 'payment.record' || op.type === 'money.transfer.declare') {
     const amount = (op.env.payload as { amountFg?: number }).amountFg ?? 0;
@@ -198,8 +200,8 @@ export function SyncScreen() {
             <Icon name={pending.length ? 'cloudUp' : 'download'} size={30} />
             <strong>
               {pending.length
-                ? `${plural(pending.length, 'saisie', 'saisies')} à envoyer`
-                : plural(received.length, 'saisie reçue', 'saisies reçues')}
+                ? `${count(pending.length, 'saisie', 'saisies')} à envoyer`
+                : count(received.length, 'saisie reçue', 'saisies reçues')}
             </strong>
           </div>
           {sync.items.length > 0 && (
@@ -216,11 +218,12 @@ export function SyncScreen() {
           {review.length > 0 && (
             <Banner
               tone="pending"
-              title={`${plural(review.length, 'saisie', 'saisies')} à vérifier`}
+              title={`${count(review.length, 'saisie', 'saisies')} à vérifier`}
             >
-              Reçue{review.length > 1 ? 's' : ''} par le serveur mais mise
-              {review.length > 1 ? 's' : ''} de côté pour examen par un responsable. Rien n’est
-              supprimé.
+              {review.length > 1
+                ? 'Reçues par le serveur mais mises de côté pour examen par un responsable.'
+                : 'Reçue par le serveur mais mise de côté pour examen par un responsable.'}{' '}
+              Rien n’est supprimé.
             </Banner>
           )}
           {pending.length > 0 ? (
@@ -240,9 +243,9 @@ export function SyncScreen() {
           )}
           {sync.othersPending > 0 && (
             <Banner tone="info" title="Saisies d’une autre personne sur ce téléphone">
-              {plural(sync.othersPending, 'saisie', 'saisies')} d’un autre compte, chiffrée
-              {sync.othersPending > 1 ? 's' : ''} : elle{sync.othersPending > 1 ? 's' : ''} partir
-              {sync.othersPending > 1 ? 'ont' : 'a'} à sa prochaine connexion ici.
+              {sync.othersPending > 1
+                ? `${count(sync.othersPending, 'saisie', 'saisies')} d’un autre compte, chiffrées : elles partiront à sa prochaine connexion ici.`
+                : `${count(sync.othersPending, 'saisie', 'saisies')} d’un autre compte, chiffrée : elle partira à sa prochaine connexion ici.`}
             </Banner>
           )}
           <div className="nx-stack">
@@ -274,29 +277,39 @@ export function SyncScreen() {
   );
 }
 
-/** Mémo de soirée : saisie d'essai qui traverse toute la chaîne (signature, envoi, flux des collègues). */
+/** Consignes de soirée (D41, étape 1.9) : simple ou prioritaire, écrite même hors ligne, diffusée à l'équipe. */
 export function MemoScreen() {
   useGuard();
   const sync = useSync();
   const toast = useToast();
+  const snap = useService().snap;
   const [body, setBody] = useState('');
+  const [priority, setPriority] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const night = snap?.night ?? null;
+  // D41 : consigne prioritaire réservée aux responsables (vérifié par le serveur).
+  const canPrioritize =
+    snap?.me.role !== undefined && snap.me.role !== null && snap.me.role !== 'waiter';
+  const list = night ? nightInstructions(sync.feed, night) : [...sync.feed].reverse();
 
   async function save(e: { preventDefault(): void }) {
     e.preventDefault();
     const text = body.trim();
     if (!text) {
-      setError('Écrivez le mémo avant de l’enregistrer.');
+      setError('Écrivez la consigne avant de l’enregistrer.');
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await sync.captureMemo(text);
+      await sync.captureMemo(text, {
+        ...(night ? { nightId: night.id } : {}),
+        ...(priority && canPrioritize ? { priority: true } : {}),
+      });
       setBody('');
-      toast('pending', 'Sur ce téléphone, en attente d’envoi');
-      go('/envois');
+      setPriority(false);
+      toast('pending', 'Consigne sur ce téléphone, en attente d’envoi');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Enregistrement impossible.');
     } finally {
@@ -305,27 +318,35 @@ export function MemoScreen() {
   }
 
   return (
-    <AppShell title="Mémo de soirée">
+    <AppShell title="Consignes">
       <header className="nx-stack nx-stack--sm">
-        <span className="nx-eyebrow">{sync.scope?.clubName ?? ''}</span>
-        <h1 className="nx-title">Mémo de soirée</h1>
+        <span className="nx-eyebrow">{night ? night.label : (sync.scope?.clubName ?? '')}</span>
+        <h1 className="nx-title">Consignes de soirée</h1>
         <p className="nx-lead">
-          Note visible par l’équipe. Elle est enregistrée sur ce téléphone, même sans réseau, puis
-          envoyée automatiquement.
+          Visibles par toute l’équipe. Une consigne est enregistrée sur ce téléphone, même sans
+          réseau, puis envoyée automatiquement. Elle ne se modifie pas : écrivez-en une nouvelle.
         </p>
       </header>
       <SyncBanners />
       <Card>
         <form className="nx-stack" onSubmit={(e) => void save(e)} noValidate>
           <TextAreaField
-            label="Mémo"
+            label="Consigne"
             value={body}
             onValue={setBody}
             maxLength={280}
             rows={4}
             error={error}
-            placeholder="Ex. : fût de bière à changer au comptoir principal"
+            placeholder="Ex. : fût de bière à changer au Bar 2 avant 23 h"
           />
+          {canPrioritize && (
+            <Checkbox
+              checked={priority}
+              onChange={setPriority}
+              label="Consigne prioritaire"
+              description="Affichée en tête de l’accueil de chacun pendant la soirée."
+            />
+          )}
           <Button
             type="submit"
             size="lg"
@@ -334,26 +355,16 @@ export function MemoScreen() {
             icon="check"
             disabled={sync.status !== 'ready'}
           >
-            Enregistrer
+            Enregistrer la consigne
           </Button>
         </form>
       </Card>
-      <Card title="Mémos reçus par le serveur">
-        {sync.feed.length === 0 ? (
-          <EmptyState icon="receipt" title="Aucun mémo pour l’instant" />
+      <PendingStrip types={['memo.create']} />
+      <Card title={night ? 'Consignes de cette soirée' : 'Consignes reçues'}>
+        {list.length === 0 ? (
+          <EmptyState icon="clipboard" title="Aucune consigne pour l’instant" />
         ) : (
-          <ul className="nx-list">
-            {sync.feed.map((m) => (
-              <li key={m.id}>
-                <ListItem
-                  icon={<Icon name="check" />}
-                  title={m.body}
-                  subtitle={`${m.authorName} · ${time(m.writtenAt)}${m.relayedByName ? ` · transmis par QR par ${m.relayedByName}` : ''}`}
-                  end={<Badge tone="confirmed">Reçu</Badge>}
-                />
-              </li>
-            ))}
-          </ul>
+          <InstructionList feed={list} />
         )}
       </Card>
     </AppShell>
@@ -765,7 +776,7 @@ export function BeforeLogoutScreen() {
         <>
           <Banner
             tone="pending"
-            title={`${plural(pending.length, 'saisie', 'saisies')} en attente`}
+            title={`${count(pending.length, 'saisie', 'saisies')} en attente`}
             icon="alertCircle"
           />
           <ul className="nx-list">

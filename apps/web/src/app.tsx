@@ -6,7 +6,7 @@ import { SessionProvider, useSession } from './lib/session.tsx';
 import { ServiceProvider } from './lib/service.tsx';
 import { SyncProvider } from './lib/sync.tsx';
 import { LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
-import { AccountScreen, CatalogueScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
+import { AccountScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
 import { CounterScreen, DirectSaleScreen } from './screens/counter.tsx';
 import { OpenNightScreen, ServiceHomeScreen } from './screens/night.tsx';
 import { MoneyScreen, MyTabsScreen, NewOrderScreen, TabScreen } from './screens/order.tsx';
@@ -65,7 +65,6 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/qr/lire': QrScanScreen,
   '/avant-deconnexion': BeforeLogoutScreen,
   '/plateforme': PlatformScreen,
-  ...(import.meta.env.DEV ? { '/catalogue': CatalogueScreen } : {}),
 };
 
 function Root() {

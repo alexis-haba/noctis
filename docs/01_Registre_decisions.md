@@ -60,9 +60,9 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D46 | Espaces et tables (ordinaires, VIP) anticipés au Lot 1 ; plusieurs factures et serveurs par table | ✅ | 2026-12-15 |
 | D47 | Appareils de démonstration : grand écran du gérant, téléphones des serveurs, double format du patron | ✅ | 2026-12-15 |
 | D48 | Téléphones internationaux : indicatif détecté, pays changé sans ambiguïté, E.164 unique, Guinée par défaut | ✅ | 2026-12-16 |
-| D49 | Tarif d'un nouveau carré VIP : reprise du tarif VIP en vigueur | 🟡 | 2026-12-16 |
+| D49 | Tarif d'un nouveau carré VIP : reprise du tarif VIP en vigueur | ✅ | 2026-12-16 |
 | D50 | Facture partagée : demande au titulaire, accord explicite ou refus motivé (facture distincte), traçabilité de chaque serveur | ✅ | 2026-12-16 |
-| D51 | QR compact NX2 (un seul QR pour les commandes courantes) ; code de secours calculé sur l'identité de la saisie ; déclaration par code | 🟡 | 2026-12-16 |
+| D51 | QR compact NX2 (un seul QR pour les commandes courantes) ; code de secours calculé sur l'identité de la saisie ; déclaration par code | ✅ | 2026-12-16 |
 
 ---
 
@@ -497,10 +497,10 @@ Demandé par le fondateur le 16/12/2026. Un seul composant pour tous les formula
 
 Les numéros fictifs du Super Admin (`+22469900000x`, hors plan mobile guinéen) deviennent `+22460090000x`.
 
-### D49 · Tarif d'un nouveau carré VIP 🟡 (proposition)
+### D49 · Tarif d'un nouveau carré VIP ✅
 Une table VIP peut être créée dans n'importe quel espace (D46). Elle rejoint alors le carré VIP de cet espace, créé au besoin. Or le tarif VIP est porté par chaque carré (S34 : carré VIP > espace > général). Un carré nouveau n'aurait donc aucun prix VIP, et ses tables seraient vendues **au tarif général sans que personne s'en aperçoive**.
 
-**Proposition (appliquée provisoirement) :** un nouveau carré VIP reprend le **tarif VIP en vigueur** dans l'établissement (le plus récent par format). Ce sont de nouvelles lignes de prix, datées et attribuées à l'auteur. Le gérant principal ou le patron peut ensuite fixer un tarif propre au carré dans le catalogue (étape 1.7).
+**Décision validée :** un nouveau carré VIP reprend par défaut le **tarif VIP en vigueur** dans l'établissement (le plus récent par format). Ce sont de nouvelles lignes de prix, datées et attribuées à l'auteur. Le carré reste **configurable indépendamment** : le gérant principal ou le patron peut ensuite lui fixer un tarif propre dans le catalogue (étape 1.7).
 
 **Alternative :** un tarif VIP unique pour tout l'établissement, quel que soit le carré. C'est plus simple, mais on ne peut plus différencier un carré « rooftop » d'un carré « salle ».
 
@@ -515,7 +515,7 @@ Demandé par le fondateur le 16/12/2026 (anticipation de S66, prévue au Lot 2).
 
 Restent au Lot 2 : la consignation hors ligne de l'accord par le gérant (S66), le retrait d'un accord, le partage des performances (S67).
 
-### D51 · QR compact et code de secours lié à la saisie 🟡 (proposition, appliquée)
+### D51 · QR compact et code de secours lié à la saisie ✅
 Demandé par le fondateur le 16/12/2026 : « réduire les commandes courantes à un seul QR signé sans compromettre les garanties de sécurité ». Précise D45.
 
 **QR `NX2:`.** Même saisie, même signature, écriture plus courte :
@@ -551,5 +551,5 @@ Le seuil de découpage garde la **même densité** qu'avant : le découpage devi
 
 Pour la déclarer, il faut seulement pouvoir synchroniser ses opérations (S39, tous les rôles), puisqu'elle n'autorise rien.
 
-**Point à valider :** le changement de base de calcul du code (identité de la saisie au lieu du texte du QR).
+**Validé par le fondateur :** le code de secours est calculé sur l'identité de la saisie (identifiant permanent, D12). Aucune déclaration par code ne provoque de mouvement financier ou de stock avant rapprochement et validation de l'opération d'origine.
 

@@ -59,4 +59,23 @@ describe('téléphones internationaux (D48)', () => {
     expect(fromE164('+224600000004')).toEqual(gn('600000004'));
     expect(fromE164('+33612345678').country).toBe('FR');
   });
+
+  it('aucun indicatif dupliqué : préfixe séparé, national seul dans le champ, E.164 unique', () => {
+    const cases = [
+      ['+224600000004', 'GN', '+224', '600 00 00 04', '+224600000004'],
+      ['00224600000004', 'GN', '+224', '600 00 00 04', '+224600000004'],
+      ['+33612345678', 'FR', '+33', '06 12 34 56 78', '+33612345678'],
+      ['+221771234567', 'SN', '+221', '77 123 45 67', '+221771234567'],
+    ] as const;
+    for (const [raw, country, dial, national, e164] of cases) {
+      const v = splitPhone(raw, 'GN');
+      expect(v).not.toBeNull();
+      if (!v) continue;
+      expect(v.country).toBe(country);
+      expect(v.national).not.toContain(dial.slice(1));
+      expect(formatNational(v)).toBe(national);
+      expect(formatNational(v).startsWith(dial)).toBe(false);
+      expect(toE164(v)).toBe(e164);
+    }
+  });
 });

@@ -67,7 +67,6 @@ function groupOf(file: string): string {
       '09': 'Hors ligne',
       '10': 'Super Admin',
       '11': 'Compte',
-      '12': 'Composants',
       '13': 'Scénario 0.12 : deux appareils, coupure Internet',
       '14': 'Scénario 0.12 : deux appareils, coupure Internet',
     }[n] ?? 'Autres'

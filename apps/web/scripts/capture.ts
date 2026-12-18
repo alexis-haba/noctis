@@ -440,15 +440,6 @@ await m.close();
   await nc.close();
 }
 
-// Catalogue des composants
-{
-  const c = await context('desktop');
-  const p = await c.newPage();
-  await open(p, '/catalogue');
-  await shot(p, '12-catalogue-composants', 'Catalogue des composants', true);
-  await c.close();
-}
-
 await browser.close();
 writeFileSync(join(OUT, 'index.json'), JSON.stringify(shots, null, 2));
 console.info(`${String(shots.length)} captures dans ${OUT}`);

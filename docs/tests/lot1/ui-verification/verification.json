@@ -1,0 +1,221 @@
+{
+  "when": "2026-12-18T11:32:25.432Z",
+  "results": [
+    {
+      "name": "collage +224600000004 — desk1920",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage 00224600000004 — desk1920",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage +33612345678 — desk1920",
+      "ok": true,
+      "detail": "champ=\"06 12 34 56 78\", préfixe=\"Pays : France, indicatif +33. Changer de pays\""
+    },
+    {
+      "name": "collage +221771234567 — desk1920",
+      "ok": true,
+      "detail": "champ=\"77 123 45 67\", préfixe=\"Pays : Sénégal, indicatif +221. Changer de pays\""
+    },
+    {
+      "name": "catalogue absent même par URL directe — desk1920",
+      "ok": true,
+      "detail": "https://127.0.0.1:5180/#/connexion"
+    },
+    {
+      "name": "collage +224600000004 — desk1366",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage 00224600000004 — desk1366",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage +33612345678 — desk1366",
+      "ok": true,
+      "detail": "champ=\"06 12 34 56 78\", préfixe=\"Pays : France, indicatif +33. Changer de pays\""
+    },
+    {
+      "name": "collage +221771234567 — desk1366",
+      "ok": true,
+      "detail": "champ=\"77 123 45 67\", préfixe=\"Pays : Sénégal, indicatif +221. Changer de pays\""
+    },
+    {
+      "name": "catalogue absent même par URL directe — desk1366",
+      "ok": true,
+      "detail": "https://127.0.0.1:5180/#/connexion"
+    },
+    {
+      "name": "collage +224600000004 — tablet1024",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage 00224600000004 — tablet1024",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage +33612345678 — tablet1024",
+      "ok": true,
+      "detail": "champ=\"06 12 34 56 78\", préfixe=\"Pays : France, indicatif +33. Changer de pays\""
+    },
+    {
+      "name": "collage +221771234567 — tablet1024",
+      "ok": true,
+      "detail": "champ=\"77 123 45 67\", préfixe=\"Pays : Sénégal, indicatif +221. Changer de pays\""
+    },
+    {
+      "name": "catalogue absent même par URL directe — tablet1024",
+      "ok": true,
+      "detail": "https://127.0.0.1:5180/#/connexion"
+    },
+    {
+      "name": "collage +224600000004 — phone390",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage 00224600000004 — phone390",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage +33612345678 — phone390",
+      "ok": true,
+      "detail": "champ=\"06 12 34 56 78\", préfixe=\"Pays : France, indicatif +33. Changer de pays\""
+    },
+    {
+      "name": "collage +221771234567 — phone390",
+      "ok": true,
+      "detail": "champ=\"77 123 45 67\", préfixe=\"Pays : Sénégal, indicatif +221. Changer de pays\""
+    },
+    {
+      "name": "catalogue absent même par URL directe — phone390",
+      "ok": true,
+      "detail": "https://127.0.0.1:5180/#/connexion"
+    },
+    {
+      "name": "collage +224600000004 — phone320",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage 00224600000004 — phone320",
+      "ok": true,
+      "detail": "champ=\"600 00 00 04\", préfixe=\"Pays : Guinée, indicatif +224. Changer de pays\""
+    },
+    {
+      "name": "collage +33612345678 — phone320",
+      "ok": true,
+      "detail": "champ=\"06 12 34 56 78\", préfixe=\"Pays : France, indicatif +33. Changer de pays\""
+    },
+    {
+      "name": "collage +221771234567 — phone320",
+      "ok": true,
+      "detail": "champ=\"77 123 45 67\", préfixe=\"Pays : Sénégal, indicatif +221. Changer de pays\""
+    },
+    {
+      "name": "catalogue absent même par URL directe — phone320",
+      "ok": true,
+      "detail": "https://127.0.0.1:5180/#/connexion"
+    },
+    {
+      "name": "navigation multi — liens autorisés",
+      "ok": true,
+      "detail": "Accueil Supervision Salle Envois Compte"
+    },
+    {
+      "name": "navigation multi — liens interdits absents",
+      "ok": true,
+      "detail": "Accueil Supervision Salle Envois Compte"
+    },
+    {
+      "name": "aucun secret visible — multi",
+      "ok": true,
+      "detail": "13 secrets recherchés"
+    },
+    {
+      "name": "pas de défilement horizontal parasite — multi supervision 1920",
+      "ok": true,
+      "detail": "{\"doc\":1920,\"body\":1920,\"win\":1920}"
+    },
+    {
+      "name": "montants visibles en entier — multi",
+      "ok": true,
+      "detail": "NOCTIS PRESTIGE CLUB Accueil Supervision Salle ESPACE Envois Compte FD Fatoumata Diallo Patron · Prestige Club Supervision En ligne NUIT DU 18 AU 19 DÉCEMBRE 2026 · LU À 11:32 Suiv"
+    },
+    {
+      "name": "navigation prestigeGerant — liens autorisés",
+      "ok": true,
+      "detail": "Accueil Comptoir Supervision Salle Envois Compte"
+    },
+    {
+      "name": "navigation prestigeGerant — liens interdits absents",
+      "ok": true,
+      "detail": "Accueil Comptoir Supervision Salle Envois Compte"
+    },
+    {
+      "name": "aucun secret visible — prestigeGerant",
+      "ok": true,
+      "detail": "13 secrets recherchés"
+    },
+    {
+      "name": "pas de défilement horizontal parasite — prestigeGerant supervision 1920",
+      "ok": true,
+      "detail": "{\"doc\":1920,\"body\":1920,\"win\":1920}"
+    },
+    {
+      "name": "montants visibles en entier — prestigeGerant",
+      "ok": true,
+      "detail": "NOCTIS PRESTIGE CLUB Accueil Comptoir Supervision Salle ESPACE Envois Compte KT Kadiatou Touré Gérant principal · Prestige Club Supervision En ligne NUIT DU 18 AU 19 DÉCEMBRE 2026 "
+    },
+    {
+      "name": "navigation prestigeServeur — liens autorisés",
+      "ok": true,
+      "detail": "Accueil Commandes Argent Salle Envois Compte"
+    },
+    {
+      "name": "navigation prestigeServeur — liens interdits absents",
+      "ok": true,
+      "detail": "Accueil Commandes Argent Salle Envois Compte"
+    },
+    {
+      "name": "aucun secret visible — prestigeServeur",
+      "ok": true,
+      "detail": "13 secrets recherchés"
+    },
+    {
+      "name": "pas de défilement horizontal parasite — prestigeServeur supervision 1920",
+      "ok": true,
+      "detail": "{\"doc\":1920,\"body\":1920,\"win\":1920}"
+    },
+    {
+      "name": "accès refusé à la supervision — prestigeServeur",
+      "ok": true,
+      "detail": "NOCTIS PRESTIGE CLUB Accueil Commandes Argent Salle ESPACE Envois Compte AB Abdoulaye Bah Serveur · Prestige Club Supervision En ligne Super"
+    },
+    {
+      "name": "consigne hors ligne conservée sur le téléphone",
+      "ok": true,
+      "detail": ", puis envoyée automatiquement. Elle ne se modifie pas : écrivez-en une nouvelle. Consigne 30 / 280 Consignes de cette soirée Vérification hors ligne pass B Thierno Cissé · 11:30 Reçue Accueil Commandes Argent Envois Compte Code PIN enregistré sur ce téléphone"
+    },
+    {
+      "name": "consigne envoyée au retour du réseau",
+      "ok": true,
+      "detail": "Consignes En ligne SOIRÉE VITRINE Consignes de soirée Visibles par toute l’équipe. Une consigne est enregistrée sur ce téléphone, même sans réseau, puis envoyée automatiquement. Elle ne se modifie pa"
+    },
+    {
+      "name": "état hors ligne explicite",
+      "ok": true,
+      "detail": "NOCTIS\nHors ligne\nConnexion\n\nAccédez à votre espace NOCTIS.\n\nHors ligne\nLa connexion avec mot de passe exige Internet.\nTéléphone\nGN\n+224\nMot"
+    }
+  ],
+  "failed": 0
+}
