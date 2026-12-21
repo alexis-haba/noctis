@@ -40,6 +40,8 @@ import {
   nightCloseProvisional,
   nightEndService,
   nightOpen,
+  nightPlannedEnd,
+  clubPlannedEndSet,
   shiftClose,
   shiftOpen,
 } from './handlers/night.ts';
@@ -80,6 +82,8 @@ type Handler = (ctx: OpContext, payload: never) => Promise<HandlerResult>;
 
 const HANDLERS: Record<OperationType, Handler> = {
   'night.open': nightOpen,
+  'night.planned_end': nightPlannedEnd,
+  'club.planned_end': clubPlannedEndSet,
   'night.end_service': nightEndService,
   'night.close_provisional': nightCloseProvisional,
   'night.close_final': nightCloseFinal,

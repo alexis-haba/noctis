@@ -25,6 +25,8 @@ const OP_TITLE: Record<string, string> = {
   'money.transfer.confirm': 'Réception d’argent',
   'mission.assign': 'Désignation',
   'area.save': 'Espace',
+  'night.planned_end': 'Fin prévue de la soirée',
+  'club.planned_end': 'Heure de fin prévue',
   'favorite.set': 'Favoris',
   'table.save': 'Table',
   'memo.create': 'Consigne',

@@ -1,6 +1,11 @@
 // Soirées (D28) et postes (S32, S41) : ouverture, fin de service, clôtures provisoire et définitive.
 import { createHash } from 'node:crypto';
-import { businessDateForOpening, canonicalJson, type Payload } from '@noctis/domain';
+import {
+  businessDateForOpening,
+  canonicalJson,
+  plannedNightEnd,
+  type Payload,
+} from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
 import { expireRescue } from './rescue.ts';
@@ -17,8 +22,8 @@ export async function nightOpen(ctx: OpContext, p: Payload<'night.open'>): Promi
       fail('VALIDATION', 'Motif obligatoire pour une ouverture exceptionnelle');
     await ctx.require('s43.autoriser_une_ouverture_exceptionnelle', {});
   }
-  const club = await ctx.one<{ entry_regime: string }>(
-    'SELECT entry_regime FROM platform.club WHERE id = $1',
+  const club = await ctx.one<{ entry_regime: string; timezone: string }>(
+    'SELECT entry_regime, timezone FROM platform.club WHERE id = $1',
     [ctx.clubId],
     'Établissement',
   );
@@ -29,14 +34,16 @@ export async function nightOpen(ctx: OpContext, p: Payload<'night.open'>): Promi
   );
   if (sub.phase === 'read_only' || sub.phase === 'archived')
     fail('RIGHT_DENIED', 'Abonnement en lecture seule');
+  const businessDate = businessDateForOpening(new Date(ctx.at));
+  const plannedEnd = p.plannedEnd ?? (await clubPlannedEnd(ctx));
   await ctx.c.query(
     `INSERT INTO club.night (club_id, id, business_date, label, opened_at, opened_by, opening_mode, exceptional_reason,
-       entry_regime, entitlements_snapshot, operation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+       entry_regime, entitlements_snapshot, operation_id, planned_end_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
     [
       ctx.clubId,
       p.nightId,
-      businessDateForOpening(new Date(ctx.at)),
+      businessDate,
       p.label,
       ctx.at,
       ctx.actor,
@@ -45,9 +52,58 @@ export async function nightOpen(ctx: OpContext, p: Payload<'night.open'>): Promi
       club.entry_regime,
       { plan: sub.plan, phase: sub.phase, frozenAt: ctx.at },
       ctx.env.id,
+      plannedNightEnd(businessDate, plannedEnd, club.timezone).toISOString(),
     ],
   );
   return { nightId: p.nightId, result: { nightId: p.nightId } };
+}
+
+/** D54 : heure de fin prévue de l'établissement (dernière version du réglage), 06:00 par défaut. */
+async function clubPlannedEnd(ctx: OpContext): Promise<string> {
+  const r = await ctx.q<{ v: string }>(
+    `SELECT value->>'time' AS v FROM club.club_setting WHERE club_id = $1 AND key = 'night_planned_end'
+      ORDER BY valid_from DESC, id DESC LIMIT 1`,
+    [ctx.clubId],
+  );
+  return r[0]?.v ?? '06:00';
+}
+
+/** D54 : réglage de l'établissement (gérant principal, patron : configuration de la salle, D46). */
+export async function clubPlannedEndSet(
+  ctx: OpContext,
+  p: Payload<'club.planned_end'>,
+): Promise<HandlerResult> {
+  await ctx.require('d46.configurer_les_espaces_et_les_tables', {});
+  await ctx.c.query(
+    `INSERT INTO club.club_setting (club_id, id, key, value, valid_from, set_by)
+     VALUES ($1, $2, 'night_planned_end', $3, $4, $5)`,
+    [ctx.clubId, p.settingId, { time: p.plannedEnd }, ctx.at, ctx.actor],
+  );
+  return { nightId: null, result: { plannedEnd: p.plannedEnd } };
+}
+
+/**
+ * D54 : fin prévue d'une soirée particulière. Ne ferme rien (clôture métier distincte) ; repousse ou avance
+ * seulement l'échéance du travail hors ligne. Réservé à qui peut ouvrir la soirée.
+ */
+export async function nightPlannedEnd(
+  ctx: OpContext,
+  p: Payload<'night.planned_end'>,
+): Promise<HandlerResult> {
+  const n = await ctx.night(p.nightId, { mode: 'followup' });
+  await ctx.require('s31.ouvrir_la_soiree', { assigned: true, missionCovers: false });
+  const club = await ctx.one<{ timezone: string }>(
+    'SELECT timezone FROM platform.club WHERE id = $1',
+    [ctx.clubId],
+    'Établissement',
+  );
+  const at = plannedNightEnd(n.business_date, p.plannedEnd, club.timezone).toISOString();
+  await ctx.c.query('UPDATE club.night SET planned_end_at = $3 WHERE club_id = $1 AND id = $2', [
+    ctx.clubId,
+    n.id,
+    at,
+  ]);
+  return { nightId: n.id, result: { plannedEndAt: at } };
 }
 
 /**

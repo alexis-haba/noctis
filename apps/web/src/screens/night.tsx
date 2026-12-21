@@ -1,17 +1,19 @@
 // Lot 1 — accueil de service et ouverture (maquette 093 : deux options d'ouverture ; 092 : prise de service).
 // Un serveur ouvre la soirée seulement s'il est désigné (mission d'ouverture, S31/S32) ; le gérant ouvre
 // ensuite sa caisse (poste). Le patron désigne le serveur d'ouverture. Le moteur revérifie chaque droit.
-import { businessDateForOpening } from '@noctis/domain';
+import { businessDateForOpening, HHMM } from '@noctis/domain';
 import {
   Avatar,
   Badge,
   Banner,
   Button,
   Card,
+  ConfirmDialog,
   Icon,
   ListItem,
   Segmented,
   Stat,
+  TextField,
   useToast,
 } from '@noctis/ui';
 import { useState } from 'react';
@@ -325,9 +327,17 @@ export function OpenNightScreen() {
               </div>
             </Card>
             {snap?.night ? (
-              <Banner tone="confirmed" title="Soirée déjà ouverte">
-                {plainName(snap.night.openedByName)} l’a ouverte à {timeText(snap.night.openedAt)}.
-              </Banner>
+              <>
+                <Banner tone="confirmed" title="Soirée déjà ouverte">
+                  {plainName(snap.night.openedByName)} l’a ouverte à {timeText(snap.night.openedAt)}
+                  .
+                </Banner>
+                <PlannedEnd
+                  canEdit={['owner', 'partner', 'head_manager', 'manager'].includes(
+                    snap.me.role ?? '',
+                  )}
+                />
+              </>
             ) : isWaiter ? (
               snap?.me.missions.includes('opening') ? (
                 <Banner tone="info" title="Désigné pour cette soirée" icon="key" />
@@ -410,5 +420,87 @@ export function OpenNightScreen() {
         )}
       </WithSnap>
     </AppShell>
+  );
+}
+
+/**
+ * D54 : fin prévue de la soirée et échéance du travail hors ligne, présentées séparément : la première ne ferme
+ * rien (la clôture reste un acte du responsable) ; la seconde passe l'appareil en lecture seule, sans rien perdre.
+ */
+function PlannedEnd({ canEdit }: { canEdit: boolean }) {
+  const svc = useService();
+  const sync = useSync();
+  const toast = useToast();
+  const night = svc.snap?.night;
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!night) return null;
+  const until = sync.state?.offlineUntil ?? null;
+  async function save() {
+    if (!night || !HHMM.test(value)) return;
+    setBusy(true);
+    try {
+      await svc.capture('night.planned_end', { nightId: night.id, plannedEnd: value });
+      toast('pending', `Fin prévue à ${value} envoyée`);
+      setOpen(false);
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Saisie impossible');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card
+      title="Fin de soirée"
+      action={
+        canEdit ? (
+          <Button
+            variant="ghost"
+            icon="pencil"
+            onClick={() => {
+              setValue(night.plannedEndAt ? timeText(night.plannedEndAt) : '06:00');
+              setOpen(true);
+            }}
+          >
+            Modifier
+          </Button>
+        ) : undefined
+      }
+    >
+      <div className="nx-stack nx-stack--sm" data-planned-end>
+        <p>
+          <strong>
+            Fin prévue : {night.plannedEndAt ? timeText(night.plannedEndAt) : '06:00'}
+          </strong>
+          {' · '}la soirée reste ouverte tant qu’un responsable ne la clôture pas.
+        </p>
+        {until !== null && (
+          <p className="nx-subtle">
+            Travail hors ligne autorisé sur ce téléphone jusqu’à{' '}
+            {timeText(new Date(until).toISOString())} (fin prévue + 8 h, prolongé à chaque connexion
+            tant que la soirée continue).
+          </p>
+        )}
+      </div>
+      <ConfirmDialog
+        open={open}
+        icon="clock"
+        title="Fin prévue de cette soirée"
+        confirmLabel="Enregistrer"
+        busy={busy}
+        confirmDisabled={!HHMM.test(value)}
+        onCancel={() => setOpen(false)}
+        onConfirm={() => void save()}
+      >
+        <TextField
+          label="Heure de fin prévue (HH:MM)"
+          inputMode="numeric"
+          value={value}
+          onValue={setValue}
+          placeholder="06:00"
+        />
+      </ConfirmDialog>
+    </Card>
   );
 }

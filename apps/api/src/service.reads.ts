@@ -90,8 +90,10 @@ export async function serviceSnapshot(
       opened_at: Date;
       opened_by_name: string;
       opening_mode: 'manager' | 'designated_waiter' | 'exceptional';
+      planned_end_at: Date | null;
     }>(
-      `SELECT n.id, n.label, n.business_date::text, n.status, n.opened_at, m.display_name AS opened_by_name, n.opening_mode
+      `SELECT n.id, n.label, n.business_date::text, n.status, n.opened_at, m.display_name AS opened_by_name, n.opening_mode,
+              n.planned_end_at
          FROM club.night n JOIN club.member m ON m.club_id = n.club_id AND m.id = n.opened_by
         WHERE n.club_id = $1 AND n.status = 'operating' LIMIT 1`,
       [clubId],
@@ -303,6 +305,7 @@ export async function serviceSnapshot(
       openedAt: nr.opened_at.toISOString(),
       openedByName: nr.opened_by_name,
       openingMode: nr.opening_mode,
+      plannedEndAt: nr.planned_end_at?.toISOString() ?? null,
     };
 
     // ------------------------------------------------------------------ factures, commandes, lignes
@@ -773,11 +776,18 @@ async function favoritesOf(
   for (const l of lists.rows)
     if (l.scope === 'counter' && l.counter_id) counter[l.counter_id] = l.format_ids;
     else mine = l.format_ids;
+  // Remis sur 30 jours, nets des annulations et retours après remise.
   const sold = await c.query<{ counter_id: string; sale_format_id: string }>(
-    `SELECT l.counter_id, l.sale_format_id FROM club.line_delivery d
-       JOIN club.order_line l ON l.club_id = d.club_id AND l.id = d.line_id
-      WHERE d.club_id = $1 AND d.delivered_at > now() - interval '30 days'
-      GROUP BY l.counter_id, l.sale_format_id ORDER BY l.counter_id, sum(d.qty) DESC`,
+    `WITH d AS (
+       SELECT l.counter_id, l.sale_format_id, sum(d.qty) AS q FROM club.line_delivery d
+         JOIN club.order_line l ON l.club_id = d.club_id AND l.id = d.line_id
+        WHERE d.club_id = $1 AND d.delivered_at > now() - interval '30 days' GROUP BY 1, 2),
+     x AS (
+       SELECT l.counter_id, l.sale_format_id, sum(x.qty) AS q FROM club.line_cancellation x
+         JOIN club.order_line l ON l.club_id = x.club_id AND l.id = x.line_id
+        WHERE x.club_id = $1 AND x.after_delivery AND x.at > now() - interval '30 days' GROUP BY 1, 2)
+     SELECT d.counter_id, d.sale_format_id FROM d LEFT JOIN x USING (counter_id, sale_format_id)
+      WHERE d.q - coalesce(x.q, 0) > 0 ORDER BY d.counter_id, d.q - coalesce(x.q, 0) DESC`,
     [clubId],
   );
   const frequent: Record<string, string[]> = {};

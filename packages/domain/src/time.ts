@@ -55,23 +55,64 @@ export function expectedNightEnd(businessDate: string, cutoffHour = DEFAULT_DAY_
   return d;
 }
 
+/** Décalage (ms) d'un fuseau à un instant donné (Intl, sans dépendance). */
+function zoneOffset(instant: Date, timeZone: string): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+      .formatToParts(instant)
+      .map((x) => [x.type, x.value]),
+  );
+  const n = (k: string) => Number(parts[k]);
+  const local = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second'));
+  return local - instant.getTime();
+}
+
+/** Heure « HH:MM » valide (00:00 à 23:59). */
+export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 /**
- * D42 : échéance du travail hors ligne, recalculée à chaque contact avec le serveur.
+ * D54 : fin prévisionnelle d'une soirée, dans le fuseau de l'établissement. Une heure du matin (avant midi)
+ * tombe le lendemain de la date métier ; une heure de l'après-midi ou du soir, le jour même.
+ */
+export function plannedNightEnd(
+  businessDate: string,
+  hhmm = '06:00',
+  timeZone: string = BUSINESS_TIMEZONE,
+): Date {
+  const [h, m] = hhmm.split(':').map(Number) as [number, number];
+  const d = new Date(`${businessDate}T00:00:00Z`);
+  if (h < 12) d.setUTCDate(d.getUTCDate() + 1);
+  d.setUTCHours(h, m);
+  return new Date(d.getTime() - zoneOffset(d, timeZone));
+}
+
+/**
+ * D42/D54 : échéance du travail hors ligne, recalculée à chaque contact avec le serveur. Elle est distincte
+ * de la clôture métier : aucune soirée ne se ferme d'elle-même.
  * - Soirée en cours : fin de la soirée (fin de service, sinon fin prévue, jamais avant maintenant : une
- *   soirée qui se prolonge n'est pas interrompue, D22) + `afterNightHours`.
+ *   soirée qui se prolonge n'est pas interrompue, D22 ; chaque contact prolonge) + `afterNightHours` (D10 : 8 h).
  * - Sinon (ou si cette échéance est déjà passée) : dernier contact + `maxHours`.
  * Au-delà : lecture seule et envoi ; rien n'est supprimé (D21).
  */
 export function offlineDeadline(
   now: number,
-  night: { businessDate: string; serviceEndedAt: Date | null } | null,
+  night: { businessDate: string; serviceEndedAt: Date | null; plannedEndAt?: Date | null } | null,
   policy: { offlineMaxHours: number; offlineAfterNightHours: number },
 ): number {
   const H = 3_600_000;
   if (night) {
     const end =
       night.serviceEndedAt?.getTime() ??
-      Math.max(expectedNightEnd(night.businessDate).getTime(), now);
+      Math.max((night.plannedEndAt ?? expectedNightEnd(night.businessDate)).getTime(), now);
     const until = end + policy.offlineAfterNightHours * H;
     if (until > now) return until;
   }

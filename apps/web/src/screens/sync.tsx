@@ -86,6 +86,8 @@ const OP_LABEL: Record<string, string> = {
   'money.transfer.declare': 'Remise d’argent',
   'money.transfer.confirm': 'Réception d’argent',
   'area.save': 'Espace',
+  'night.planned_end': 'Fin prévue de la soirée',
+  'club.planned_end': 'Heure de fin prévue',
   'favorite.set': 'Favoris',
   'table.save': 'Table',
   'mission.assign': 'Désignation',
@@ -129,8 +131,9 @@ function SyncBanners() {
         </Banner>
       )}
       {st.mode !== 'drain' && st.readOnly && (
-        <Banner tone="offline" title="Hors ligne depuis trop longtemps" icon="hourglass">
-          Consultation et envoi seulement. Reconnectez-vous à Internet pour saisir à nouveau.
+        <Banner tone="offline" title="Autorisation hors ligne expirée" icon="hourglass">
+          Consultation et envoi seulement ; vos saisies sont conservées. La soirée n’est pas close
+          pour autant : reconnectez-vous à Internet pour saisir à nouveau.
         </Banner>
       )}
     </>

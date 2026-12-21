@@ -3,3 +3,9 @@ packages:
   - 'packages/*'
   - 'labs/*'
   - 'scripts'
+
+# Correctifs de sécurité de dépendances indirectes (audit du 21/12/2026), versions compatibles vérifiées
+# par la construction de la PWA et la vérification complète.
+overrides:
+  phin@<3.7.1: 3.7.1
+  glob@>=11 <14.0.6: ^14.0.6

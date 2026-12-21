@@ -1,11 +1,11 @@
 {
-  "when": "2026-12-21T15:29:39.342Z",
+  "when": "2026-12-21T16:12:33.168Z",
   "ok": true,
   "steps": [
-    "Point de départ : soirée ouverte, Bar 1 ; 24 Guinness disponibles pour 28 commandées",
+    "Point de départ : soirée ouverte, Bar 1 ; 120 Guinness disponibles pour 124 commandées",
     "✔ 1. Accepter et remettre : deux lignes remises en une opération, rien ne reste réservé",
     "✔ 1. Une seule opération journalisée pour le geste",
-    "✔ 2. Rupture : 24 remises, 4 refusées avec motif, aucune réservation fictive",
+    "✔ 2. Rupture : 120 remises, 4 refusées avec motif, aucune réservation fictive",
     "✔ 2. Stock libre de Guinness au Bar 1 : 0 (jamais négatif)",
     "✔ 3. Double appui : une seule remise enregistrée",
     "✔ 4. Remise partielle : 1 remise, 2 restent réservées",
@@ -28,7 +28,7 @@
     },
     {
       "file": "L2A-03-rupture.png",
-      "title": "Rupture : 24 disponibles pour 28 commandées"
+      "title": "Rupture : 120 disponibles pour 124 commandées"
     },
     {
       "file": "L2A-04-rupture-choix.png",

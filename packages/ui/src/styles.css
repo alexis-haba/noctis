@@ -231,8 +231,10 @@ textarea {
   justify-content: center;
   gap: var(--nx-s2);
   min-height: var(--nx-touch);
-  padding: 0 var(--nx-s5);
+  padding: var(--nx-s2) var(--nx-s5);
   border-radius: var(--nx-r-md);
+  text-align: center;
+  line-height: 1.25;
   border: 1px solid transparent;
   font-weight: 750;
   font-size: var(--nx-fs-md);
@@ -3110,4 +3112,49 @@ select.nx-input {
   padding: 0 var(--nx-s3);
   color: inherit;
   font: inherit;
+}
+
+/* Destination rappelée au moment d'envoyer (table, facture, comptoir, tarif VIP) */
+.nx-cartbar__dest {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-fs-sm);
+  font-weight: 650;
+}
+.nx-cartbar__dest[data-vip] {
+  color: #ffd36b;
+}
+
+/* Bouton à montant : libellé et montant sur deux lignes, lisibles dès 320 px */
+.nx-btn > svg {
+  flex-shrink: 0;
+}
+.nx-btn__two {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+}
+.nx-btn__two > .nx-num {
+  font-size: var(--nx-fs-sm);
+  opacity: 0.9;
+}
+.nx-qline__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-s3);
+  justify-content: flex-end;
+}
+.nx-qline__step {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.nx-qline:has(.nx-qline__steps) {
+  grid-template-columns: 1fr;
+}
+.nx-qline__steps {
+  justify-content: space-between;
 }

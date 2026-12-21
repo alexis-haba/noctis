@@ -65,7 +65,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D51 | QR compact NX2 (un seul QR pour les commandes courantes) ; code de secours calculé sur l'identité de la saisie ; déclaration par code | ✅ | 2026-12-16 |
 | D52 | Abonnement propre à chaque établissement ; phase et échéance réglables par le Super Admin | ✅ | 2026-12-21 |
 | D53 | Réactivation d'un employé : nouvelle invitation, même fiche, rôle et motif explicites, anti-doublon | ✅ | 2026-12-21 |
-| D54 | Fin d'une soirée ouverte pour la durée hors ligne : 06 h du lendemain, prolongée si la soirée continue | ⏳ | 2026-12-21 |
+| D54 | Fin prévue configurable (établissement, 06 h par défaut ; soirée particulière) + 8 h (D10) pour le hors ligne ; jamais de fermeture automatique | ✅ (modifiée) | 2026-12-21 |
 | D55 | Nuit Indigo remplace G2/G3 comme référence visuelle ; pas de marque réelle ni de portrait réaliste | ✅ | 2026-12-21 |
 | D56 | « Accepter et remettre » atomique ; stock insuffisant : quantités disponibles affichées, remise partielle, jamais de réservation fictive | ✅ | 2026-12-21 |
 | D57 | Mode Rush par appareil, préférence mémorisée par utilisateur sur l’appareil, présentation seulement | ✅ | 2026-12-21 |
@@ -618,8 +618,15 @@ Validée par le fondateur, avec ses précisions.
 - **Anti-doublon** : inviter le numéro d'un ancien employé désactivé est refusé (`FORMER_MEMBER`) et l'interface propose « Réactiver sa fiche » ; une invitation ordinaire acceptée par un ancien employé est refusée de même.
 
 
-### D54 · Fin d'une soirée encore ouverte, pour la durée hors ligne (D42) ⏳
-Proposition, à valider par le fondateur. Appliquée provisoirement pour prouver D42.
+### D54 · Fin d'une soirée encore ouverte, pour la durée hors ligne (D42) ✅ (modifiée le 21/12/2026)
+**Validation du fondateur (fait foi)** :
+- heure de fin prévue **configurable par établissement**, **06 h par défaut** ; heure différente possible **pour une soirée particulière** ;
+- échéance hors ligne = fin prévue + **8 h de tolérance (D10)** ; **prolongée** quand le serveur central confirme que la soirée continue ;
+- **aucune fermeture automatique** d'une soirée active ; à expiration de l'autorisation hors ligne : **lecture seule**, sans perdre les saisies ;
+- fuseau horaire de l'établissement ; distinguer clairement la **clôture métier** de la soirée et l'**expiration de l'autorisation hors ligne**.
+*Mise en œuvre* : réglage versionné `night_planned_end` (club.club_setting, opération `club.planned_end`, droit D46) ; `night.planned_end_at` fixé à l'ouverture, modifiable par `night.planned_end` (droit d'ouvrir la soirée). Une heure avant midi tombe le lendemain de la date métier.
+
+Texte d'origine de la proposition :
 
 D42 fixe l'échéance hors ligne à « fin de la soirée + 8 h ». Une soirée ouverte n'a pas d'heure de fin connue. On retient :
 - **soirée en cours** : fin prévue = **06 h le lendemain de sa date métier** (l'heure limite qui sert déjà à la date métier). Si la soirée se prolonge au-delà, l'échéance part de l'heure du contact : une soirée n'est jamais interrompue (D22) ;
@@ -627,7 +634,7 @@ D42 fixe l'échéance hors ligne à « fin de la soirée + 8 h ». Une soirée o
 - **pas de soirée**, ou échéance déjà passée : dernier contact + 16 h (`offlineMaxHours`).
 L'échéance est recalculée à chaque contact avec le serveur. Les 8 h (`offlineAfterNightHours`, 1 à 24 h) et les 16 h sont des paramètres versionnés du Super Admin. Au-delà : lecture seule et envoi, rien n'est supprimé (D21).
 
-### D55 à D62 · Issues de l'analyse Nuit Indigo (D55–D62 ✅ le 21/12/2026, D54 ⏳)
+### D55 à D62 · Issues de l'analyse Nuit Indigo (D54–D62 ✅ le 21/12/2026)
 Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Analyse_Nuit_Indigo.md](09_Analyse_Nuit_Indigo.md) §7.
 - **D55** ✅ (appliquée à la demande du fondateur, 21/12/2026 : écrans d’accès et jetons, voir [10_Acces_Nuit_Indigo.md](10_Acces_Nuit_Indigo.md)) : Nuit Indigo (12 planches + 20 écrans d’accès) remplace G2/G3 (D5). Hibou D6 et Manrope conservés. Couleurs : violet pour agir, or pour le VIP, menthe avec libellé pour confirmé, ambre pour en attente. Photo du compte ou initiales ; ni marque réelle ni portrait réaliste.
 - **D56** : opération atomique `line.serve` (acceptation, réservation, sortie au coût figé, journal) avec un seul UUIDv7 et réservée au gérant du comptoir. Stock insuffisant → refus entier, avec les propositions « Accepter uniquement » ou « Remettre partiellement ». « Encaisser et remettre » d'une facture = deux opérations distinctes dans un même envoi.
@@ -640,11 +647,13 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 
 #### Précisions du fondateur (21/12/2026), qui priment sur les propositions ci-dessus
 - **D56** : stock insuffisant (ex. 12 demandées, 8 disponibles) → quantités disponibles affichées tout de suite ; choix : accepter et remettre les 8, accepter et réserver les 8, modifier la quantité, refuser la commande ou les lignes. Les 4 restantes ne sont jamais réservées fictivement : elles sont **refusées explicitement avec un motif** renvoyé au serveur (quantité refusée portée par la ligne). Action atomique (`line.serve`), tracée, protégée contre le double clic.
+  - *Précision du fondateur (21/12/2026)* : distinguer la **rupture** de la **remise volontairement progressive**. 12 commandées / 8 disponibles → remettre les 8, traiter explicitement les 4 manquantes ; 12 / 12 disponibles / 6 récupérées → les 6 autres **restent réservées** ; 12 / 12 / 12 → accepter et remettre en un geste. Des quantités non récupérées ne sont **jamais** considérées automatiquement comme refusées.
 - **D57** : bascule en un geste ; décor réduit, boutons agrandis, vente directe immédiate, commandes par ancienneté, serveurs identifiés d’un coup d’œil, alertes visuelles fortes (salle bruyante). Aucune protection métier levée.
 - **D58** : le gérant précise obligatoirement le devenir du produit : intact récupéré → retour en stock après contrôle ; ouvert → perte ou bouteille entamée ; cassé → casse ; consommé → consommation à justifier ; offert avec autorisation → consommation offerte ; non récupéré → perte à examiner. Aucune responsabilité financière personnelle automatique. Si la commande est payée : parcours de remboursement.
 - **D59** : comptoir par défaut configurable par espace ; le serveur peut choisir un autre comptoir autorisé (rupture, fermeture, affluence) ; le comptoir réellement utilisé répond de ses mouvements.
 - **D60** : favoris configurés du comptoir + produits fréquents calculés sur les ventes réelles ; réorganisables ; ruptures visibles ; favoris personnels des serveurs.
-  - *Mise en œuvre (2.0, à confirmer par le fondateur)* : comptoir proposé = choix fait sur l'écran > comptoir par défaut de l'espace > dernier choix du téléphone > premier comptoir ouvert. Favoris du comptoir définis par qui configure la salle (droit D46 : gérant principal, patron) ; favoris personnels écrits par leur seul titulaire. « Fréquents » = 8 articles les plus remis à ce comptoir sur 30 jours (suggestion, jamais imposée). Chaque modification écrit une nouvelle version complète (historique conservé).
+  - *Validation du fondateur (21/12/2026)* : le patron et le gérant principal administrent les favoris de tous les comptoirs ; le gérant qui tient un comptoir personnalise ceux de son comptoir ; chaque serveur garde ses favoris ; « Fréquents » = 8 articles les plus remis sur 30 jours, par comptoir, nets des annulations et retours ; dernier comptoir mémorisé par utilisateur, appareil et établissement. Ordre de priorité validé.
+  - *Mise en œuvre (2.0)* : comptoir proposé = choix fait sur l'écran > comptoir par défaut de l'espace > dernier choix du téléphone > premier comptoir ouvert. Favoris du comptoir définis par qui configure la salle (droit D46 : gérant principal, patron) ; favoris personnels écrits par leur seul titulaire. « Fréquents » = 8 articles les plus remis à ce comptoir sur 30 jours (suggestion, jamais imposée). Chaque modification écrit une nouvelle version complète (historique conservé).
 - **D61** : montant net des ventes remises (après annulations, remboursements, remises commerciales) ; hors pourboires, offerts et annulées. Indicateurs : meilleur vendeur, commandes servies, quantités, panier moyen, progression, objectifs. Vente attribuée à son auteur, partage des performances des factures collaboratives respecté. Comparaisons : soirée précédente, même jour de la semaine précédente, période personnalisée, à durée de service équivalente.
 - **D62** : consultation et export 90 jours, nouvelles opérations bloquées selon les règles d’expiration, renouvellement possible, données conservées, saisies hors ligne déjà faites protégées, formule figée pendant une soirée ouverte (D22).
 

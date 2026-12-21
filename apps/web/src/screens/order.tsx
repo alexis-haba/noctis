@@ -21,7 +21,7 @@ import {
   TextField,
   useToast,
 } from '@noctis/ui';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { uuidv7 } from '../lib/device.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
@@ -47,7 +47,9 @@ import { canOrderOn, ColleagueTab, ShareLog, ShareRequests } from './share.tsx';
 
 const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
 const amountText = (v: number) => (v ? new Intl.NumberFormat('fr-FR').format(v) : '');
-const COUNTER_KEY = 'nx.order.counter';
+// Dernier comptoir choisi : par utilisateur (un membre n'appartient qu'à un établissement) et par appareil,
+// pour qu'un téléphone emprunté ne reprenne pas le choix d'un collègue.
+const counterKey = (memberId: string) => `nx.order.counter.${memberId}`;
 
 // ============================================================================ prise de commande
 export function NewOrderScreen() {
@@ -83,6 +85,29 @@ function OrderFlow() {
   // D59 : choix explicite de cet écran > comptoir par défaut de l'espace > dernier choix du téléphone.
   const [counterPick, setCounterPick] = useState<string | null>(null);
   const locals = localOrders(snap, svc.pending);
+  // Changement de destination (autre table, autre facture) alors que l'écran est ouvert : rien n'est
+  // reporté en silence. Sans panier, on repart de zéro ; avec un panier, le serveur choisit explicitement.
+  const routeKey = `table=${params.get('table') ?? ''}&tab=${params.get('tab') ?? ''}`;
+  const origin = useRef(routeKey);
+  const [switchTo, setSwitchTo] = useState<string | null>(null);
+  const reset = (key: string) => {
+    const p = new URLSearchParams(key);
+    const tab = p.get('tab') ?? '';
+    origin.current = key;
+    setTableId(p.get('table') || null);
+    setPlace(tab ? { kind: 'tab', tabId: tab } : null);
+    setLabel('');
+    setNoTable(false);
+    setCart({});
+    setCategory(null);
+    setCounterPick(null);
+    setSwitchTo(null);
+  };
+  useEffect(() => {
+    if (routeKey === origin.current) return;
+    if (Object.values(cart).some((q) => q > 0)) setSwitchTo(routeKey);
+    else reset(routeKey);
+  }, [routeKey]);
 
   if (!snap.night) return <NoNight />;
   const night = snap.night;
@@ -107,7 +132,7 @@ function OrderFlow() {
       ? tableOf(snap, place.tableId)
       : tableOf(snap, tabOfPlace?.tableId ?? null);
   const areaDefault = snap.areas.find((a) => a.id === table?.areaId)?.defaultCounterId ?? null;
-  const remembered = localStorage.getItem(COUNTER_KEY);
+  const remembered = localStorage.getItem(counterKey(me));
   const counter =
     openCounters.find((c) => c.id === counterPick) ??
     openCounters.find((c) => c.id === areaDefault) ??
@@ -167,6 +192,34 @@ function OrderFlow() {
     } finally {
       setBusy(false);
     }
+  }
+
+  if (switchTo) {
+    const back = () => {
+      const p = new URLSearchParams(origin.current);
+      const q = [...p.entries()].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
+      setSwitchTo(null);
+      go(`/commande${q.length ? `?${q.join('&')}` : ''}`, { replace: true });
+    };
+    const from = table
+      ? `${table.vipSectionId ? 'table VIP ' : 'table '}${table.label}`
+      : 'la facture en cours';
+    return (
+      <EmptyState icon="alert" title="Panier non envoyé">
+        <span data-cart-guard>
+          {String(count)} article{count > 1 ? 's' : ''} pour {from} ({fgText(total)}). Ce panier
+          n’est jamais reporté sur une autre table ni une autre facture.
+        </span>
+        <div className="nx-stack" style={{ marginTop: 16 }}>
+          <Button block size="lg" icon="arrowLeft" onClick={back}>
+            Revenir à la commande en cours
+          </Button>
+          <Button variant="secondary" block icon="x" onClick={() => reset(switchTo)}>
+            Abandonner ce panier
+          </Button>
+        </div>
+      </EmptyState>
+    );
   }
 
   // ------------------------------------------------------------------ étape 1 : table et facture
@@ -310,7 +363,7 @@ function OrderFlow() {
           value={counter.id}
           onChange={(v) => {
             setCounterPick(v);
-            localStorage.setItem(COUNTER_KEY, v);
+            localStorage.setItem(counterKey(me), v);
           }}
           items={openCounters.map((c) => ({ value: c.id, label: c.name }))}
         />
@@ -365,6 +418,11 @@ function OrderFlow() {
           </span>
           <span className="nx-num">{fgText(total)}</span>
         </div>
+        <p className="nx-cartbar__dest" data-dest data-vip={table?.vipSectionId ? true : undefined}>
+          {table?.vipSectionId && <Icon name="crown" size={16} />}
+          Pour {where} · {counter?.name ?? 'comptoir'}
+          {table?.vipSectionId ? ' · tarif VIP' : ''}
+        </p>
         <Button
           block
           size="lg"
@@ -816,7 +874,10 @@ function TabDetail() {
                 setPay(true);
               }}
             >
-              Encaisser en espèces · {fgText(tab.dueFg)}
+              <span className="nx-btn__two">
+                <span>Encaisser en espèces</span>
+                <span className="nx-num">{fgText(tab.dueFg)}</span>
+              </span>
             </Button>
           )}
         </div>

@@ -15,6 +15,8 @@ export interface ServiceNight {
   openedAt: string;
   openedByName: string;
   openingMode: 'manager' | 'designated_waiter' | 'exceptional';
+  /** D54 : fin prévue (ne ferme rien ; fixe l'échéance du travail hors ligne). */
+  plannedEndAt?: string | null;
 }
 
 export interface ServiceCounter {

@@ -482,8 +482,12 @@ export class ClubService {
       ctx.clubId,
       async (c) =>
         (
-          await c.query<{ business_date: string; service_ended_at: Date | null }>(
-            `SELECT business_date::text, service_ended_at FROM club.night
+          await c.query<{
+            business_date: string;
+            service_ended_at: Date | null;
+            planned_end_at: Date | null;
+          }>(
+            `SELECT business_date::text, service_ended_at, planned_end_at FROM club.night
             WHERE club_id = $1 AND status IN ('operating', 'service_ended')
             ORDER BY opened_at DESC LIMIT 1`,
             [ctx.clubId],
@@ -492,7 +496,13 @@ export class ClubService {
     );
     const until = offlineDeadline(
       this.now(),
-      night ? { businessDate: night.business_date, serviceEndedAt: night.service_ended_at } : null,
+      night
+        ? {
+            businessDate: night.business_date,
+            serviceEndedAt: night.service_ended_at,
+            plannedEndAt: night.planned_end_at,
+          }
+        : null,
       p,
     );
     return {

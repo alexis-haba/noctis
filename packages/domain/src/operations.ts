@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { isUuidV7 } from './ids.ts';
+import { HHMM } from './time.ts';
 
 const id = z.string().refine(isUuidV7, 'UUIDv7 attendu');
 const anyId = z.uuid();
@@ -12,6 +13,7 @@ const fgAmount = z.number().int();
 const positiveFg = fgAmount.positive();
 const qty = z.number().int().positive().max(10_000);
 const reason = z.string().trim().min(3).max(500);
+const hhmm = z.string().regex(HHMM, 'Heure HH:MM attendue');
 
 /**
  * D34 : forme de l'accord nominatif.
@@ -52,7 +54,13 @@ export const PAYLOADS = {
     label: z.string().trim().min(1).max(80),
     openingMode: z.enum(['manager', 'designated_waiter', 'exceptional']),
     exceptionalReason: reason.optional(),
+    /** D54 : heure de fin prévue de CETTE soirée (« HH:MM ») ; à défaut, celle de l'établissement. */
+    plannedEnd: hhmm.optional(),
   }),
+  /** D54 : changer la fin prévue de la soirée en cours (n'ouvre ni ne ferme rien). */
+  'night.planned_end': z.object({ nightId: id, plannedEnd: hhmm }),
+  /** D54 : heure de fin prévue par défaut de l'établissement (réglage versionné). */
+  'club.planned_end': z.object({ settingId: id, plannedEnd: hhmm }),
   // D32 : exceptionalReason = clôture exceptionnelle par le patron, faute de responsable habilité.
   'night.end_service': z.object({ nightId: id, exceptionalReason: reason.optional() }),
   'night.close_provisional': z.object({ nightId: id, exceptionalReason: reason.optional() }),

@@ -430,3 +430,51 @@ describe('D60 · favoris', () => {
     expect(unknown.errorCode).toBe('VALIDATION');
   });
 });
+
+describe('Remise progressive ≠ rupture', () => {
+  it('12 commandées, 12 disponibles, 6 récupérées : les 6 autres restent réservées, rien n’est refusé', async () => {
+    await leaveStock(1, 'guinness', 12);
+    const w = new Device(club.id, club.waiters[13]!);
+    const o = await quickOrder(app, n, w, { productKey: 'guinness', qty: 12, counterIndex: 1 });
+    const m = n.managerDevices.get(o.counterId)!;
+    await ok(
+      app,
+      m.op('line.serve', {
+        items: [{ lineId: o.lineId, acceptQty: 12, deliverQty: 6, deliveryId: newId() }],
+      }),
+    );
+    expect(await lineOf(o.lineId)).toMatchObject({
+      status: 'accepted',
+      reserved_qty: 6,
+      delivered_qty: 6,
+      refused_qty: 0,
+      refuse_reason: null,
+    });
+  });
+
+  it('le gérant qui tient un comptoir personnalise ses favoris, pas ceux d’un autre comptoir', async () => {
+    const [c1, c2] = [club.counters[1]!, club.counters[2]!];
+    const holder = n.managerDevices.get(c1.id)!;
+    if (holder.memberId === club.headManager) return; // le gérant principal administre tous les comptoirs
+    const f = product(club, 'skol').formatId;
+    await ok(
+      app,
+      holder.op('favorite.set', {
+        listId: newId(),
+        scope: 'counter',
+        counterId: c1.id,
+        formatIds: [f],
+      }),
+    );
+    const other = await apply(
+      app,
+      holder.op('favorite.set', {
+        listId: newId(),
+        scope: 'counter',
+        counterId: c2.id,
+        formatIds: [f],
+      }),
+    );
+    expect(other.errorCode).toBe('RIGHT_DENIED');
+  });
+});

@@ -123,8 +123,15 @@ export async function favoriteSet(
   p: Payload<'favorite.set'>,
 ): Promise<HandlerResult> {
   if (p.scope === 'counter') {
-    // Disposition de la salle et des comptoirs (D46) : gérant principal et patron.
-    await ctx.require(KEY, {});
+    // Le gérant qui tient ce comptoir personnalise ses favoris ; le gérant principal et le patron
+    // (configuration de la salle, D46) administrent ceux de tous les comptoirs.
+    const holds = await ctx.q(
+      `SELECT 1 FROM club.shift s JOIN club.night n ON n.club_id = s.club_id AND n.id = s.night_id
+        WHERE s.club_id = $1 AND s.counter_id = $2 AND s.holder_member_id = $3 AND s.closed_at IS NULL
+          AND n.status = 'operating'`,
+      [ctx.clubId, p.counterId, ctx.actor],
+    );
+    if (holds.length === 0) await ctx.require(KEY, {});
     await ctx.one(
       'SELECT 1 FROM club.counter WHERE club_id = $1 AND id = $2',
       [ctx.clubId, p.counterId],

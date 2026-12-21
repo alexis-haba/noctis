@@ -498,7 +498,10 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
               setPay(true);
             }}
           >
-            Le client paie au comptoir · {fgText(ownDue)}
+            <span className="nx-btn__two">
+              <span>Le client paie au comptoir</span>
+              <span className="nx-num">{fgText(ownDue)}</span>
+            </span>
           </Button>
         )}
         {tab && othersDue > 0 && (
@@ -668,7 +671,7 @@ function DirectSale() {
   const categories = categoriesOf(items, favIds, freqIds);
   const category = catPick && categories.includes(catPick) ? catPick : favIds.length ? FAV : 'Tout';
   const shown = itemsOf(items, category, favIds, freqIds);
-  const canArrange = ['owner', 'partner', 'head_manager'].includes(snap.me.role ?? '');
+  // Le titulaire de la caisse personnalise les favoris de son comptoir (le serveur central revérifie).
   const picked = Object.entries(cart).filter(([, q]) => q > 0);
   const total = picked.reduce((s, [fid, q]) => {
     const it = items.find((i) => i.formatId === fid);
@@ -702,13 +705,11 @@ function DirectSale() {
         eyebrow="Client debout · servi et encaissé au comptoir"
         title="Vente directe"
         action={
-          canArrange ? (
-            <CounterFavoritesEditor
-              items={items}
-              current={counterFavs}
-              onSave={(ids) => favs.saveCounter(shift.counterId, ids)}
-            />
-          ) : undefined
+          <CounterFavoritesEditor
+            items={items}
+            current={counterFavs}
+            onSave={(ids) => favs.saveCounter(shift.counterId, ids)}
+          />
         }
       />
       <Chips

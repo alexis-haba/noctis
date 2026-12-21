@@ -10,7 +10,6 @@ import {
   Banner,
   Button,
   ConfirmDialog,
-  Segmented,
   Icon,
   Stepper,
   TextField,
@@ -97,7 +96,9 @@ export function OrderActions({ order, lines, compact }: Props) {
   const [dialog, setDialog] = useState<null | 'refuse' | 'serve' | 'partial'>(null);
   const [reason, setReason] = useState('');
   const [qtys, setQtys] = useState<Record<string, number>>({});
-  const [mode, setMode] = useState<'deliver' | 'reserve'>('deliver');
+  // Remise progressive (choix du serveur qui ne peut pas tout porter) ≠ rupture : seul le manque de stock
+  // ou un refus explicite produit une quantité refusée ; le reste non remis demeure réservé.
+  const [now, setNow] = useState<Record<string, number>>({});
 
   const pending = lines.filter((l) => l.status === 'pending' && !inflight.has(l.lineId));
   const toDeliver = lines.filter(
@@ -193,7 +194,7 @@ export function OrderActions({ order, lines, compact }: Props) {
       init[l.lineId] = a === null || a === undefined ? openQty(l) : Math.min(openQty(l), a);
     }
     setQtys(init);
-    setMode('deliver');
+    setNow(init);
     const s = short[0];
     setReason(
       s
@@ -208,6 +209,11 @@ export function OrderActions({ order, lines, compact }: Props) {
   }
 
   const accepted = pending.reduce((a, l) => a + (qtys[l.lineId] ?? 0), 0);
+  const deliveredNow = pending.reduce(
+    (a, l) => a + Math.min(now[l.lineId] ?? 0, qtys[l.lineId] ?? 0),
+    0,
+  );
+  const keptReserved = accepted - deliveredNow;
   const refused = pending.reduce((a, l) => a + openQty(l) - (qtys[l.lineId] ?? 0), 0);
   const overStock =
     live && pending.some((l) => (qtys[l.lineId] ?? 0) > (avail.get(l.lineId) ?? Infinity));
@@ -215,14 +221,14 @@ export function OrderActions({ order, lines, compact }: Props) {
     run(
       accepted === 0
         ? 'Refus envoyé au serveur avec le motif'
-        : mode === 'deliver'
-          ? 'Acceptation et remise envoyées · le reste est refusé avec le motif'
+        : deliveredNow > 0
+          ? 'Acceptation et remise envoyées · stock mis à jour à la confirmation'
           : 'Acceptation envoyée · stock réservé à la confirmation',
       () =>
         svc.capture('line.serve', {
           items: pending.map((l) => {
             const q = qtys[l.lineId] ?? 0;
-            const deliver = mode === 'deliver' ? q : 0;
+            const deliver = Math.min(now[l.lineId] ?? 0, q);
             return {
               lineId: l.lineId,
               acceptQty: q,
@@ -305,7 +311,7 @@ export function OrderActions({ order, lines, compact }: Props) {
           )}
           {!compact && !blocked && (
             <Button variant="ghost" icon="pencil" disabled={busy} onClick={openServe}>
-              Modifier les quantités
+              Remise progressive
             </Button>
           )}
           <Button
@@ -366,13 +372,15 @@ export function OrderActions({ order, lines, compact }: Props) {
         open={dialog === 'serve'}
         icon={blocked ? 'alert' : 'checkCircle'}
         tone={accepted === 0 ? 'danger' : 'default'}
-        title={blocked ? 'Stock insuffisant : que servir ?' : 'Quantités servies'}
+        title={blocked ? 'Stock insuffisant : que servir ?' : 'Remise progressive ou partielle'}
         confirmLabel={
           accepted === 0
             ? 'Refuser la commande'
-            : mode === 'deliver'
+            : deliveredNow === accepted
               ? `Accepter et remettre ${String(accepted)}`
-              : `Accepter et réserver ${String(accepted)}`
+              : deliveredNow === 0
+                ? `Accepter et réserver ${String(accepted)}`
+                : `Remettre ${String(deliveredNow)}, réserver ${String(keptReserved)}`
         }
         busy={busy}
         confirmDisabled={overStock || (refused > 0 && reason.trim().length < 3)}
@@ -398,26 +406,42 @@ export function OrderActions({ order, lines, compact }: Props) {
                       : ''}
                   </span>
                 </span>
-                <Stepper
-                  label={`Quantité acceptée · ${l.name}`}
-                  value={q}
-                  min={0}
-                  max={openQty(l)}
-                  onChange={(v) => setQtys((s) => ({ ...s, [l.lineId]: v }))}
-                />
+                <span className="nx-qline__steps">
+                  <span className="nx-qline__step">
+                    <span className="nx-qline__sub">Acceptées</span>
+                    <Stepper
+                      label={`Quantité acceptée · ${l.name}`}
+                      value={q}
+                      min={0}
+                      max={openQty(l)}
+                      onChange={(v) => {
+                        setQtys((s) => ({ ...s, [l.lineId]: v }));
+                        setNow((s) => ({ ...s, [l.lineId]: Math.min(s[l.lineId] ?? 0, v) }));
+                      }}
+                    />
+                  </span>
+                  <span className="nx-qline__step">
+                    <span className="nx-qline__sub">Remises maintenant</span>
+                    <Stepper
+                      label={`Remises maintenant · ${l.name}`}
+                      value={Math.min(now[l.lineId] ?? 0, q)}
+                      min={0}
+                      max={q}
+                      onChange={(v) => setNow((s) => ({ ...s, [l.lineId]: v }))}
+                    />
+                  </span>
+                </span>
               </div>
             );
           })}
           {accepted > 0 && (
-            <Segmented
-              label="Après acceptation"
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: 'deliver', label: 'Remettre maintenant' },
-                { value: 'reserve', label: 'Réserver seulement' },
-              ]}
-            />
+            <p data-plan>
+              {plural(deliveredNow, 'remise maintenant', 'remises maintenant')}
+              {keptReserved > 0
+                ? ` · ${plural(keptReserved, 'reste réservée', 'restent réservées')} pour un prochain passage`
+                : ''}
+              {refused > 0 ? ` · ${plural(refused, 'refusée', 'refusées')}` : ''}
+            </p>
           )}
           {refused > 0 && (
             <>
