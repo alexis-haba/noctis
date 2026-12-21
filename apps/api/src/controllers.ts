@@ -324,6 +324,11 @@ export class ClubController {
     return this.clubs.info(await this.clubs.context(auth));
   }
 
+  @Get('config')
+  async config(@Auth() auth: AuthContext) {
+    return this.clubs.config(await this.clubs.context(auth));
+  }
+
   @Get('members/:memberId')
   async member(@Auth() auth: AuthContext, @Param('memberId') memberId: string) {
     const id = uuid.safeParse(memberId);
@@ -437,9 +442,47 @@ export class ClubController {
 export class PlatformController {
   readonly pool: pg.Pool;
   readonly messaging: Messaging;
-  constructor(@Inject(PG_POOL) pool: pg.Pool, @Inject(Messaging) messaging: Messaging) {
+  readonly identity: IdentityService;
+  constructor(
+    @Inject(PG_POOL) pool: pg.Pool,
+    @Inject(Messaging) messaging: Messaging,
+    @Inject(IdentityService) identity: IdentityService,
+  ) {
     this.pool = pool;
     this.messaging = messaging;
+    this.identity = identity;
+  }
+
+  /**
+   * Étape 1.7 (S80) : le Super Admin crée l'établissement (régime d'entrée, formule) et invite son patron.
+   * Aucune donnée métier n'est lue : le club naît vide, « en préparation ».
+   */
+  @Post('clubs')
+  @HttpCode(201)
+  async createClub(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    const b = parse(
+      z.object({
+        name: z.string().trim().min(1).max(120),
+        entryRegime: z.enum(['free', 'paid']),
+        plan: z.enum(['standard', 'pro']),
+        ownerName: z.string().trim().min(1).max(120),
+        ownerPhone: phone.optional(),
+        reason: z.string().trim().min(3).max(500),
+      }),
+      body,
+    );
+    const r = await this.pool.query<{ id: string }>(
+      'SELECT platform.create_club($1, $2, $3, $4, $5) AS id',
+      [auth.accountId, b.name, b.entryRegime, b.plan, b.reason],
+    );
+    const clubId = r.rows[0]?.id ?? '';
+    const invitation = await this.identity.createInvitation(clubId, auth.accountId, {
+      role: 'owner',
+      displayName: b.ownerName,
+      phone: b.ownerPhone,
+    });
+    return { clubId, name: b.name, plan: b.plan, invitation };
   }
 
   /** D38 : fournisseur en vigueur par canal, et fournisseurs utilisables sur ce serveur. */

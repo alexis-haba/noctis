@@ -52,7 +52,14 @@ import { priceSet, txReverse } from './handlers/admin.ts';
 import { memoCreate } from './handlers/memo.ts';
 import { reconcileRescue, rescueDeclare } from './handlers/rescue.ts';
 import { tabShareDecide, tabShareRequest } from './handlers/share.ts';
-import { areaSave, tableSave } from './handlers/config.ts';
+import {
+  areaSave,
+  counterSave,
+  formatSave,
+  locationSave,
+  productSave,
+  tableSave,
+} from './handlers/config.ts';
 import { approvalGrant } from './handlers/authorization.ts';
 import {
   deviceRevoke,
@@ -91,6 +98,10 @@ const HANDLERS: Record<OperationType, Handler> = {
   'rescue.declare': rescueDeclare,
   'area.save': areaSave,
   'table.save': tableSave,
+  'counter.save': counterSave,
+  'location.save': locationSave,
+  'product.save': productSave,
+  'format.save': formatSave,
   'sale.direct': saleDirect,
   'payment.record': paymentRecord,
   'payment.confirm': paymentConfirm,

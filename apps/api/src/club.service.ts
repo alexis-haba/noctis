@@ -86,6 +86,142 @@ export class ClubService {
     });
   }
 
+  /**
+   * Étape 1.7 : configuration de l'établissement (patron, associé, gérant principal en lecture).
+   * Les éléments désactivés restent visibles : rien n'est supprimé.
+   */
+  async config(ctx: ClubContext) {
+    return withClub(this.pool, ctx.clubId, async (c) => {
+      const at = this.at();
+      const role = await roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at });
+      if (role !== 'owner' && role !== 'partner' && role !== 'head_manager')
+        throw forbidden('RIGHT_DENIED', 'Configuration réservée au patron et au gérant principal');
+      const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
+        (await c.query<T>(sql, [ctx.clubId, ...params])).rows;
+      const counters = await q<{
+        id: string;
+        name: string;
+        default_area_id: string | null;
+        active: boolean;
+      }>(
+        'SELECT id, name, default_area_id, active FROM club.counter WHERE club_id = $1 ORDER BY name',
+      );
+      const locations = await q<{
+        id: string;
+        kind: string;
+        counter_id: string | null;
+        name: string;
+        active: boolean;
+      }>(
+        `SELECT id, kind, counter_id, name, active FROM club.stock_location
+          WHERE club_id = $1 AND kind IN ('storeroom', 'fridge', 'counter_shelf') ORDER BY kind, name`,
+      );
+      const products = await q<{
+        id: string;
+        name: string;
+        category: string;
+        stock_unit: string;
+        volume_ml: number | null;
+        active: boolean;
+      }>(
+        'SELECT id, name, category, stock_unit, volume_ml, active FROM club.product WHERE club_id = $1 ORDER BY category, name',
+      );
+      const formats = await q<{
+        id: string;
+        product_id: string;
+        label: string;
+        kind: string;
+        units_out: number | null;
+        active: boolean;
+        price_fg: string | null;
+        valid_from: Date | null;
+        special: number;
+      }>(
+        `SELECT f.id, f.product_id, f.label, f.kind, f.units_out, f.active, p.price_fg::text, p.valid_from,
+                (SELECT count(DISTINCT coalesce(x.area_id, x.vip_section_id))::int FROM club.price x
+                  WHERE x.club_id = f.club_id AND x.sale_format_id = f.id
+                    AND (x.area_id IS NOT NULL OR x.vip_section_id IS NOT NULL)) AS special
+           FROM club.sale_format f
+           LEFT JOIN LATERAL (
+             SELECT price_fg, valid_from FROM club.price
+              WHERE club_id = f.club_id AND sale_format_id = f.id AND area_id IS NULL AND vip_section_id IS NULL
+                AND valid_from <= $2
+              ORDER BY valid_from DESC, created_at DESC LIMIT 1) p ON true
+          WHERE f.club_id = $1 ORDER BY f.label`,
+        [at],
+      );
+      const team = await q<{
+        id: string;
+        display_name: string;
+        status: string;
+        role: string | null;
+      }>(
+        `SELECT m.id, m.display_name, m.status,
+                (SELECT r.role FROM club.member_role_period r
+                  WHERE r.club_id = m.club_id AND r.member_id = m.id AND r.valid @> $2::timestamptz LIMIT 1) AS role
+           FROM club.member m WHERE m.club_id = $1 AND m.status <> 'left' ORDER BY m.display_name`,
+        [at],
+      );
+      const invitations = await q<{
+        id: string;
+        role: string;
+        display_name: string | null;
+        expires_at: Date;
+      }>(
+        `SELECT id, role, display_name, expires_at FROM platform.invitation
+          WHERE club_id = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $2 ORDER BY created_at DESC`,
+        [at],
+      );
+      return {
+        role,
+        counters: counters.map((x) => ({
+          id: x.id,
+          name: x.name,
+          defaultAreaId: x.default_area_id,
+          active: x.active,
+        })),
+        locations: locations.map((x) => ({
+          id: x.id,
+          kind: x.kind,
+          counterId: x.counter_id,
+          name: x.name,
+          active: x.active,
+        })),
+        products: products.map((x) => ({
+          id: x.id,
+          name: x.name,
+          category: x.category,
+          stockUnit: x.stock_unit,
+          volumeMl: x.volume_ml,
+          active: x.active,
+        })),
+        formats: formats.map((x) => ({
+          id: x.id,
+          productId: x.product_id,
+          label: x.label,
+          kind: x.kind,
+          unitsOut: x.units_out,
+          active: x.active,
+          priceFg: x.price_fg === null ? null : Number(x.price_fg),
+          priceSince: x.valid_from?.toISOString() ?? null,
+          specialPrices: x.special,
+        })),
+        team: team.map((x) => ({
+          memberId: x.id,
+          name: x.display_name,
+          status: x.status,
+          role: x.role,
+        })),
+        invitations: invitations.map((x) => ({
+          id: x.id,
+          role: x.role,
+          name: x.display_name,
+          expiresAt: x.expires_at.toISOString(),
+        })),
+      };
+    });
+  }
+
   async member(ctx: ClubContext, memberId: string) {
     return withClub(this.pool, ctx.clubId, async (c) => {
       const r = await c.query<{ id: string; display_name: string; status: string }>(

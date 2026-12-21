@@ -8,5 +8,6 @@ docs/tests/point-D/galerie.html
 docs/tests/point-D/**/index.json
 docs/tests/point-D/**/scenario-*.json
 docs/tests/lot1/**/scenario-*.json
+docs/tests/lot1/**/index.json
 docs/tests/lot1/**/NOCTIS_*.html
 docs/tests/lot1/ui-verification/**

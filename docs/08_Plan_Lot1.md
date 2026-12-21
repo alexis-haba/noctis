@@ -112,11 +112,13 @@ Chaque étape suit le même cycle : spécification courte → code et tests → 
   - invitation de l'équipe ;
   - **lien de procédure assistée** (écran 06f, aujourd'hui incomplet).
 - Toutes ces écritures passent par le journal d'opérations, avec auteur et motif.
+- *Réalisé (21/12)* : écran « Réglages » (comptoirs et stockage, catalogue d'après la maquette 134, équipe d'après la maquette 163, lien de procédure assistée 06f) ; création d'établissement dans l'espace plateforme. Proposition **D52** (éléments figés, abonnement d'un nouveau club).
 
 ### 1.8 — Synthèse de soirée (patron)
 - Ventes par comptoir et par serveur, espèces encaissées ou détenues, remises d'argent en attente ou avec écart, commandes refusées et annulées.
 - Lecture seule, provisoire tant que la soirée n'est pas clôturée (la clôture complète est au Lot 3).
 - *Maquettes* : 063 et 064 (suivi de soirée).
+- *Réalisé (21/12)* : onglet « Synthèse » de la supervision, par défaut, avec la mention « provisoire » ; filtre par comptoir dans l'activité.
 
 ### 1.9 — Consignes de soirée Standard (D41)
 - Le mémo de soirée devient « Consignes » : consigne simple ou **prioritaire**, affichée à l'ouverture du service.
@@ -187,8 +189,8 @@ Chaque étape suit le même cycle : spécification courte → code et tests → 
 | 04e — Accueil (téléphone) | Incomplet | Accueil provisoire du Lot 0 | Lot 1, étapes 1.3 et 1.6 (accueil de service) |
 | 07d — Accueil du téléphone emprunté | Incomplet | Idem | Lot 1, étape 1.3 |
 | 09c — Session ouverte hors ligne | Incomplet | Idem | Lot 1, étape 1.3 |
-| 06f — Lien de procédure assistée | Incomplet | L'écran du responsable qui crée le lien manque (l'API est prête) | Lot 1, étape 1.7 |
-| 10b — Espace plateforme | Incomplet | Réduit aux paramètres de sécurité | Lot 1, étape 1.7 (création de club) ; module complet au Lot 5 |
+| 06f — Lien de procédure assistée | Fait (21/12) | Réglages › Équipe › « Procédure assistée » | Lot 1, étape 1.7 |
+| 10b — Espace plateforme | Partiel (21/12) | Paramètres de sécurité et création de club ; liste des clubs et facturation au Lot 5 | Lot 5 |
 | 13c — Lecture du QR par la caméra | Incomplet | Non essayée sur téléphone réel | Essais physiques du point D, et D45 (étape 1.0) |
 
 ## 8. Risques et parades

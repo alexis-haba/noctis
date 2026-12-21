@@ -553,3 +553,35 @@ Pour la déclarer, il faut seulement pouvoir synchroniser ses opérations (S39, 
 
 **Validé par le fondateur :** le code de secours est calculé sur l'identité de la saisie (identifiant permanent, D12). Aucune déclaration par code ne provoque de mouvement financier ou de stock avant rapprochement et validation de l'opération d'origine.
 
+
+## Décisions du 21/12/2026 (étape 1.7, configuration minimale)
+
+### D52 · Ce qui est figé dans la configuration, et l'abonnement d'un nouveau club ⏳
+Proposition, à valider par le fondateur.
+
+**Rien n'est supprimé.** Comptoir, magasin, frigo, produit et format se **désactivent**. Restent actifs :
+- un comptoir dont la caisse est ouverte ;
+- un emplacement qui contient du stock.
+
+**Figé après la création.** Ce qui détermine les sorties de stock ne se modifie pas :
+- l'unité de stock et le volume d'un produit ;
+- le produit et le nombre d'unités sorties d'un format ;
+- le type d'un emplacement et son comptoir.
+
+Pour changer l'un d'eux, on désactive l'élément et on en crée un nouveau. Le nom, la catégorie et le libellé restent modifiables. Un nouveau prix est une nouvelle écriture (S34) ; les lignes déjà commandées gardent leur prix figé (CFG-05).
+
+**Vente à l'unité seulement au Lot 1.** La vente au verre ou à la dose (S21) arrive au Lot 3.
+
+**Droits.**
+- Comptoirs et emplacements : S10.
+- Produits et formats : S21.
+- Pour ces deux droits, le patron a « Oui » et le gérant principal « Sur accord ».
+
+**Création d'un club (S80).** Le Super Admin crée l'établissement :
+- statut « en préparation » ;
+- formule choisie, phase d'abonnement **active** ;
+- un coffre ;
+- une invitation personnelle du patron ;
+- une trace dans le journal de la plateforme, avec son motif.
+
+L'essai gratuit, la grâce et leurs durées paramétrées (D2, D23) arrivent avec le module plateforme (Lot 5). Le premier lancement autorisé par le patron (S80) arrive avec la reprise des soldes initiaux.

@@ -172,6 +172,43 @@ export const PAYLOADS = {
     vip: z.boolean(),
     active: z.boolean(),
   }),
+  /** Étape 1.7 (S10) : comptoir, créé avec son étagère ; désactivé, jamais supprimé. */
+  'counter.save': z.object({
+    counterId: anyId,
+    name: z.string().trim().min(1).max(60),
+    defaultAreaId: anyId.optional(),
+    active: z.boolean(),
+    /** Étagère du comptoir (emplacement de stock), identifiant donné à la création. */
+    shelfId: anyId.optional(),
+  }),
+  /** Étape 1.7 (S10) : magasin, ou frigo rattaché à un comptoir. */
+  'location.save': z.object({
+    locationId: anyId,
+    kind: z.enum(['storeroom', 'fridge']),
+    counterId: anyId.optional(),
+    name: z.string().trim().min(1).max(60),
+    active: z.boolean(),
+  }),
+  /** Étape 1.7 (S21) : produit du catalogue. Unité de stock et volume figés après la création (D52). */
+  'product.save': z.object({
+    productId: anyId,
+    name: z.string().trim().min(1).max(80),
+    category: z.string().trim().min(1).max(40),
+    stockUnit: z.enum(['bottle', 'can', 'unit']),
+    volumeMl: z.number().int().min(1).max(20_000).optional(),
+    active: z.boolean(),
+  }),
+  /**
+   * Étape 1.7 (S21) : format de vente à l'unité (la vente à la dose arrive au Lot 3). Le nombre d'unités
+   * sorties est figé après la création (D52) ; on désactive et on crée un nouveau format.
+   */
+  'format.save': z.object({
+    formatId: anyId,
+    productId: anyId,
+    label: z.string().trim().min(1).max(80),
+    unitsOut: z.number().int().min(1).max(48),
+    active: z.boolean(),
+  }),
   'sale.direct': z.object({
     orderId: id,
     nightId: id,

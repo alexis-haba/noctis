@@ -126,6 +126,9 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Magasin | Réserve, dépôt | `storeroom` |
 | Frigo | Chambre froide, glacière | `fridge` |
 | Emplacement (magasin, frigo, comptoir) | Stock | `stock_location` |
+| Étagère (stock d'un comptoir) | Rayon | `counter_shelf` |
+| Format (de vente) | Article, déclinaison | `sale_format` |
+| Réglages (écran de configuration) | Paramètres, administration | `settings` (route `/reglages`) |
 | Groupe | Client, tablée | `party` |
 | Facture (note du client) | Addition, ticket, vente | `tab` |
 | Fonds de caisse | Fond | `float` (transfert `safe_to_counter`) |

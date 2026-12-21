@@ -30,6 +30,7 @@ import { go, useRoute } from '../lib/router.tsx';
 import { useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
+import { CreateClubCard } from './settings.tsx';
 import { count, firstName, greeting, plainName } from '../lib/text.ts';
 
 /** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
@@ -40,6 +41,7 @@ function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] }
   const counter: NavEntry = { href: '#/comptoir', label: 'Comptoir', icon: 'register' };
   const sup: NavEntry = { href: '#/supervision', label: 'Supervision', icon: 'grid' };
   const floor: NavEntry = { href: '#/salle', label: 'Salle', icon: 'table' };
+  const settings: NavEntry = { href: '#/reglages', label: 'Réglages', icon: 'settings' };
   const sends: NavEntry = { href: '#/envois', label: 'Envois', icon: 'cloudUp' };
   const account: NavEntry = { href: '#/compte', label: 'Compte', icon: 'user' };
   switch (role) {
@@ -52,12 +54,15 @@ function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] }
       return { service: [home, counter, floor], phone: [home, counter, floor, sends, account] };
     case 'head_manager':
       return {
-        service: [home, counter, sup, floor],
+        service: [home, counter, sup, floor, settings],
         phone: [counter, sup, floor, sends, account],
       };
     case 'owner':
     case 'partner':
-      return { service: [home, sup, floor], phone: [home, sup, floor, sends, account] };
+      return {
+        service: [home, sup, floor, settings],
+        phone: [home, sup, settings, sends, account],
+      };
     default:
       return { service: [home], phone: [home, sends, account] };
   }
@@ -641,6 +646,7 @@ export function PlatformScreen() {
           </dl>
         )}
       </Card>
+      {policy && <CreateClubCard />}
     </AppShell>
   );
 }

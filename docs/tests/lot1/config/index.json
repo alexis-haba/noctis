@@ -1,0 +1,113 @@
+{
+  "shots": [
+    {
+      "file": "C-01-synthese-bureau1366.png",
+      "title": "Patronne : synthèse provisoire de la soirée · bureau1366"
+    },
+    {
+      "file": "C-01-synthese-tablette1024.png",
+      "title": "Patronne : synthèse provisoire de la soirée · tablette1024"
+    },
+    {
+      "file": "C-01-synthese-telephone390.png",
+      "title": "Patronne : synthèse provisoire de la soirée · telephone390"
+    },
+    {
+      "file": "C-02-activite-par-comptoir-bureau1366.png",
+      "title": "Patronne : activité filtrée par comptoir · bureau1366"
+    },
+    {
+      "file": "C-02-activite-par-comptoir-tablette1024.png",
+      "title": "Patronne : activité filtrée par comptoir · tablette1024"
+    },
+    {
+      "file": "C-02-activite-par-comptoir-telephone390.png",
+      "title": "Patronne : activité filtrée par comptoir · telephone390"
+    },
+    {
+      "file": "C-03-reglages-comptoirs-bureau1366.png",
+      "title": "Patronne : comptoirs, magasins et frigos · bureau1366"
+    },
+    {
+      "file": "C-03-reglages-comptoirs-tablette1024.png",
+      "title": "Patronne : comptoirs, magasins et frigos · tablette1024"
+    },
+    {
+      "file": "C-03-reglages-comptoirs-telephone390.png",
+      "title": "Patronne : comptoirs, magasins et frigos · telephone390"
+    },
+    {
+      "file": "C-04-reglages-catalogue-bureau1366.png",
+      "title": "Patronne : catalogue des boissons · bureau1366"
+    },
+    {
+      "file": "C-04-reglages-catalogue-tablette1024.png",
+      "title": "Patronne : catalogue des boissons · tablette1024"
+    },
+    {
+      "file": "C-04-reglages-catalogue-telephone390.png",
+      "title": "Patronne : catalogue des boissons · telephone390"
+    },
+    {
+      "file": "C-05-nouveau-prix-bureau1366.png",
+      "title": "Patronne : nouveau prix (lignes existantes inchangées) · bureau1366"
+    },
+    {
+      "file": "C-05-nouveau-prix-tablette1024.png",
+      "title": "Patronne : nouveau prix (lignes existantes inchangées) · tablette1024"
+    },
+    {
+      "file": "C-05-nouveau-prix-telephone390.png",
+      "title": "Patronne : nouveau prix (lignes existantes inchangées) · telephone390"
+    },
+    {
+      "file": "C-06-reglages-equipe-bureau1366.png",
+      "title": "Patronne : équipe et invitations · bureau1366"
+    },
+    {
+      "file": "C-06-reglages-equipe-tablette1024.png",
+      "title": "Patronne : équipe et invitations · tablette1024"
+    },
+    {
+      "file": "C-06-reglages-equipe-telephone390.png",
+      "title": "Patronne : équipe et invitations · telephone390"
+    },
+    {
+      "file": "C-07-inviter-bureau1366.png",
+      "title": "Patronne : inviter un employé (maquette 163) · bureau1366"
+    },
+    {
+      "file": "C-07-inviter-tablette1024.png",
+      "title": "Patronne : inviter un employé (maquette 163) · tablette1024"
+    },
+    {
+      "file": "C-07-inviter-telephone390.png",
+      "title": "Patronne : inviter un employé (maquette 163) · telephone390"
+    },
+    {
+      "file": "C-08-procedure-assistee-bureau1366.png",
+      "title": "Patronne : lien de procédure assistée (06f) · bureau1366"
+    },
+    {
+      "file": "C-08-procedure-assistee-tablette1024.png",
+      "title": "Patronne : lien de procédure assistée (06f) · tablette1024"
+    },
+    {
+      "file": "C-08-procedure-assistee-telephone390.png",
+      "title": "Patronne : lien de procédure assistée (06f) · telephone390"
+    },
+    {
+      "file": "C-09-creer-etablissement-bureau1366.png",
+      "title": "Super Admin : créer un établissement (S80) · bureau1366"
+    },
+    {
+      "file": "C-09-creer-etablissement-tablette1024.png",
+      "title": "Super Admin : créer un établissement (S80) · tablette1024"
+    },
+    {
+      "file": "C-09-creer-etablissement-telephone390.png",
+      "title": "Super Admin : créer un établissement (S80) · telephone390"
+    }
+  ],
+  "jsErrors": []
+}
