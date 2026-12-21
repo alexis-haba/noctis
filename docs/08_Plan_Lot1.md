@@ -117,7 +117,7 @@ Chaque étape suit le même cycle : spécification courte → code et tests → 
   - fiche employé ;
   - établissements du Super Admin.
   - Composants réutilisables (`ListToolbar`, `DataTable`, `ActionMenu`, `Pagination`), appliqués aussi au catalogue, à l'activité de la soirée et au journal des envois. La file du comptoir reste en temps réel, sans pagination.
-  - Proposition **D53** (réactivation).
+  - **D53 ✅** (réactivation : rôle et motif explicites, anti-doublon, numéro changé, journal).
 
 ### 1.8 — Synthèse de soirée (patron)
 - Ventes par comptoir et par serveur, espèces encaissées ou détenues, remises d'argent en attente ou avec écart, commandes refusées et annulées.

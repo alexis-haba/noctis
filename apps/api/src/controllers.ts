@@ -12,7 +12,16 @@ import { IdentityService, type AuthContext } from './identity.ts';
 import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
 import { serviceSnapshot, serviceStamp } from './service.reads.ts';
-import { leftMember, listTeam, pendingInvitation, revokeInvitation, teamCard } from './team.ts';
+import {
+  auditClub,
+  leftMember,
+  listTeam,
+  pendingInvitation,
+  phoneInClub,
+  revokeInvitation,
+  revokeReactivations,
+  teamCard,
+} from './team.ts';
 
 export const PG_POOL = Symbol('PG_POOL');
 
@@ -352,24 +361,64 @@ export class ClubController {
       role: inv.role,
       displayName: inv.display_name ?? 'Employé',
       phone: inv.invitee_phone ?? undefined,
+      ...(inv.reactivate_member_id
+        ? { reactivateMemberId: inv.reactivate_member_id, reason: inv.reason ?? 'Renvoi' }
+        : {}),
     });
   }
 
-  /** D53 : réactiver un membre retiré, par une nouvelle invitation personnelle (même numéro, dernier rôle). */
+  /**
+   * D53 : réactiver une fiche désactivée, par une nouvelle invitation personnelle qui devra être acceptée.
+   * Rôle choisi explicitement, motif obligatoire, une seule invitation vivante par fiche ; un nouveau numéro
+   * (téléphone changé) n'est accepté que du patron ou d'un associé. Tracé dans le journal du club.
+   */
   @Post('members/:memberId/reinvite')
   @HttpCode(201)
-  async reinvite(@Auth() auth: AuthContext, @Param('memberId') memberId: string) {
+  async reinvite(
+    @Auth() auth: AuthContext,
+    @Param('memberId') memberId: string,
+    @Body() body: unknown,
+  ) {
     if (!uuid.safeParse(memberId).success) throw notFound();
+    const b = parse(
+      z.object({
+        role: z.enum(['partner', 'head_manager', 'manager', 'waiter']),
+        reason: z.string().trim().min(3).max(500),
+        phone: phone.optional(),
+      }),
+      body,
+    );
     const ctx = await this.clubs.context(auth);
     const m = await leftMember(this.clubs.pool, ctx.clubId, memberId);
     if (m.status !== 'left') throw new ApiError(409, 'ALREADY_DONE', 'Ce membre est déjà actif');
-    const role = m.role ?? 'waiter';
-    await this.clubs.assertCanInvite(ctx, role);
-    return this.identity.createInvitation(ctx.clubId, auth.accountId, {
-      role,
+    await this.clubs.assertCanInvite(ctx, b.role);
+    const newPhone = b.phone && b.phone !== m.phone ? b.phone : undefined;
+    if (newPhone) {
+      const role = await this.clubs.roleOf(ctx);
+      if (role !== 'owner' && role !== 'partner')
+        throw forbidden('RIGHT_DENIED', 'Seul le patron rattache une fiche à un nouveau numéro');
+      const taken = await phoneInClub(this.clubs.pool, ctx.clubId, newPhone, this.now());
+      if (taken.member)
+        throw new ApiError(409, 'ALREADY_MEMBER', 'Ce numéro appartient déjà à une autre fiche');
+    }
+    await revokeReactivations(this.clubs.pool, ctx.clubId, memberId, this.now());
+    const inv = await this.identity.createInvitation(ctx.clubId, auth.accountId, {
+      role: b.role,
       displayName: m.display_name,
-      phone: m.phone,
+      phone: newPhone ?? m.phone,
+      reactivateMemberId: memberId,
+      reason: b.reason,
     });
+    await auditClub(
+      this.clubs.pool,
+      ctx.clubId,
+      ctx.memberId,
+      'member.reactivation_invited',
+      memberId,
+      { role: b.role, phoneChanged: Boolean(newPhone), invitation: inv.invitationId },
+      b.reason,
+    );
+    return inv;
   }
 
   private now(): string {
@@ -485,6 +534,27 @@ export class ClubController {
     );
     const ctx = await this.clubs.context(auth);
     await this.clubs.assertCanInvite(ctx, b.role);
+    if (b.phone) {
+      const found = await phoneInClub(this.clubs.pool, ctx.clubId, b.phone, this.now());
+      if (found.member?.status === 'left')
+        throw new ApiError(
+          409,
+          'FORMER_MEMBER',
+          'Cette personne a déjà une fiche désactivée dans l’établissement : réactivez-la plutôt',
+          { memberId: found.member.id, name: found.member.display_name, role: found.member.role },
+        );
+      if (found.member)
+        throw new ApiError(409, 'ALREADY_MEMBER', 'Ce numéro appartient déjà à un membre actif', {
+          memberId: found.member.id,
+        });
+      if (found.invitationId)
+        throw new ApiError(
+          409,
+          'INVITATION_PENDING',
+          'Une invitation est déjà en attente pour ce numéro : renvoyez-la plutôt',
+          { invitationId: found.invitationId },
+        );
+    }
     return this.identity.createInvitation(ctx.clubId, auth.accountId, b);
   }
 }

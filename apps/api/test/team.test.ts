@@ -1,13 +1,12 @@
 // Équipe volumineuse : liste paginée côté serveur (recherche par nom ou numéro, filtres par rôle, statut et
-// comptoir, tri), fiche, renvoi d'invitation, retrait puis réactivation (D53). Établissements du Super Admin
+// comptoir, tri), fiche, renvoi d'invitation, retrait (réactivation D53 : reactivation.test.ts). Établissements du Super Admin
 // paginés et abonnement propre à chaque club (D52).
-import { applyOperation, seal } from '@noctis/db';
+import { seal } from '@noctis/db';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt, totpStep } from '../src/crypto.ts';
 import {
   call,
-  Device,
   fx,
   loginToClub,
   newId,
@@ -93,53 +92,6 @@ describe('équipe paginée côté serveur', () => {
     expect((await call(t, 'GET', '/club/team', { token: w })).status).toBe(403);
     const card = await call(t, 'GET', `/club/team/${fake[0]!.memberId}`, { token: w });
     expect(card.status).toBe(403);
-  });
-
-  it('fiche ; retrait puis réactivation par invitation (D53) ; renvoi d’invitation', async () => {
-    const target = fake[3]!;
-    const card = await call(t, 'GET', `/club/team/${target.memberId}`, { token: owner });
-    expect(card.body).toMatchObject({ status: 'active', role: 'manager' });
-    const dev = new Device(club.id, club.owner);
-    const removed = await applyOperation(
-      t.pool,
-      dev.op('member.remove', { memberId: target.memberId, reason: 'Fin de contrat' }),
-    );
-    expect(removed.status).toBe('applied');
-    const left = await team('status=left&size=50');
-    expect(left.rows.map((r) => r.id)).toContain(target.memberId);
-
-    const inv = await call(t, 'POST', `/club/members/${target.memberId}/reinvite`, {
-      token: owner,
-    });
-    expect(inv.status).toBe(201);
-    const resent = await call(
-      t,
-      'POST',
-      `/club/invitations/${String(inv.body['invitationId'])}/resend`,
-      {
-        token: owner,
-      },
-    );
-    expect(resent.status).toBe(201);
-    // L'ancienne invitation est révoquée : seule la nouvelle active le compte.
-    const old = await call(t, 'POST', '/auth/activate', {
-      body: {
-        invitationToken: inv.body['token'],
-        password: pw('retour-employe-1'),
-        deviceId: newId(),
-      },
-    });
-    expect(old.status).toBe(410);
-    const act = await call(t, 'POST', '/auth/activate', {
-      body: {
-        invitationToken: resent.body['token'],
-        password: pw('retour-employe-1'),
-        deviceId: newId(),
-      },
-    });
-    expect(act.status).toBe(200);
-    const back = await call(t, 'GET', `/club/team/${target.memberId}`, { token: owner });
-    expect(back.body).toMatchObject({ status: 'active', role: 'manager', leftAt: null });
   });
 });
 

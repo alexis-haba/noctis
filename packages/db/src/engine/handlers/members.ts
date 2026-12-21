@@ -132,6 +132,14 @@ export async function memberRemove(
       WHERE club_id = $1 AND member_id = $2 AND ended_at IS NULL`,
     [ctx.clubId, p.memberId, ctx.at, ctx.actor, ctx.env.id],
   );
+  // D53 : les ajustements de droits personnels prennent fin avec le retrait ; une réactivation ne les
+  // rend pas (ceux qui commençaient plus tard sont fermés à leur propre début).
+  await ctx.c.query(
+    `UPDATE club.permission_adjustment
+        SET valid = tstzrange(lower(valid), greatest(lower(valid) + interval '1 microsecond', $3::timestamptz))
+      WHERE club_id = $1 AND member_id = $2 AND (upper(valid) IS NULL OR upper(valid) > $3::timestamptz)`,
+    [ctx.clubId, p.memberId, ctx.at],
+  );
   await ctx.audit('member.remove', 'member', p.memberId, {}, p.reason);
   return { result: { memberId: p.memberId, status: 'left' } };
 }

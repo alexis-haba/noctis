@@ -592,11 +592,14 @@ L'essai gratuit, la grâce et leurs durées paramétrées (D2, D23) arrivent ave
 
 Chaque changement est tracé avec son motif. Une soirée ouverte n'est jamais interrompue (D22). Les effets automatiques de chaque phase (D2, D23) restent au Lot 5.
 
-### D53 · Réactiver un employé désactivé ⏳
-Proposition, à valider par le fondateur.
+### D53 · Réactiver un employé désactivé ✅
+Validée par le fondateur, avec ses précisions.
 
-On réactive un employé par une **nouvelle invitation personnelle** :
-- même numéro, dernier rôle ;
-- l'invitation se renvoie si besoin (l'ancienne est alors révoquée).
+- **Nouvelle invitation obligatoire** : la réactivation n'est effective qu'à son acceptation. Une seule invitation de réactivation vivante par fiche (index unique) ; une nouvelle tentative révoque la précédente.
+- **Même fiche** : identifiant, historique complet, dettes, avances, écarts de caisse et opérations financières conservés. Pas de nouvelle ligne membre, donc **aucune double facturation**.
+- **Rôle choisi explicitement** à chaque réactivation (un ancien gérant peut revenir serveur) ; **motif obligatoire**.
+- Rien ne revient automatiquement : permissions personnalisées (closes à la désactivation), missions, affectations. Les anciennes sessions restent révoquées.
+- **Numéro changé** : seul le patron (ou l'associé) peut envoyer l'invitation à un nouveau numéro, qui ne doit appartenir à aucun autre membre ; à l'acceptation, la fiche est rattachée au nouveau compte (journal `member.account_changed`).
+- **Journal** : désactivation, invitation de réactivation et réactivation, avec auteur, date et motif.
+- **Anti-doublon** : inviter le numéro d'un ancien employé désactivé est refusé (`FORMER_MEMBER`) et l'interface propose « Réactiver sa fiche » ; une invitation ordinaire acceptée par un ancien employé est refusée de même.
 
-À l'activation, l'employé retrouve **sa fiche d'origine** : identifiant, historique, saisies passées. Il n'y a pas de doublon. Un nouveau rôle commence à la date de retour. Les missions, affectations et ajustements de droits d'avant ne reviennent pas : on les redonne explicitement.

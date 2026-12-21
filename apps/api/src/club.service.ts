@@ -525,6 +525,12 @@ export class ClubService {
     return { registered: true };
   }
 
+  async roleOf(ctx: ClubContext): Promise<string | null> {
+    return withClub(this.pool, ctx.clubId, (c) =>
+      roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() }),
+    );
+  }
+
   async assertCanInvite(ctx: ClubContext, role: string): Promise<void> {
     await this.require(ctx, 's04.affecter_un_employe_deja_inscrit');
     if (role === 'owner')

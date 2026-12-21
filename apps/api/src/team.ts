@@ -257,8 +257,10 @@ export async function pendingInvitation(
       role: string;
       display_name: string | null;
       invitee_phone: string | null;
+      reactivate_member_id: string | null;
+      reason: string | null;
     }>(
-      `SELECT role, display_name, invitee_phone FROM platform.invitation
+      `SELECT role, display_name, invitee_phone, reactivate_member_id, reason FROM platform.invitation
         WHERE club_id = $1 AND id = $2 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $3`,
       [clubId, invitationId, at],
     );
@@ -301,5 +303,68 @@ export async function leftMember(pool: pg.Pool, clubId: string, memberId: string
     const m = r.rows[0];
     if (!m) throw notFound();
     return m;
+  });
+}
+
+/** D53 : révoque toute invitation de réactivation encore vivante pour cette fiche (une seule à la fois). */
+export async function revokeReactivations(
+  pool: pg.Pool,
+  clubId: string,
+  memberId: string,
+  at: string,
+) {
+  await withClub(pool, clubId, (c) =>
+    c.query(
+      `UPDATE platform.invitation SET revoked_at = $3
+        WHERE club_id = $1 AND reactivate_member_id = $2 AND used_at IS NULL AND revoked_at IS NULL`,
+      [clubId, memberId, at],
+    ),
+  );
+}
+
+/** Journal de l'établissement : auteur (membre), date, motif. */
+export async function auditClub(
+  pool: pg.Pool,
+  clubId: string,
+  actorMemberId: string,
+  action: string,
+  memberId: string,
+  after: Record<string, unknown>,
+  reason: string,
+) {
+  await withClub(pool, clubId, (c) =>
+    c.query(
+      `INSERT INTO club.audit_event (club_id, actor_member_id, action, entity, entity_id, after, reason)
+       VALUES ($1, $2, $3, 'member', $4, $5, $6)`,
+      [clubId, actorMemberId, action, memberId, after, reason],
+    ),
+  );
+}
+
+/**
+ * Protection contre les doublons à l'invitation : un numéro déjà membre (actif ou désactivé) de
+ * l'établissement, ou déjà invité, n'ouvre pas de nouvelle fiche ; on propose la bonne action.
+ */
+export async function phoneInClub(pool: pg.Pool, clubId: string, phone: string, at: string) {
+  return withClub(pool, clubId, async (c) => {
+    const m = await c.query<{
+      id: string;
+      display_name: string;
+      status: string;
+      role: string | null;
+    }>(
+      `SELECT m.id, m.display_name, m.status,
+              (SELECT role FROM club.member_role_period WHERE club_id = m.club_id AND member_id = m.id
+                ORDER BY lower(valid) DESC LIMIT 1) AS role
+         FROM club.member m JOIN platform.account a ON a.id = m.account_id
+        WHERE m.club_id = $1 AND a.phone_e164 = $2`,
+      [clubId, phone],
+    );
+    const i = await c.query<{ id: string }>(
+      `SELECT id FROM platform.invitation WHERE club_id = $1 AND invitee_phone = $2
+          AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $3 LIMIT 1`,
+      [clubId, phone, at],
+    );
+    return { member: m.rows[0] ?? null, invitationId: i.rows[0]?.id ?? null };
   });
 }

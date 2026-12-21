@@ -668,14 +668,22 @@ export class IdentityService {
   async createInvitation(
     clubId: string,
     createdByAccount: string,
-    input: { role: string; displayName: string; phone?: string | undefined },
+    input: {
+      role: string;
+      displayName: string;
+      phone?: string | undefined;
+      /** D53 : fiche à réactiver (motif obligatoire). */
+      reactivateMemberId?: string;
+      reason?: string;
+    },
   ): Promise<{ token: string; invitationId: string; expiresAt: string }> {
     const token = newToken('nin');
     const expiresAt = new Date(this.now() + (await this.policy()).invitationHours * 3600_000);
     const r = await withClub(this.pool, clubId, (c) =>
       c.query<{ id: string }>(
-        `INSERT INTO platform.invitation (club_id, role, invitee_phone, token_hash, expires_at, created_by, display_name)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+        `INSERT INTO platform.invitation (club_id, role, invitee_phone, token_hash, expires_at, created_by, display_name,
+                                          reactivate_member_id, reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
         [
           clubId,
           input.role,
@@ -684,6 +692,8 @@ export class IdentityService {
           expiresAt,
           createdByAccount,
           input.displayName,
+          input.reactivateMemberId ?? null,
+          input.reason ?? null,
         ],
       ),
     );
@@ -755,6 +765,9 @@ export class IdentityService {
       expires_at: Date;
       used_at: Date | null;
       revoked_at: Date | null;
+      reactivate_member_id: string | null;
+      reason: string | null;
+      created_by: string | null;
     }>('SELECT * FROM platform.invitation_find($1)', [sha256(input.token)]);
     const inv = found.rows[0];
     if (!inv) {
@@ -820,19 +833,67 @@ export class IdentityService {
       const former = dup.rows[0];
       if (former && former.status !== 'left')
         throw new ApiError(409, 'ALREADY_MEMBER', 'Déjà membre de cet établissement');
+      // D53 : un ancien employé ne revient que par une invitation de réactivation de SA fiche, jamais par
+      // une invitation ordinaire (pas de doublon, réactivation décidée par une personne autorisée).
+      if (former && inv.reactivate_member_id !== former.id)
+        throw new ApiError(
+          409,
+          'FORMER_MEMBER',
+          'Vous avez déjà une fiche dans cet établissement : demandez sa réactivation au responsable',
+        );
       const at = new Date(this.now()).toISOString();
-      // D53 : un membre retiré revient avec la même fiche (son historique reste lié) et un nouveau rôle.
-      const m = former
-        ? await c.query<{ id: string }>(
-            `UPDATE club.member SET status = 'active', left_at = NULL, left_reason = NULL
-              WHERE club_id = $1 AND id = $2 RETURNING id`,
-            [inv.club_id, former.id],
-          )
-        : await c.query<{ id: string }>(
-            `INSERT INTO club.member (club_id, id, account_id, display_name, joined_at)
-             VALUES ($1, uuidv7(), $2, $3, $4) RETURNING id`,
-            [inv.club_id, accountId, name, at],
+      let m: { rows: { id: string }[] };
+      if (inv.reactivate_member_id) {
+        const target = await c.query<{ account_id: string; status: string }>(
+          'SELECT account_id, status FROM club.member WHERE club_id = $1 AND id = $2 FOR UPDATE',
+          [inv.club_id, inv.reactivate_member_id],
+        );
+        const t = target.rows[0];
+        if (t?.status !== 'left')
+          throw new ApiError(409, 'ALREADY_DONE', 'Cette fiche est déjà active');
+        if (t.account_id !== accountId) {
+          // D53 : numéro changé. La fiche (historique, dettes, avances, écarts) passe au compte du nouveau
+          // numéro, sur décision nominative du patron (invitation au nouveau numéro, avec motif) ; tracé.
+          await c.query('UPDATE club.member SET account_id = $3 WHERE club_id = $1 AND id = $2', [
+            inv.club_id,
+            inv.reactivate_member_id,
+            accountId,
+          ]);
+          await c.query(
+            `INSERT INTO club.audit_event (club_id, actor_member_id, action, entity, entity_id, after, reason, device_id)
+             VALUES ($1, $2, 'member.account_changed', 'member', $2, $3, $4, $5)`,
+            [
+              inv.club_id,
+              inv.reactivate_member_id,
+              { fromAccount: t.account_id, toAccount: accountId, invitation: inv.id },
+              inv.reason,
+              input.deviceId,
+            ],
           );
+        }
+        m = await c.query<{ id: string }>(
+          `UPDATE club.member SET status = 'active', left_at = NULL, left_reason = NULL
+            WHERE club_id = $1 AND id = $2 RETURNING id`,
+          [inv.club_id, inv.reactivate_member_id],
+        );
+        await c.query(
+          `INSERT INTO club.audit_event (club_id, actor_member_id, action, entity, entity_id, after, reason, device_id)
+           VALUES ($1, $2, 'member.reactivated', 'member', $2, $3, $4, $5)`,
+          [
+            inv.club_id,
+            inv.reactivate_member_id,
+            { role: inv.role, invitation: inv.id, invitedBy: inv.created_by },
+            inv.reason,
+            input.deviceId,
+          ],
+        );
+      } else {
+        m = await c.query<{ id: string }>(
+          `INSERT INTO club.member (club_id, id, account_id, display_name, joined_at)
+           VALUES ($1, uuidv7(), $2, $3, $4) RETURNING id`,
+          [inv.club_id, accountId, name, at],
+        );
+      }
       const memberId = m.rows[0]?.id ?? '';
       await c.query(
         `INSERT INTO club.member_role_period (club_id, member_id, role, valid)

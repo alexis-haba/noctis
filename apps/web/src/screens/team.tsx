@@ -10,6 +10,7 @@ import {
   Banner,
   Button,
   Card,
+  Checkbox,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -388,13 +389,44 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
   const [result, setResult] = useState<{ title: string; link: string; expiresAt: string } | null>(
     null,
   );
+  const [conflict, setConflict] = useState<
+    | { kind: 'former'; memberId: string; name: string; role: string | null }
+    | { kind: 'pending'; invitationId: string }
+    | { kind: 'active'; memberId: string }
+    | null
+  >(null);
+  const [reactivate, setReactivate] = useState<{
+    memberId: string;
+    name: string;
+    formerRole: string | null;
+    role: InviteRole | '';
+    reason: string;
+    changePhone: boolean;
+    phone: PhoneValue;
+  } | null>(null);
+  const openReactivate = (memberId: string, name: string, formerRole: string | null) =>
+    setReactivate({
+      memberId,
+      name,
+      formerRole,
+      role: '',
+      reason: '',
+      changePhone: false,
+      phone: { country: DEFAULT_COUNTRY, national: '' },
+    });
   const [busy, setBusy] = useState(false);
   const base = `${location.origin}${location.pathname}`;
   const roles: InviteRole[] = isOwner
     ? ['waiter', 'manager', 'head_manager', ...(viewer === 'owner' ? (['partner'] as const) : [])]
     : ['waiter', 'manager'];
 
-  async function callLink(path: string, body: unknown, title: string, route: string) {
+  async function callLink(
+    path: string,
+    body: unknown,
+    title: string,
+    route: string,
+    onConflict?: (e: ApiFailure) => boolean,
+  ) {
     setBusy(true);
     try {
       const r = await s.call<{ token?: string; resetToken?: string; expiresAt: string }>(
@@ -409,7 +441,8 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
       onChange();
       return true;
     } catch (e) {
-      toast('error', errorText(e));
+      if (!(e instanceof ApiFailure && e.status === 409 && onConflict?.(e)))
+        toast('error', errorText(e));
       return false;
     } finally {
       setBusy(false);
@@ -485,13 +518,7 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
               {
                 label: 'Réactiver',
                 icon: 'refresh' as const,
-                onSelect: () =>
-                  void callLink(
-                    `/club/members/${r.id}/reinvite`,
-                    {},
-                    `Retour de ${name}`,
-                    'activer',
-                  ),
+                onSelect: () => openReactivate(r.id, name, r.role),
               },
             ]
           : []),
@@ -550,7 +577,10 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
         confirmLabel="Créer l’invitation"
         busy={busy}
         confirmDisabled={!invite?.name.trim()}
-        onCancel={() => setInvite(null)}
+        onCancel={() => {
+          setInvite(null);
+          setConflict(null);
+        }}
         onConfirm={() => {
           setTouched(true);
           if (!invite?.name.trim() || !phoneOk) return;
@@ -563,11 +593,84 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
             },
             `Invitation de ${invite.name.trim()}`,
             'activer',
+            (e) => {
+              const x = e.extra ?? {};
+              if (e.code === 'FORMER_MEMBER')
+                setConflict({
+                  kind: 'former',
+                  memberId: String(x['memberId']),
+                  name: plainName(typeof x['name'] === 'string' ? x['name'] : invite.name),
+                  role: typeof x['role'] === 'string' ? x['role'] : null,
+                });
+              else if (e.code === 'INVITATION_PENDING')
+                setConflict({ kind: 'pending', invitationId: String(x['invitationId']) });
+              else if (e.code === 'ALREADY_MEMBER')
+                setConflict({ kind: 'active', memberId: String(x['memberId']) });
+              else return false;
+              return true;
+            },
           ).then((ok) => ok && setInvite(null));
         }}
       >
         {invite && (
           <div className="nx-stack" style={{ textAlign: 'left' }}>
+            {conflict?.kind === 'former' && (
+              <Banner tone="pending" title={`${conflict.name} a déjà une fiche désactivée`}>
+                Ancien rôle : {roleName(conflict.role)}. Réactivez sa fiche plutôt que d’en créer
+                une seconde : son historique est conservé.
+                <div style={{ marginTop: 10 }}>
+                  <Button
+                    size="md"
+                    icon="refresh"
+                    onClick={() => {
+                      setInvite(null);
+                      setConflict(null);
+                      openReactivate(conflict.memberId, conflict.name, conflict.role);
+                    }}
+                  >
+                    Réactiver sa fiche
+                  </Button>
+                </div>
+              </Banner>
+            )}
+            {conflict?.kind === 'pending' && (
+              <Banner tone="pending" title="Une invitation est déjà en attente pour ce numéro">
+                <Button
+                  size="md"
+                  icon="send"
+                  onClick={() => {
+                    const id = conflict.invitationId;
+                    setInvite(null);
+                    setConflict(null);
+                    void callLink(
+                      `/club/invitations/${id}/resend`,
+                      {},
+                      'Invitation renvoyée',
+                      'activer',
+                    );
+                  }}
+                >
+                  Renvoyer l’invitation
+                </Button>
+              </Banner>
+            )}
+            {conflict?.kind === 'active' && (
+              <Banner tone="info" title="Ce numéro appartient déjà à un membre actif">
+                <Button
+                  size="md"
+                  variant="secondary"
+                  icon="user"
+                  onClick={() => {
+                    const id = conflict.memberId;
+                    setInvite(null);
+                    setConflict(null);
+                    go(`/equipe/fiche?id=${id}`);
+                  }}
+                >
+                  Voir sa fiche
+                </Button>
+              </Banner>
+            )}
             <TextField
               label="Nom complet"
               icon="user"
@@ -650,6 +753,73 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
               onValue={(v) => setReasonDlg({ ...reasonDlg, reason: v })}
               maxLength={500}
             />
+          </div>
+        )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={reactivate !== null}
+        icon="refresh"
+        title={`Réactiver · ${reactivate?.name ?? ''}`}
+        confirmLabel="Envoyer l’invitation"
+        busy={busy}
+        confirmDisabled={
+          !reactivate ||
+          !reactivate.role ||
+          reactivate.reason.trim().length < 3 ||
+          (reactivate.changePhone && checkPhone(reactivate.phone) !== 'ok')
+        }
+        onCancel={() => setReactivate(null)}
+        onConfirm={() => {
+          if (!reactivate?.role) return;
+          void callLink(
+            `/club/members/${reactivate.memberId}/reinvite`,
+            {
+              role: reactivate.role,
+              reason: reactivate.reason.trim(),
+              ...(reactivate.changePhone ? { phone: toE164(reactivate.phone) ?? '' } : {}),
+            },
+            `Retour de ${reactivate.name}`,
+            'activer',
+          ).then((ok) => ok && setReactivate(null));
+        }}
+      >
+        {reactivate && (
+          <div className="nx-stack" style={{ textAlign: 'left' }}>
+            <p className="nx-muted">
+              Sa fiche et tout son historique sont conservés (dettes, avances, écarts, opérations).
+              Aucune ancienne permission, mission ou affectation ne revient. Le retour n’est
+              effectif qu’après l’acceptation de l’invitation.
+            </p>
+            <SelectField
+              label={`Rôle au retour (ancien rôle : ${roleName(reactivate.formerRole)})`}
+              value={reactivate.role}
+              onChange={(role) => setReactivate({ ...reactivate, role })}
+              options={[
+                { value: '', label: 'Choisir le rôle…' },
+                ...roles.map((r) => ({ value: r, label: roleName(r) })),
+              ]}
+            />
+            <TextAreaField
+              label="Motif"
+              value={reactivate.reason}
+              onValue={(reason) => setReactivate({ ...reactivate, reason })}
+              maxLength={500}
+            />
+            {isOwner && (
+              <Checkbox
+                checked={reactivate.changePhone}
+                onChange={(changePhone) => setReactivate({ ...reactivate, changePhone })}
+                label="Son numéro a changé"
+                description="L’invitation part au nouveau numéro ; à l’acceptation, sa fiche y est rattachée. Tracé à votre nom."
+              />
+            )}
+            {reactivate.changePhone && (
+              <PhoneField
+                label="Nouveau numéro"
+                value={reactivate.phone}
+                onValue={(phone) => setReactivate({ ...reactivate, phone })}
+              />
+            )}
           </div>
         )}
       </ConfirmDialog>
