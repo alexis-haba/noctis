@@ -145,7 +145,7 @@ export async function startKit(out: string, clubName: string) {
     },
     signIn: async (page: Page, a: Account) => {
       await kit.open(page, '/connexion');
-      await page.getByLabel('Téléphone', { exact: true }).fill(a.phone.replace('+224', ''));
+      await page.getByLabel(/^(Numéro de t|T)éléphone$/).fill(a.phone.replace('+224', ''));
       await page.getByLabel('Mot de passe', { exact: true }).fill(a.password);
       await page.getByRole('button', { name: 'Se connecter' }).click();
       await page.waitForFunction(

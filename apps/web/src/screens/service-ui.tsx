@@ -25,7 +25,18 @@ const OP_TITLE: Record<string, string> = {
   'mission.assign': 'Désignation',
   'area.save': 'Espace',
   'table.save': 'Table',
+  'memo.create': 'Consigne',
 };
+
+/** Titre lisible d'une saisie : jamais l'identifiant technique ; la consigne montre son texte. */
+function opTitle(op: OpView): string {
+  if (op.type === 'memo.create') {
+    const raw = (op.env.payload as { body?: unknown }).body;
+    const body = typeof raw === 'string' ? raw.trim() : '';
+    return body ? `Consigne · ${body.length > 60 ? `${body.slice(0, 59)}…` : body}` : 'Consigne';
+  }
+  return OP_TITLE[op.type] ?? 'Saisie';
+}
 
 /** Saisies de cette personne pas encore reçues par le serveur (ou à vérifier), au vocabulaire officiel. */
 export function PendingStrip({ types }: { types?: readonly string[] }) {
@@ -51,7 +62,7 @@ function PendingRow({ op }: { op: OpView }) {
       onClick={() => go(op.status === 'review' ? '/envois' : `/qr/afficher?id=${op.id}`)}
     >
       <span>
-        <span className="nx-orow__title">{OP_TITLE[op.type] ?? op.type}</span>
+        <span className="nx-orow__title">{opTitle(op)}</span>
         <span className="nx-orow__sub" style={{ display: 'block' }}>
           Saisie à {timeText(new Date(op.createdAt).toISOString())}
           {op.message ? ` · ${op.message}` : ''}

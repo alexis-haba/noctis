@@ -54,7 +54,7 @@ function describe(op: OpView): string {
   if (op.type === 'memo.create') {
     const raw = (op.env.payload as { body?: unknown }).body;
     const body = typeof raw === 'string' ? raw : '';
-    return `Mémo · ${body.length > 34 ? `${body.slice(0, 33)}…` : body}`;
+    return `Consigne · ${body.length > 34 ? `${body.slice(0, 33)}…` : body}`;
   }
   const label = OP_LABEL[op.type];
   if (op.type === 'order.create' || op.type === 'sale.direct') {
@@ -66,7 +66,7 @@ function describe(op: OpView): string {
     const amount = (op.env.payload as { amountFg?: number }).amountFg ?? 0;
     return `${label ?? op.type} · ${new Intl.NumberFormat('fr-FR').format(amount)} FG`;
   }
-  return label ?? op.type;
+  return label ?? 'Saisie';
 }
 const OP_LABEL: Record<string, string> = {
   'night.open': 'Ouverture de la soirée',

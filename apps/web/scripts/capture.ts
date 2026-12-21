@@ -146,7 +146,7 @@ async function open(page: Page, hash: string) {
   await at(page, hash);
 }
 async function fillLogin(page: Page, a: Account, opts: { borrowed?: boolean } = {}) {
-  await page.getByLabel('Téléphone', { exact: true }).fill(national(a));
+  await page.getByLabel(/^(Numéro de t|T)éléphone$/).fill(national(a));
   await page.getByLabel('Mot de passe', { exact: true }).fill(a.password);
   if (opts.borrowed) await page.getByRole('checkbox').check();
 }
@@ -166,7 +166,7 @@ async function fillLogin(page: Page, a: Account, opts: { borrowed?: boolean } = 
   const p = await c.newPage();
   await open(p, '/connexion');
   await shot(p, '02-connexion-mobile', 'Connexion sur mobile', true);
-  await p.getByLabel('Téléphone', { exact: true }).fill(national(acc('serveur')));
+  await p.getByLabel(/^(Numéro de t|T)éléphone$/).fill(national(acc('serveur')));
   await p.getByLabel('Mot de passe', { exact: true }).fill('mauvais-mot-de-passe-123');
   await p.getByRole('button', { name: 'Se connecter' }).click();
   await p.getByText('Numéro ou mot de passe incorrect').waitFor();

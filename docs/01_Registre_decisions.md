@@ -66,7 +66,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D52 | Abonnement propre à chaque établissement ; phase et échéance réglables par le Super Admin | ✅ | 2026-12-21 |
 | D53 | Réactivation d'un employé : nouvelle invitation, même fiche, rôle et motif explicites, anti-doublon | ✅ | 2026-12-21 |
 | D54 | Fin d'une soirée ouverte pour la durée hors ligne : 06 h du lendemain, prolongée si la soirée continue | ⏳ | 2026-12-21 |
-| D55 | Nuit Indigo remplace G2/G3 comme référence visuelle ; pas de marque réelle ni de portrait réaliste | ⏳ | 2026-12-21 |
+| D55 | Nuit Indigo remplace G2/G3 comme référence visuelle ; pas de marque réelle ni de portrait réaliste | ✅ | 2026-12-21 |
 | D56 | « Accepter et remettre » : une opération atomique ; stock insuffisant → refus entier avec alternatives | ⏳ | 2026-12-21 |
 | D57 | Mode Rush par appareil, suggestion au-delà d'un seuil, présentation seulement | ⏳ | 2026-12-21 |
 | D58 | Annulation après remise : perte par défaut, retour au stock sur contrôle explicite, remboursement distinct | ⏳ | 2026-12-21 |
@@ -626,7 +626,7 @@ L'échéance est recalculée à chaque contact avec le serveur. Les 8 h (`offlin
 
 ### D55 à D62 · Propositions issues de l'analyse Nuit Indigo ⏳
 Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Analyse_Nuit_Indigo.md](09_Analyse_Nuit_Indigo.md) §7.
-- **D55** : Nuit Indigo (12 planches) remplace G2/G3 (D5). Hibou D6 et Manrope conservés. Couleurs : violet pour agir, or pour le VIP, menthe avec libellé pour confirmé, ambre pour en attente. Photo du compte ou initiales ; ni marque réelle ni portrait réaliste.
+- **D55** ✅ (appliquée à la demande du fondateur, 21/12/2026 : écrans d’accès et jetons, voir [10_Acces_Nuit_Indigo.md](10_Acces_Nuit_Indigo.md)) : Nuit Indigo (12 planches + 20 écrans d’accès) remplace G2/G3 (D5). Hibou D6 et Manrope conservés. Couleurs : violet pour agir, or pour le VIP, menthe avec libellé pour confirmé, ambre pour en attente. Photo du compte ou initiales ; ni marque réelle ni portrait réaliste.
 - **D56** : opération atomique `line.serve` (acceptation, réservation, sortie au coût figé, journal) avec un seul UUIDv7 et réservée au gérant du comptoir. Stock insuffisant → refus entier, avec les propositions « Accepter uniquement » ou « Remettre partiellement ». « Encaisser et remettre » d'une facture = deux opérations distinctes dans un même envoi.
 - **D57** : mode Rush par appareil, manuel ; suggestion au-delà de N commandes en attente (paramètre du club, 8 par défaut). Il ne change que la présentation.
 - **D58** : annulation après remise. Perte par défaut. Retour au stock seulement pour un article intact et fermé, sur contrôle explicite du gérant qui a accepté la ligne, avec motif. Le remboursement est une sortie de caisse distincte.

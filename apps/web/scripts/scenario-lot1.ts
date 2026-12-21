@@ -111,7 +111,7 @@ async function setNetwork(ctx: Ctx, page: Page, online: boolean) {
 const PIN = '582914';
 async function signIn(page: Page, a: Account) {
   await open(page, '/connexion');
-  await page.getByLabel('Téléphone', { exact: true }).fill(a.phone.replace('+224', ''));
+  await page.getByLabel(/^(Numéro de t|T)éléphone$/).fill(a.phone.replace('+224', ''));
   await page.getByLabel('Mot de passe', { exact: true }).fill(a.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await page.waitForFunction(

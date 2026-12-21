@@ -85,7 +85,7 @@ async function context() {
 async function signIn(page: Page, a: Account, club: string) {
   await page.goto(`${BASE}/#/connexion`);
   await at(page, '/connexion');
-  await page.getByLabel('Téléphone', { exact: true }).fill(a.phone);
+  await page.getByLabel(/^(Numéro de t|T)éléphone$/).fill(a.phone);
   await page.getByLabel('Mot de passe', { exact: true }).fill(a.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await page.waitForFunction(
@@ -203,7 +203,7 @@ async function each(page: Page, id: string, title: string, go: () => Promise<voi
   const { ctx, page } = await context();
   await page.goto(`${BASE}/#/connexion`);
   await at(page, '/connexion');
-  await page.getByLabel('Téléphone', { exact: true }).fill(sa.phone);
+  await page.getByLabel(/^(Numéro de t|T)éléphone$/).fill(sa.phone);
   await page.getByLabel('Mot de passe', { exact: true }).fill(sa.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await at(page, '/2fa');

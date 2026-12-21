@@ -76,11 +76,11 @@ Ne jamais afficher « reçue », « payée » ou « remise » avant la confirmat
 Super Admin · Patron (associé = variante) · Gérant principal · Gérant · Serveur.
 Ouverture, billetterie et magasin sont des **missions** temporaires, pas des rôles.
 
-## Identité visuelle (D5)
+## Identité visuelle (D5, remplacée par D55 Nuit Indigo)
 
 - Logo **hibou D6** (conserver tel quel) ; nom NOCTIS.
 - Police **Manrope**.
-- Palette (valeurs provisoires, à relever précisément sur G2) : Minuit `#0F0B1E`, Violet `#7C4DFF`, Menthe `#6EE7B7` (confirmé), Ambre `#F5A524` (en attente), Corail `#F87171` (hors ligne / erreur).
+- Référence : planches Nuit Indigo (`Downloads/NOCTIS-Nuit-Indigo`, `…-Authentification`). Jetons dans `packages/ui/src/styles.css` : fond `#080610`, surfaces `#151123`, contour `#393249`, texte `#F8F7FC`, action violet → fuchsia, Menthe (confirmé), Ambre (en attente), Corail (hors ligne / erreur), or pour le VIP. Photo d’accès : `make-ambiance.ts`.
 - Thème sombre nocturne, néon atténué, cibles tactiles ≥ 48 px, contraste AA. Mobile pour le serveur ; barre latérale et vue liste + détail pour le grand écran.
 
 ## Conventions de code

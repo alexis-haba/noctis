@@ -287,7 +287,7 @@ try {
   await desk.getByRole('button', { name: 'Inviter un employé' }).first().click();
   const inv = p.dialog(desk);
   await inv.getByLabel('Nom complet').fill(name);
-  await inv.getByLabel('Téléphone', { exact: true }).fill(target.phone.replace('+224', ''));
+  await inv.getByLabel(/^(Numéro de t|T)éléphone$/).fill(target.phone.replace('+224', ''));
   await inv.getByRole('button', { name: 'Créer l’invitation' }).click();
   await inv.getByText('a déjà une fiche désactivée').waitFor({ timeout: T });
   p.check(true, 'E. Inviter un ancien employé : doublon évité, réactivation proposée');

@@ -1,0 +1,154 @@
+[
+  {
+    "file": "01-connexion-ordinateur.png",
+    "title": "Connexion sur ordinateur"
+  },
+  {
+    "file": "01b-connexion-ordinateur-erreurs.png",
+    "title": "Connexion : erreurs dans le formulaire"
+  },
+  {
+    "file": "02-connexion-mobile.png",
+    "title": "Connexion sur mobile"
+  },
+  {
+    "file": "02b-connexion-mobile-refus.png",
+    "title": "Connexion : identifiants refusés"
+  },
+  {
+    "file": "02c-connexion-petit-telephone.png",
+    "title": "Connexion sur petit téléphone (320 px)"
+  },
+  {
+    "file": "03a-activation-code.png",
+    "title": "Activation : saisie du code d’invitation"
+  },
+  {
+    "file": "03-activation-invitation.png",
+    "title": "Activation par invitation"
+  },
+  {
+    "file": "03b-activation-erreurs.png",
+    "title": "Activation : erreurs dans le formulaire"
+  },
+  {
+    "file": "03c-activation-prete.png",
+    "title": "Activation : mot de passe de 15 caractères et plus"
+  },
+  {
+    "file": "04a-pin-creation.png",
+    "title": "Création du PIN (étape 1)"
+  },
+  {
+    "file": "04b-pin-confirmation.png",
+    "title": "Confirmation du PIN (étape 2)"
+  },
+  {
+    "file": "04c-pin-confirmation-differente.png",
+    "title": "PIN : confirmation différente"
+  },
+  {
+    "file": "04d-pin-enregistre.png",
+    "title": "PIN enregistré"
+  },
+  {
+    "file": "04e-accueil-mobile.png",
+    "title": "Accueil (téléphone)"
+  },
+  {
+    "file": "05-deverrouillage-pin.png",
+    "title": "Déverrouillage par PIN"
+  },
+  {
+    "file": "05b-deverrouillage-erreur.png",
+    "title": "Déverrouillage : PIN incorrect, essais restants"
+  },
+  {
+    "file": "09-connexion-hors-ligne.png",
+    "title": "Connexion hors ligne"
+  },
+  {
+    "file": "09b-deverrouillage-hors-ligne.png",
+    "title": "Déverrouillage par PIN hors ligne"
+  },
+  {
+    "file": "09c-accueil-hors-ligne.png",
+    "title": "Session ouverte hors ligne"
+  },
+  {
+    "file": "06-mot-de-passe-oublie.png",
+    "title": "Mot de passe oublié : SMS ou e-mail vérifié"
+  },
+  {
+    "file": "06a-mot-de-passe-oublie-email.png",
+    "title": "Mot de passe oublié : par e-mail"
+  },
+  {
+    "file": "06b-code-recu.png",
+    "title": "Code envoyé (SMS simulé en démonstration)"
+  },
+  {
+    "file": "06c-code-incorrect.png",
+    "title": "Code incorrect : essais restants"
+  },
+  {
+    "file": "06d-nouveau-mot-de-passe.png",
+    "title": "Nouveau mot de passe : erreurs affichées"
+  },
+  {
+    "file": "06e-mot-de-passe-modifie.png",
+    "title": "Mot de passe modifié : sessions fermées"
+  },
+  {
+    "file": "06f-lien-procedure-assistee.png",
+    "title": "Procédure assistée : lien remis par le patron"
+  },
+  {
+    "file": "07a-telephone-emprunte-connexion.png",
+    "title": "Téléphone emprunté : case cochée"
+  },
+  {
+    "file": "07b-remplacer-la-session.png",
+    "title": "Remplacer la session (maquette 169, D39)"
+  },
+  {
+    "file": "07c-telephone-emprunte.png",
+    "title": "Téléphone emprunté"
+  },
+  {
+    "file": "07d-telephone-emprunte-accueil.png",
+    "title": "Téléphone emprunté : accueil"
+  },
+  {
+    "file": "08-session-remplacee.png",
+    "title": "Session remplacée"
+  },
+  {
+    "file": "10-double-authentification.png",
+    "title": "Double authentification du Super Admin"
+  },
+  {
+    "file": "10b-plateforme.png",
+    "title": "Espace plateforme après 2FA"
+  },
+  {
+    "file": "11-sessions-ordinateur.png",
+    "title": "Gestion des sessions (ordinateur)"
+  },
+  {
+    "file": "11b-appareils-ordinateur.png",
+    "title": "Appareils liés (ordinateur)"
+  },
+  {
+    "file": "11c-recuperation-compte.png",
+    "title": "Méthodes de récupération du compte (D38)"
+  },
+  {
+    "file": "11d-verification-email.png",
+    "title": "Vérification de l’adresse e-mail (e-mail simulé)"
+  },
+  {
+    "file": "10c-configuration-2fa.png",
+    "title": "Première connexion du Super Admin : configuration 2FA (clé fictive)"
+  }
+]

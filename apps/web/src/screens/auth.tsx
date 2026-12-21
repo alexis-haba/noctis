@@ -4,7 +4,6 @@ import {
   Button,
   Checkbox,
   CodeField,
-  ConfirmDialog,
   countryName,
   formatDuration,
   Icon,
@@ -51,7 +50,6 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockedFor, setBlockedFor] = useState<number | null>(null);
-  const [help, setHelp] = useState(false);
   const left = useCountdown(blockedFor);
   const reason = params.get('raison');
   const enrolled = s.profiles.filter((p) => !p.lockedAt);
@@ -92,25 +90,11 @@ export function LoginScreen() {
   }
 
   return (
-    <AuthLayout
-      foot={
-        <>
-          <SessionNote />
-          <button
-            type="button"
-            className="nx-link nx-row"
-            style={{ gap: 8 }}
-            onClick={() => setHelp(true)}
-          >
-            <Icon name="headset" />
-            Besoin d’aide ?
-          </button>
-        </>
-      }
-    >
+    <AuthLayout>
       <header className="nx-stack nx-stack--sm">
-        <h1 className="nx-title">Connexion</h1>
-        <p className="nx-lead">Accédez à votre espace NOCTIS.</p>
+        <span className="nx-eyebrow">Espace personnel</span>
+        <h1 className="nx-title">Bon retour</h1>
+        <p className="nx-lead">Connectez-vous à votre espace NOCTIS.</p>
       </header>
 
       {reason && REASONS[reason] && (
@@ -131,22 +115,19 @@ export function LoginScreen() {
       )}
 
       <form className="nx-stack nx-stack--lg" onSubmit={(e) => void submit(e)} noValidate>
-        <PhoneField value={phone} onValue={setPhone} error={pErr} label="Téléphone" />
-        <div className="nx-stack nx-stack--sm">
-          <PasswordField
-            label="Mot de passe"
-            icon="lock"
-            value={password}
-            onValue={setPassword}
-            autoComplete="current-password"
-            error={pwErr ?? error}
-          />
-          <div className="nx-row" style={{ justifyContent: 'flex-end' }}>
-            <a className="nx-link" href="#/mot-de-passe-oublie">
+        <PhoneField value={phone} onValue={setPhone} error={pErr} label="Numéro de téléphone" />
+        <PasswordField
+          label="Mot de passe"
+          value={password}
+          onValue={setPassword}
+          autoComplete="current-password"
+          error={pwErr ?? error}
+          aside={
+            <a className="nx-link nx-link--quiet" href="#/mot-de-passe-oublie">
               Mot de passe oublié ?
             </a>
-          </div>
-        </div>
+          }
+        />
         <Checkbox
           checked={borrowed}
           onChange={setBorrowed}
@@ -161,28 +142,10 @@ export function LoginScreen() {
             Déverrouiller avec mon PIN
           </Button>
         )}
-      </form>
-
-      <hr className="nx-divider" />
-      <div className="nx-row nx-row--between nx-row--wrap">
-        <strong>Première connexion ?</strong>
-        <a className="nx-link" href="#/activer">
+        <a className="nx-link nx-link--quiet nx-center" href="#/activer">
           Activer mon compte
         </a>
-      </div>
-
-      <ConfirmDialog
-        open={help}
-        icon="headset"
-        title="Assistance"
-        confirmLabel="J’ai compris"
-        cancelLabel="Fermer"
-        onConfirm={() => setHelp(false)}
-        onCancel={() => setHelp(false)}
-      >
-        Le gérant principal ou le patron de votre établissement peut vous renvoyer une invitation,
-        débloquer votre accès ou fermer une session restée ouverte sur un téléphone perdu.
-      </ConfirmDialog>
+      </form>
     </AuthLayout>
   );
 }

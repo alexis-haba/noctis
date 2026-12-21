@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "node server/serve.ts",
-    "icons": "node scripts/make-icons.ts public ../../labs/offline-proof/public && node scripts/extract-art.ts public",
+    "icons": "node scripts/make-icons.ts public ../../labs/offline-proof/public && node scripts/make-ambiance.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "demo:setup": "node scripts/demo-setup.ts"

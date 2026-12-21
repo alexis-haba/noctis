@@ -116,15 +116,27 @@ interface FieldShellProps {
   error?: string | null | undefined;
   id: string;
   children: ReactNode;
+  /** Lien ou action alignés à droite du libellé (ex. « Mot de passe oublié ? »). */
+  aside?: ReactNode;
 }
 
-function FieldShell({ label, icon, hint, error, id, children }: FieldShellProps) {
+function FieldShell({ label, icon, hint, error, id, children, aside }: FieldShellProps) {
+  const labelEl = (
+    <label className="nx-field__label nx-row" htmlFor={id} style={{ gap: 10 }}>
+      {icon && <Icon name={icon} size={22} className="nx-muted" />}
+      {label}
+    </label>
+  );
   return (
     <div className="nx-field">
-      <label className="nx-field__label nx-row" htmlFor={id} style={{ gap: 10 }}>
-        {icon && <Icon name={icon} size={22} className="nx-muted" />}
-        {label}
-      </label>
+      {aside ? (
+        <div className="nx-field__top">
+          {labelEl}
+          {aside}
+        </div>
+      ) : (
+        labelEl
+      )}
       {children}
       {error ? (
         <p className="nx-field__error" id={`${id}-err`} role="alert">
@@ -147,13 +159,31 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   error?: string | null | undefined;
   onValue?: (v: string) => void;
   end?: ReactNode;
+  aside?: ReactNode;
 }
 
-export function TextField({ label, icon, hint, error, onValue, end, id, ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  icon,
+  hint,
+  error,
+  onValue,
+  end,
+  aside,
+  id,
+  ...rest
+}: TextFieldProps) {
   const auto = useId();
   const fid = id ?? auto;
   return (
-    <FieldShell label={label} hint={hint} error={error} id={fid} {...(icon ? { icon } : {})}>
+    <FieldShell
+      label={label}
+      hint={hint}
+      error={error}
+      id={fid}
+      aside={aside}
+      {...(icon ? { icon } : {})}
+    >
       <div className="nx-input" data-invalid={error ? 'true' : undefined}>
         <input
           id={fid}

@@ -33,7 +33,12 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'auth-ambiance.jpg'],
+      includeAssets: [
+        'favicon.svg',
+        'apple-touch-icon.png',
+        'auth-indigo-1400.webp',
+        'auth-indigo-800.webp',
+      ],
       manifest: {
         name: 'NOCTIS',
         short_name: 'NOCTIS',
@@ -43,8 +48,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#0B0719',
-        theme_color: '#0B0719',
+        background_color: '#080610',
+        theme_color: '#080610',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -57,7 +62,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,png,svg,jpg,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,jpg,webp,woff2,webmanifest}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/ca$/],
         cleanupOutdatedCaches: true,

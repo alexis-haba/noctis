@@ -85,7 +85,7 @@ const PIN = '582914';
 async function signIn(page: Page, a: Account, club: string) {
   await page.goto(`${BASE}/#/connexion`);
   await at(page, '/connexion');
-  await page.getByLabel('Téléphone', { exact: true }).fill(a.phone);
+  await page.getByLabel(/^(Numéro de t|T)éléphone$/).fill(a.phone);
   await page.getByLabel('Mot de passe', { exact: true }).fill(a.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await page.waitForFunction(
@@ -150,7 +150,7 @@ const num = () => String(++n).padStart(2, '0');
     await page.setViewportSize(FORMATS[format]);
     await page.goto(`${BASE}/#/connexion`);
     await at(page, '/connexion');
-    const field = page.getByLabel('Téléphone', { exact: true });
+    const field = page.getByLabel(/^(Numéro de t|T)éléphone$/);
     // Saisie d'un numéro complet avec indicatif, comme un collage ou un remplissage automatique.
     await field.fill('+224 600 00 00 04');
     await shot(

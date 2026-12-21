@@ -97,7 +97,7 @@ async function newContext(viewport: (typeof VIEWPORTS)[Viewport]) {
 async function signIn(page: Page, a: Account, club: string) {
   await page.goto(`${BASE}/#/connexion`);
   await at(page, '/connexion');
-  await page.getByLabel('Téléphone', { exact: true }).fill(a.phone);
+  await page.getByLabel(/^(Numéro de t|T)éléphone$/).fill(a.phone);
   await page.getByLabel('Mot de passe', { exact: true }).fill(a.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await page.waitForFunction(
@@ -135,7 +135,7 @@ for (const [vpName, viewport] of Object.entries(VIEWPORTS) as [
   const page = await ctx.newPage();
   await page.goto(`${BASE}/#/connexion`);
   await at(page, '/connexion');
-  const field = page.getByLabel('Téléphone', { exact: true });
+  const field = page.getByLabel(/^(Numéro de t|T)éléphone$/);
   for (const c of PHONE_CASES) {
     await field.click();
     await page.keyboard.press('Control+A');
@@ -239,6 +239,8 @@ for (const [key, expected] of Object.entries(ROLE_NAV)) {
     location.hash = '#/memo';
   });
   await at(page, '/memo');
+  // Le bandeau « Hors ligne » décale la page : on attend qu'il soit affiché avant d'agir.
+  await page.getByText('Vos saisies restent sur ce téléphone').first().waitFor();
   await page.getByLabel('Consigne', { exact: true }).fill('Vérification hors ligne pass B');
   await page.getByRole('button', { name: 'Enregistrer la consigne' }).click();
   try {
@@ -246,6 +248,8 @@ for (const [key, expected] of Object.entries(ROLE_NAV)) {
   } catch {
     /* le contrôle ci-dessous précise l'état réel */
   }
+  // La capture force un rendu : Chromium sans fenêtre peut différer l'affichage pendant la coupure.
+  await page.screenshot({ path: join(OUT, 'verif-hors-ligne-390.png'), fullPage: true });
   const offlineText = await page.evaluate(() => document.body.innerText);
   check(
     'consigne hors ligne conservée sur le téléphone',
@@ -253,7 +257,6 @@ for (const [key, expected] of Object.entries(ROLE_NAV)) {
       /Hors ligne|Sur ce téléphone/.test(offlineText),
     offlineText.replace(/\s+/g, ' ').slice(-260),
   );
-  await page.screenshot({ path: join(OUT, 'verif-hors-ligne-390.png'), fullPage: true });
   await ctx.setOffline(false);
   await page.waitForTimeout(2500);
   const onlineText = await page.evaluate(() => document.body.innerText);

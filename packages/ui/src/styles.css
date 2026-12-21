@@ -8,15 +8,15 @@
 
 :root {
   /* Minuit : fonds et surfaces (du plus profond au plus clair) */
-  --nx-midnight-950: #070511;
-  --nx-midnight-900: #0b0719;
-  --nx-midnight-850: #0f0b26;
-  --nx-midnight-800: #141029;
-  --nx-midnight-750: #1a1629;
-  --nx-midnight-700: #221c37;
+  --nx-midnight-950: #05040b;
+  --nx-midnight-900: #080610;
+  --nx-midnight-850: #0f0c1c;
+  --nx-midnight-800: #151123;
+  --nx-midnight-750: #1b162c;
+  --nx-midnight-700: #221c36;
   --nx-midnight-650: #2b2444;
-  --nx-line: #332c4c;
-  --nx-line-strong: #4a4168;
+  --nx-line: #393249;
+  --nx-line-strong: #4b4362;
 
   /* Violet : action principale, sélection, marque */
   --nx-violet-200: #e2d2ff;
@@ -39,7 +39,7 @@
   --nx-coral-line: rgb(254 96 95 / 0.4);
 
   /* Texte */
-  --nx-text: #f5f2ff;
+  --nx-text: #f8f7fc;
   --nx-text-muted: #bcb5d3;
   --nx-text-subtle: #918aad;
   --nx-text-on-violet: #ffffff;
@@ -260,18 +260,14 @@ textarea {
 .nx-btn--block {
   width: 100%;
 }
+/* Nuit Indigo : violet vers fuchsia (texte blanc ≥ 4,5:1 sur tout le dégradé). */
 .nx-btn--primary {
-  background: linear-gradient(
-    180deg,
-    #a259ff 0%,
-    var(--nx-violet-500) 55%,
-    var(--nx-violet-600) 100%
-  );
+  background: linear-gradient(90deg, #7c3aed 0%, #9b2fe0 55%, #b21fc4 100%);
   color: var(--nx-text-on-violet);
   box-shadow: var(--nx-glow);
 }
 .nx-btn--primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #ad6bff 0%, #a052ff 55%, var(--nx-violet-500) 100%);
+  background: linear-gradient(90deg, #8a4af5 0%, #a83ce9 55%, #c02cd2 100%);
 }
 .nx-btn--secondary {
   background: var(--nx-midnight-800);
@@ -718,10 +714,18 @@ button.nx-item:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--nx-s2);
-  font-weight: 650;
+  font-weight: 700;
   font-size: var(--nx-fs-sm);
-  color: var(--nx-text);
+  color: var(--nx-mint);
   min-height: 32px;
+  padding: 0 var(--nx-s3) 0 var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: 999px;
+  background: rgb(8 6 16 / 0.7);
+  backdrop-filter: blur(8px);
+}
+.nx-conn[data-online='false'] {
+  color: var(--nx-coral);
 }
 .nx-conn__dot {
   width: 10px;
@@ -1296,51 +1300,265 @@ button.nx-item:hover {
   }
 }
 
-/* Écrans d'accueil (connexion, activation, PIN) */
+/* ------------------------------------------- écrans d'accès · Nuit Indigo */
+/* Photo : apps/web/scripts/make-ambiance.ts. Le dégradé de secours suffit si elle ne charge pas. */
 .nx-auth {
+  --nx-auth-band: 290px;
+  --nx-auth-fallback:
+    radial-gradient(120% 90% at 72% 8%, rgb(124 58 237 / 0.5), transparent 60%),
+    radial-gradient(90% 80% at 8% 70%, rgb(178 31 196 / 0.28), transparent 65%), #0d0920;
+  position: relative;
   min-height: 100dvh;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  background: var(--nx-midnight-900);
 }
 .nx-auth__art {
   display: none;
 }
+/* Téléphone : bandeau photo en haut, fondu dans le fond. */
+.nx-auth::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--nx-auth-band);
+  background:
+    linear-gradient(
+      180deg,
+      rgb(8 6 16 / 0.2) 0%,
+      rgb(8 6 16 / 0.35) 55%,
+      var(--nx-midnight-900) 100%
+    ),
+    url('/auth-indigo-800.webp') center 30% / cover no-repeat,
+    var(--nx-auth-fallback);
+  pointer-events: none;
+  transition: height 220ms var(--nx-ease);
+}
+.nx-auth[data-hero='compact'] {
+  --nx-auth-band: 220px;
+}
 .nx-auth__panel {
+  position: relative;
   width: min(100%, 520px);
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + var(--nx-s5)) var(--nx-s5)
-    calc(env(safe-area-inset-bottom) + var(--nx-s6));
+  padding: calc(env(safe-area-inset-top) + var(--nx-s4)) var(--nx-s5)
+    calc(env(safe-area-inset-bottom) + var(--nx-s4));
   display: flex;
   flex-direction: column;
-  gap: var(--nx-s6);
+  gap: var(--nx-s4);
 }
 .nx-auth__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 48px;
+  gap: var(--nx-s3);
+  min-height: 44px;
+}
+.nx-auth__head > :last-child {
+  margin-left: auto;
+}
+.nx-auth__banner {
+  display: grid;
+  justify-items: center;
+  gap: var(--nx-s3);
+  text-align: center;
+  padding: var(--nx-s3) 0 var(--nx-s10);
+}
+.nx-auth__banner-logo {
+  font-size: 20px;
+}
+.nx-auth__banner-tag {
+  font-weight: 700;
+  font-size: var(--nx-fs-md);
+  text-shadow: 0 2px 14px rgb(0 0 0 / 0.7);
+}
+.nx-auth[data-hero='compact'] .nx-auth__banner {
+  padding-bottom: var(--nx-s4);
+}
+.nx-auth[data-hero='compact'] .nx-auth__banner-tag {
+  display: none;
+}
+.nx-auth__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nx-s6);
+}
+.nx-auth__body > form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nx-s4);
+}
+.nx-auth__body > * {
+  min-width: 0;
+}
+.nx-auth__body :is(input, button) {
+  scroll-margin-block: 120px;
 }
 .nx-auth__foot {
   margin-top: auto;
   display: grid;
   gap: var(--nx-s3);
   justify-items: center;
+  padding-top: var(--nx-s4);
 }
+.nx-auth__help,
+.nx-auth__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  min-height: 44px;
+  padding: 0 var(--nx-s2);
+  background: none;
+  border: 0;
+  border-radius: var(--nx-r-sm);
+  color: var(--nx-text-muted);
+  font-weight: 650;
+  cursor: pointer;
+}
+.nx-auth__help:hover,
+.nx-auth__back:hover {
+  color: var(--nx-text);
+}
+.nx-auth__wide {
+  display: none;
+}
+.nx-auth .nx-eyebrow {
+  color: var(--nx-violet-300);
+  letter-spacing: 0.24em;
+}
+.nx-auth .nx-title {
+  font-size: var(--nx-fs-2xl);
+}
+/* 320 px : bandeau réduit. Clavier ouvert : aucune mise en page ne change au focus (un bouton qui
+   bouge sous le doigt perd le toucher) ; le défilement amène le champ actif au-dessus du clavier. */
+@media (max-width: 360px) {
+  .nx-auth,
+  .nx-auth[data-hero='compact'] {
+    --nx-auth-band: 160px;
+  }
+  .nx-auth__banner {
+    padding-bottom: var(--nx-s3);
+  }
+  .nx-auth__banner-tag {
+    display: none;
+  }
+  .nx-auth__banner-logo {
+    font-size: 16px;
+  }
+  .nx-auth .nx-title {
+    font-size: var(--nx-fs-xl);
+  }
+  .nx-auth__body {
+    gap: var(--nx-s5);
+  }
+}
+/* Grand écran : photo à 55 %, formulaire de 430 px au plus. */
 @media (min-width: 900px) {
   .nx-auth {
-    grid-template-columns: minmax(420px, 46%) 1fr;
+    grid-template-columns: 55% minmax(0, 1fr);
   }
-  /* Visuel d'ambiance repris de la maquette 043 (apps/web/scripts/extract-art.ts) */
+  .nx-auth::before {
+    display: none;
+  }
   .nx-auth__art {
     display: block;
-    background: #070511 url('/auth-ambiance.jpg') center / cover no-repeat;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
+    background:
+      linear-gradient(
+        180deg,
+        rgb(8 6 16 / 0.35) 0%,
+        transparent 28%,
+        transparent 55%,
+        rgb(8 6 16 / 0.88) 100%
+      ),
+      linear-gradient(90deg, transparent 78%, rgb(8 6 16 / 0.55)),
+      url('/auth-indigo-1400.webp') center 35% / cover no-repeat,
+      var(--nx-auth-fallback);
     border-right: 1px solid var(--nx-line);
   }
+  .nx-auth__brand {
+    position: absolute;
+    top: clamp(32px, 6vh, 56px);
+    left: clamp(32px, 4vw, 60px);
+    font-size: 22px;
+  }
+  .nx-auth__claim {
+    position: absolute;
+    left: clamp(32px, 4vw, 60px);
+    right: 32px;
+    bottom: clamp(40px, 8vh, 72px);
+    display: grid;
+    gap: var(--nx-s4);
+    justify-items: start;
+  }
+  .nx-auth__rule {
+    width: 44px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--nx-amber);
+  }
+  .nx-auth__tagline {
+    font-size: clamp(2.5rem, 3.6vw, 3.75rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    text-shadow: 0 4px 24px rgb(0 0 0 / 0.5);
+  }
+  .nx-auth__sig {
+    font-size: var(--nx-fs-xs);
+    font-weight: 700;
+    letter-spacing: 0.26em;
+    color: var(--nx-text-muted);
+  }
   .nx-auth__panel {
-    justify-content: center;
-    padding-top: var(--nx-s10);
+    width: 100%;
+    padding: var(--nx-s5) var(--nx-s6) var(--nx-s6);
+  }
+  .nx-auth__banner,
+  .nx-auth__narrow {
+    display: none;
+  }
+  .nx-auth__wide {
+    display: inline-flex;
+  }
+  .nx-auth__body {
+    width: min(100%, 430px);
+    margin: auto;
+    padding: var(--nx-s8) 0;
+  }
+  .nx-auth__foot {
+    width: min(100%, 430px);
+    margin: 0 auto;
+    padding-top: 0;
+  }
+  .nx-auth .nx-title {
+    font-size: clamp(2.125rem, 2.6vw, 2.5rem);
   }
 }
+@media (min-width: 900px) and (max-width: 1120px) {
+  .nx-auth {
+    grid-template-columns: 46% minmax(0, 1fr);
+  }
+}
+.nx-field__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--nx-s2) var(--nx-s3);
+  flex-wrap: wrap;
+}
+.nx-link--quiet {
+  text-decoration: none;
+  font-weight: 700;
+}
+.nx-link--quiet:hover {
+  text-decoration: underline;
+}
+
 .nx-shield-note {
   display: flex;
   align-items: center;
@@ -1445,64 +1663,6 @@ button.nx-item:hover {
   border-color: var(--nx-coral);
 }
 
-/* ----------------------------------- connexion grand écran : logo vectoriel */
-.nx-auth__brand {
-  display: none;
-}
-@media (min-width: 900px) {
-  .nx-auth__art {
-    position: relative;
-  }
-  .nx-auth__art::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background:
-      radial-gradient(55% 40% at 50% 46%, rgb(7 5 17 / 0.35), transparent 70%),
-      linear-gradient(90deg, transparent 70%, rgb(11 7 25 / 0.55));
-  }
-  .nx-auth__brand {
-    position: absolute;
-    left: 50%;
-    top: 46%;
-    transform: translate(-50%, -50%);
-    display: block;
-    font-size: clamp(22px, 2.1vw, 34px);
-    color: var(--nx-text);
-    animation: nx-fade-up 700ms var(--nx-ease) both;
-  }
-  .nx-auth__brand .nx-logo__owl {
-    height: 4.6em;
-    filter: drop-shadow(0 0 28px rgb(151 71 252 / 0.55));
-  }
-}
-
-/* --------------------------------------- en-tête mobile des écrans d'accueil */
-.nx-hero {
-  display: grid;
-  justify-items: center;
-  gap: var(--nx-s2);
-  padding: var(--nx-s4) 0 var(--nx-s2);
-  position: relative;
-}
-.nx-hero::after {
-  content: '';
-  position: absolute;
-  left: -20px;
-  right: -20px;
-  bottom: -6px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgb(151 71 252 / 0.7), transparent);
-  box-shadow: 0 0 18px rgb(151 71 252 / 0.6);
-}
-.nx-hero .nx-logo {
-  font-size: 18px;
-}
-@media (min-width: 900px) {
-  .nx-hero {
-    display: none;
-  }
-}
 .nx-person {
   display: grid;
   justify-items: center;
@@ -1521,10 +1681,10 @@ button.nx-item:hover {
 .nx-hero-icon {
   display: grid;
   place-items: center;
-  width: 88px;
-  height: 88px;
+  width: 64px;
+  height: 64px;
   margin: 0 auto;
-  border-radius: 28px;
+  border-radius: 18px;
   color: var(--nx-violet-300);
   background: rgb(151 71 252 / 0.12);
   border: 1px solid rgb(151 71 252 / 0.4);
@@ -1549,8 +1709,8 @@ button.nx-item:hover {
   box-shadow: 0 0 40px rgb(254 96 95 / 0.18);
 }
 .nx-hero-icon svg {
-  width: 44px;
-  height: 44px;
+  width: 30px;
+  height: 30px;
 }
 .nx-center {
   text-align: center;
@@ -1629,19 +1789,6 @@ button.nx-item:hover {
   .nx-auth__panel {
     overflow-x: clip;
   }
-  .nx-hero {
-    padding: 0;
-  }
-  .nx-hero::after {
-    left: 0;
-    right: 0;
-  }
-  .nx-hero .nx-logo {
-    font-size: 13px;
-  }
-  .nx-auth__panel .nx-title {
-    font-size: var(--nx-fs-xl);
-  }
   .nx-item {
     flex-wrap: wrap;
   }
@@ -1653,8 +1800,7 @@ button.nx-item:hover {
 /* Aucun élément ne dicte sa largeur intrinsèque : tout tient dans 320 px. */
 .nx-stack,
 .nx-field,
-.nx-pin,
-.nx-auth__panel > form {
+.nx-pin {
   grid-template-columns: minmax(0, 1fr);
 }
 .nx-input {
@@ -1663,45 +1809,6 @@ button.nx-item:hover {
 .nx-input input {
   flex: 1 1 0;
   width: 100%;
-}
-.nx-auth__panel > * {
-  min-width: 0;
-}
-
-/* Grand écran (maquettes 043, 161) : écrans d'accueil à l'échelle d'une affiche, lisibles à distance. */
-@media (min-width: 900px) {
-  .nx-auth__panel {
-    width: min(100%, 600px);
-    gap: var(--nx-s6);
-  }
-  .nx-auth__panel .nx-title {
-    font-size: clamp(2.5rem, 3.4vw, 3.25rem);
-  }
-  .nx-auth__panel .nx-lead {
-    font-size: 1.3rem;
-  }
-  .nx-auth__panel .nx-field__label {
-    font-size: 1.2rem;
-  }
-  .nx-auth__panel .nx-input {
-    min-height: 64px;
-  }
-  .nx-auth__panel .nx-input input {
-    height: 64px;
-    font-size: 1.35rem;
-  }
-  .nx-auth__panel .nx-btn--lg {
-    min-height: 64px;
-    font-size: 1.4rem;
-  }
-  .nx-auth__panel .nx-link,
-  .nx-auth__panel .nx-shield-note,
-  .nx-auth__panel .nx-check__text strong {
-    font-size: 1.1rem;
-  }
-  .nx-auth__head .nx-conn {
-    font-size: 1.05rem;
-  }
 }
 /* Le cadre du champ porte déjà l'état de focus : pas de second contour sur l'élément natif. */
 .nx-input input:focus-visible,
@@ -2763,4 +2870,9 @@ button.nx-item:hover {
   background: var(--nx-midnight-750);
   border: 1px solid var(--nx-line-strong);
   border-radius: var(--nx-r-sm);
+}
+/* Lien à droite d'un libellé : zone tactile conservée, sans écarter le champ. */
+.nx-field__top > .nx-link {
+  margin-block: -12px;
+  font-size: var(--nx-fs-sm);
 }
