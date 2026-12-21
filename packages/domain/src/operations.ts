@@ -48,6 +48,17 @@ const lineInput = z.object({
   unitDiscountFg: fgAmount.nonnegative().optional(),
 });
 
+/** D58 : devenir du produit annulé après remise (retour en stock, entamé, casse, consommé, offert, non récupéré). */
+export const CANCEL_OUTCOMES = [
+  'returned',
+  'opened',
+  'broken',
+  'consumed',
+  'offered',
+  'not_recovered',
+] as const;
+export type CancelOutcome = (typeof CANCEL_OUTCOMES)[number];
+
 export const PAYLOADS = {
   'night.open': z.object({
     nightId: id,
@@ -165,6 +176,10 @@ export const PAYLOADS = {
     qty,
     reason,
     requestId: id.optional(),
+    /** D58 : devenir physique, obligatoire dès qu'une unité annulée a déjà été remise. */
+    outcome: z.enum(CANCEL_OUTCOMES).optional(),
+    /** D58 : confirmation explicite du remboursement en espèces d'une ligne déjà payée. */
+    refund: z.boolean().optional(),
   }),
   /** S19 : le serveur demande l'annulation d'une ligne déjà acceptée ; rien ne bouge avant la validation. */
   'line.cancel_request': z.object({ requestId: id, lineId: id, qty, reason }),

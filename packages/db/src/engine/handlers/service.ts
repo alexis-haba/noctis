@@ -27,6 +27,7 @@ interface LineRow {
   refused_qty: number;
   paid_fg: number;
   credited_fg: number;
+  refunded_fg: number;
   units_out: number | null;
   waiter_member_id: string;
   captured_offline: boolean;
@@ -34,7 +35,7 @@ interface LineRow {
 
 const LINE_SELECT = `SELECT l.id, l.order_id, l.night_id, l.tab_id, l.counter_id, l.product_id, l.sale_format_id, l.qty,
     l.unit_price_fg, l.unit_discount_fg, l.status, l.decided_by, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.refused_qty,
-    l.paid_fg, l.credited_fg, f.units_out, o.waiter_member_id, o.captured_offline
+    l.paid_fg, l.credited_fg, l.refunded_fg, f.units_out, o.waiter_member_id, o.captured_offline
   FROM club.order_line l
   JOIN club.sale_format f ON f.club_id = l.club_id AND f.id = l.sale_format_id
   JOIN club.service_order o ON o.club_id = l.club_id AND o.id = l.order_id`;
@@ -561,8 +562,19 @@ export async function lineCancel(
       ...(await ctx.ledger.moveStock(reserved, free, releasable * (line.units_out ?? 1))).entries,
     );
   }
+  let refundFg = 0;
+  let refundShift: string | null = null;
   if (fromDelivered > 0) {
-    // Déjà servie : la vente est annulée, la boisson sortie devient une perte (jamais remise en stock en silence).
+    // D58 : déjà servie, la vente est annulée et le devenir du produit est déclaré (perte par défaut).
+    if (p.outcome === undefined)
+      fail('VALIDATION', 'Préciser le devenir du produit déjà remis', { field: 'outcome' });
+    if (p.outcome === 'returned' && line.decided_by !== ctx.actor)
+      fail(
+        'RIGHT_DENIED',
+        "Seul le gérant qui a accepté la ligne contrôle le retour d'un article intact",
+      );
+    if (p.outcome === 'offered')
+      await ctx.require('s22.autoriser_une_consommation_offerte', { nightId: n.id });
     const amount = fromDelivered * (line.unit_price_fg - line.unit_discount_fg);
     const receivable = await ctx.ledger.account('tab_receivable', {
       ref: line.tab_id ?? line.order_id,
@@ -576,12 +588,53 @@ export async function lineCancel(
       { night: line.night_id, counter: line.counter_id },
       line.product_id,
     );
-    const loss = await ctx.ledger.account('stock_loss', { night: line.night_id }, line.product_id);
     if (amount > 0)
       entries.push({ account: receivable, amount: -amount }, { account: sales, amount });
-    entries.push(
-      ...(await ctx.ledger.moveStock(out, loss, fromDelivered * (line.units_out ?? 1))).entries,
-    );
+    const units = fromDelivered * (line.units_out ?? 1);
+    const place = loc ?? (await counterLocation(ctx, line.counter_id));
+    const target =
+      p.outcome === 'returned'
+        ? await ctx.ledger.account('stock_free', { location: place }, line.product_id)
+        : p.outcome === 'not_recovered'
+          ? await ctx.ledger.account('stock_unexplained', { location: place }, line.product_id)
+          : await ctx.ledger.account('stock_loss', { night: line.night_id }, line.product_id);
+    const moved = (await ctx.ledger.moveStock(out, target, units)).entries;
+    entries.push(...moved);
+    if (p.outcome === 'consumed' || p.outcome === 'not_recovered') {
+      // Consommation à justifier, produit non récupéré : écart à examiner, jamais imputé à une personne.
+      const valueFg = Math.abs(moved[0]?.valueFg ?? 0);
+      await ctx.c.query(
+        `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id)
+         VALUES ($1, $2, $3, $4, $5, $6, 'cancel_outcome', $7)`,
+        [ctx.clubId, line.night_id, place, line.product_id, -units, -valueFg, p.cancellationId],
+      );
+    }
+    // Remboursement : ce qui a été payé au-delà du nouveau dû sort de la caisse du gérant, sur confirmation.
+    const net = (openQty(line) - p.qty) * (line.unit_price_fg - line.unit_discount_fg);
+    const over = line.paid_fg - line.refunded_fg + line.credited_fg - net;
+    refundFg = Math.max(0, Math.min(over, line.paid_fg - line.refunded_fg));
+    if (over > refundFg)
+      fail('VALIDATION', 'Ligne accordée à crédit : régler le crédit avant cette annulation');
+    if (refundFg > 0) {
+      if (p.refund !== true)
+        fail('VALIDATION', 'Ligne déjà payée : confirmer le remboursement', {
+          field: 'refund',
+          refundFg,
+        });
+      const shift = await ctx.heldShift(n.id, line.counter_id);
+      if (shift?.closed_at !== null)
+        fail('VALIDATION', 'Remboursement : ouvrir sa caisse sur ce comptoir', {
+          field: 'refund',
+        });
+      refundShift = shift?.id ?? '';
+      const drawer = await ctx.ledger.account('drawer', { shift: refundShift });
+      entries.push(
+        { account: drawer, amount: -refundFg },
+        { account: receivable, amount: refundFg },
+      );
+    }
+  } else if (p.outcome !== undefined || p.refund === true) {
+    fail('VALIDATION', 'Rien de remis : ni devenir ni remboursement à déclarer');
   }
   const tx =
     entries.length > 0
@@ -604,12 +657,14 @@ export async function lineCancel(
         ? 'delivered'
         : line.status;
   await ctx.c.query(
-    `UPDATE club.order_line SET cancelled_qty = $3, reserved_qty = reserved_qty - $4, status = $5 WHERE club_id = $1 AND id = $2`,
-    [ctx.clubId, line.id, cancelled, releasable, status],
+    `UPDATE club.order_line SET cancelled_qty = $3, reserved_qty = reserved_qty - $4, status = $5,
+       refunded_fg = refunded_fg + $6 WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, line.id, cancelled, releasable, status, refundFg],
   );
   await ctx.c.query(
-    `INSERT INTO club.line_cancellation (club_id, id, line_id, qty, after_delivery, reason, by_member_id, approved_by, at, ledger_tx_id, operation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    `INSERT INTO club.line_cancellation (club_id, id, line_id, qty, after_delivery, reason, by_member_id, approved_by, at,
+       ledger_tx_id, operation_id, outcome, refund_fg, refund_shift_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     [
       ctx.clubId,
       p.cancellationId,
@@ -622,6 +677,9 @@ export async function lineCancel(
       ctx.at,
       tx,
       ctx.env.id,
+      fromDelivered > 0 ? (p.outcome ?? null) : null,
+      refundFg,
+      refundShift,
     ],
   );
   if (p.requestId)
@@ -630,7 +688,7 @@ export async function lineCancel(
         WHERE club_id = $1 AND id = $2`,
       [ctx.clubId, p.requestId, ctx.actor, ctx.at, p.cancellationId],
     );
-  return { nightId: n.id, result: { cancelledQty: cancelled, status } };
+  return { nightId: n.id, result: { cancelledQty: cancelled, status, refundFg } };
 }
 
 /**

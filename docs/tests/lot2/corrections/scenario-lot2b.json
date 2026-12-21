@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-21T16:13:45.736Z",
+  "when": "2026-12-21T16:30:10.540Z",
   "ok": true,
   "steps": [
     "Point de départ : soirée ouverte ; T1 (ordinaire) et T7 (VIP)",
@@ -12,6 +12,8 @@
     "✔ 2. Bouton d’encaissement entier à 320 px",
     "✔ 3. Remise progressive : 6 remises, 6 réservées, 0 refusée",
     "✔ D54 : fin prévue affichée, distincte de l’autorisation hors ligne",
+    "✔ D58 : validation bloquée tant que le devenir n’est pas choisi",
+    "✔ D58 : casse enregistrée, 15000 FG remboursés depuis la caisse",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -38,6 +40,10 @@
     {
       "file": "C5-01-fin-prevue.png",
       "title": "Soirée : fin prévue et travail hors ligne autorisé (D54)"
+    },
+    {
+      "file": "C6-01-annulation-apres-remise.png",
+      "title": "D58 : devenir du produit et remboursement"
     },
     {
       "file": "C4-01-rush-desactive-390.png",

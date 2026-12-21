@@ -453,6 +453,7 @@ class ClubSim {
             lineId: l.lineId,
             qty: l.qty,
             reason: 'Verre renversé',
+            outcome: 'broken',
           }),
         );
         if (r.status === 'applied') {

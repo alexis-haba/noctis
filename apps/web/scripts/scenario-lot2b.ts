@@ -230,6 +230,85 @@ try {
     false,
   );
 
+  // D58 : annulation après remise d'une ligne payée (devenir obligatoire, remboursement confirmé).
+  const cTab = newId();
+  const cLine = newId();
+  await must(
+    w.op('order.create', {
+      orderId: newId(),
+      nightId,
+      counterId: bar1.id,
+      tab: { tabId: cTab, isNew: true, tableId: ordinary.id },
+      lines: [{ lineId: cLine, saleFormatId: skol.formatId, qty: 2 }],
+    }),
+  );
+  await must(
+    holder.op('line.serve', {
+      items: [{ lineId: cLine, acceptQty: 2, deliverQty: 2, deliveryId: newId() }],
+    }),
+  );
+  const price = need(
+    await one<{ p: number }>('SELECT unit_price_fg::int AS p FROM club.order_line WHERE id = $1', [
+      cLine,
+    ]),
+    'prix figé',
+  ).p;
+  await must(
+    holder.op('payment.record', {
+      paymentId: newId(),
+      tabId: cTab,
+      method: 'cash',
+      amountFg: 2 * price,
+      allocations: [{ lineId: cLine, amountFg: 2 * price }],
+    }),
+  );
+  await must(
+    w.op('line.cancel_request', {
+      requestId: newId(),
+      lineId: cLine,
+      qty: 1,
+      reason: 'Bouteille renversée par le client',
+    }),
+  );
+  const cNum = await one<{ number: number }>(
+    'SELECT o.number FROM club.service_order o JOIN club.order_line l ON l.club_id = o.club_id AND l.order_id = o.id WHERE l.id = $1',
+    [cLine],
+  );
+  await nav(gp, '/comptoir?f=cancel');
+  await gp
+    .locator('.nx-orow')
+    .filter({ hasText: `#${String(cNum?.number)}` })
+    .click({ timeout: T });
+  await gp.getByRole('button', { name: 'Valider l’annulation' }).first().click({ timeout: T });
+  const box = dialog(gp);
+  await box.locator('[data-cancel-outcome]').waitFor({ timeout: T });
+  const confirm = box.getByRole('button', { name: /^Valider et rembourser/ });
+  check(
+    await confirm.isDisabled(),
+    'D58 : validation bloquée tant que le devenir n’est pas choisi',
+  );
+  await box.getByRole('button', { name: 'Cassé' }).click();
+  await box.getByText(/^Je rembourse/).click();
+  await shot(
+    gp,
+    'C6-01-annulation-apres-remise',
+    'D58 : devenir du produit et remboursement',
+    false,
+  );
+  await confirm.click();
+  const c = await until(
+    () =>
+      one<{ outcome: string; refund_fg: number }>(
+        'SELECT outcome, refund_fg::int AS refund_fg FROM club.line_cancellation WHERE line_id = $1',
+        [cLine],
+      ),
+    (r) => r !== undefined,
+  );
+  check(
+    c?.outcome === 'broken' && c.refund_fg === price,
+    `D58 : casse enregistrée, ${String(price)} FG remboursés depuis la caisse`,
+  );
+
   // 4. Mode Rush désactivé puis activé, sur téléphone.
   await gp.setViewportSize({ width: 390, height: 844 });
   await nav(gp, '/comptoir?f=deliver');

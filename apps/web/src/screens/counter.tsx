@@ -2,10 +2,11 @@
 // Recevoir, accepter (réservation, D16) ou refuser avec motif, remettre (sortie au coût figé, D17), encaisser
 // le client au comptoir, compter une remise d'argent (D6 : écart examiné, jamais effacé), valider ou refuser
 // une demande d'annulation quand on est le gérant d'origine (S19). Le moteur revérifie chaque droit.
-import { allocatePayment, changeDue, fg, tabTotals } from '@noctis/domain';
+import { allocatePayment, changeDue, fg, tabTotals, type CancelOutcome } from '@noctis/domain';
 import {
   displayPrice,
   type CancelRequestView,
+  type ServiceLine,
   type ServiceOrder,
   type ServiceSnapshot,
   type TransferView,
@@ -16,6 +17,7 @@ import {
   Button,
   Card,
   Chips,
+  Checkbox,
   ConfirmDialog,
   EmptyState,
   Stat,
@@ -354,15 +356,30 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
       });
       setPay(false);
     });
-  const approve = (r: CancelRequestView) =>
-    run('Annulation validée · stock libéré à la confirmation', () =>
-      svc.capture('line.cancel', {
-        cancellationId: uuidv7(),
-        lineId: r.lineId,
-        qty: r.qty,
-        reason: r.reason,
-        requestId: r.id,
-      }),
+  const [approving, setApproving] = useState<CancelRequestView | null>(null);
+  const [outcome, setOutcome] = useState<CancelOutcome | ''>('');
+  const [refundOk, setRefundOk] = useState(false);
+  const aLine = approving ? lines.find((l) => l.lineId === approving.lineId) : undefined;
+  const impact = approving && aLine ? cancelImpact(aLine, approving.qty) : null;
+  const refundHere = aLine !== undefined && snap.myShift?.counterId === aLine.counterId;
+  const doApprove = () =>
+    run(
+      impact && impact.refundFg > 0
+        ? `Annulation validée · remboursement de ${fgText(impact.refundFg)} envoyé`
+        : 'Annulation validée · envoyée',
+      async () => {
+        if (!approving || !impact) return;
+        await svc.capture('line.cancel', {
+          cancellationId: uuidv7(),
+          lineId: approving.lineId,
+          qty: approving.qty,
+          reason: approving.reason,
+          requestId: approving.id,
+          ...(impact.fromDelivered > 0 && outcome !== '' ? { outcome } : {}),
+          ...(impact.refundFg > 0 ? { refund: refundOk } : {}),
+        });
+        setApproving(null);
+      },
     );
   const doDecline = () =>
     run('Refus de l’annulation envoyé au serveur', async () => {
@@ -462,7 +479,15 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
                 </span>
                 {origin ? (
                   <div className="nx-row nx-row--wrap">
-                    <Button busy={busy} icon="check" onClick={() => void approve(r)}>
+                    <Button
+                      busy={busy}
+                      icon="check"
+                      onClick={() => {
+                        setOutcome('');
+                        setRefundOk(false);
+                        setApproving(r);
+                      }}
+                    >
                       Valider l’annulation
                     </Button>
                     <Button
@@ -511,6 +536,64 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
           </p>
         )}
       </div>
+      <ConfirmDialog
+        open={approving !== null}
+        tone="danger"
+        icon="alert"
+        title={`Valider l’annulation · ${String(approving?.qty ?? 0)} × ${aLine?.name ?? ''}`}
+        confirmLabel={
+          impact && impact.refundFg > 0
+            ? `Valider et rembourser ${fgText(impact.refundFg)}`
+            : 'Valider l’annulation'
+        }
+        busy={busy}
+        confirmDisabled={
+          !impact ||
+          (impact.fromDelivered > 0 && outcome === '') ||
+          (impact.refundFg > 0 && (!refundOk || !refundHere))
+        }
+        onCancel={() => setApproving(null)}
+        onConfirm={() => void doApprove()}
+      >
+        <div className="nx-stack" style={{ textAlign: 'left' }} data-cancel-outcome>
+          <p>« {approving?.reason} »</p>
+          {impact && impact.fromDelivered > 0 ? (
+            <>
+              <p>
+                {String(impact.fromDelivered)} déjà remise(s) au client : que devient le produit ?
+              </p>
+              <Chips
+                label="Devenir du produit"
+                value={outcome}
+                onChange={setOutcome}
+                items={OUTCOMES.map((o) => ({ value: o.value, label: o.label }))}
+              />
+              {outcome !== '' && (
+                <p className="nx-subtle" data-outcome-hint>
+                  {OUTCOMES.find((o) => o.value === outcome)?.hint}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="nx-subtle">Rien n’a encore été remis : la réservation est libérée.</p>
+          )}
+          {impact && impact.refundFg > 0 && (
+            <>
+              <Checkbox
+                checked={refundOk}
+                onChange={setRefundOk}
+                label={`Je rembourse ${fgText(impact.refundFg)} en espèces au client`}
+                description="Sortie de votre caisse, tracée sur la ligne. La vente déjà encaissée n’est jamais effacée."
+              />
+              {!refundHere && (
+                <Banner tone="error" icon="alert" title="Caisse requise">
+                  Ouvrez votre caisse sur ce comptoir pour rembourser.
+                </Banner>
+              )}
+            </>
+          )}
+        </div>
+      </ConfirmDialog>
       <ConfirmDialog
         open={decline !== null}
         tone="danger"
@@ -808,4 +891,40 @@ function DirectSale() {
       </ConfirmDialog>
     </div>
   );
+}
+
+/** D58 : devenir du produit déjà remis ; perte par défaut, retour au stock seulement après contrôle. */
+const OUTCOMES: readonly { value: CancelOutcome; label: string; hint: string }[] = [
+  {
+    value: 'returned',
+    label: 'Intact, récupéré',
+    hint: 'Article fermé et intact contrôlé par vous : il revient au stock du comptoir.',
+  },
+  { value: 'opened', label: 'Ouvert', hint: 'Article entamé, invendable : enregistré en perte.' },
+  { value: 'broken', label: 'Cassé', hint: 'Casse : enregistrée en perte.' },
+  {
+    value: 'consumed',
+    label: 'Consommé',
+    hint: 'Consommation à justifier : perte et écart à examiner, imputé à personne.',
+  },
+  {
+    value: 'offered',
+    label: 'Offert',
+    hint: 'Consommation offerte : soumise à l’autorisation de la direction (S22).',
+  },
+  {
+    value: 'not_recovered',
+    label: 'Non récupéré',
+    hint: 'Produit non récupéré : écart de stock à examiner, imputé à personne.',
+  },
+];
+
+/** Part déjà remise de l'annulation et remboursement dû (même règle que le serveur, qui fait foi). */
+function cancelImpact(l: ServiceLine, qty: number): { fromDelivered: number; refundFg: number } {
+  const fromDelivered = Math.max(0, qty - l.reservedQty);
+  const unit = l.unitPriceFg - l.unitDiscountFg;
+  const net = (l.qty - l.cancelledQty - (l.refusedQty ?? 0) - qty) * unit;
+  const refundFg =
+    fromDelivered > 0 ? Math.max(0, Math.min(l.paidFg, l.paidFg + l.creditedFg - net)) : 0;
+  return { fromDelivered, refundFg };
 }

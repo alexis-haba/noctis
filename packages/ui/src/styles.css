@@ -3158,3 +3158,9 @@ select.nx-input {
 .nx-qline__steps {
   justify-content: space-between;
 }
+
+/* D58 : les six devenirs restent tous visibles dans le dialogue (retour à la ligne, aucun défilement caché). */
+[data-cancel-outcome] .nx-chips {
+  flex-wrap: wrap;
+  overflow: visible;
+}
