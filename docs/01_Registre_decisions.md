@@ -556,8 +556,8 @@ Pour la déclarer, il faut seulement pouvoir synchroniser ses opérations (S39, 
 
 ## Décisions du 21/12/2026 (étape 1.7, configuration minimale)
 
-### D52 · Ce qui est figé dans la configuration, et l'abonnement d'un nouveau club ⏳
-Proposition, à valider par le fondateur.
+### D52 · Ce qui est figé dans la configuration, et l'abonnement d'un nouveau club ✅
+Validé par le fondateur le 21/12/2026, avec une précision : « Chaque établissement possède son propre abonnement, dont le statut et la durée doivent rester configurables par le Super Admin. »
 
 **Rien n'est supprimé.** Comptoir, magasin, frigo, produit et format se **désactivent**. Restent actifs :
 - un comptoir dont la caisse est ouverte ;
@@ -585,3 +585,18 @@ Pour changer l'un d'eux, on désactive l'élément et on en crée un nouveau. Le
 - une trace dans le journal de la plateforme, avec son motif.
 
 L'essai gratuit, la grâce et leurs durées paramétrées (D2, D23) arrivent avec le module plateforme (Lot 5). Le premier lancement autorisé par le patron (S80) arrive avec la reprise des soldes initiaux.
+
+**Précision du fondateur (21/12), mise en œuvre.** Chaque établissement a son propre abonnement. Le Super Admin (ou le profil facturation) règle depuis la liste des établissements :
+- la **phase** : essai, actif, grâce, lecture seule, archivé ;
+- l'**échéance** (facultative).
+
+Chaque changement est tracé avec son motif. Une soirée ouverte n'est jamais interrompue (D22). Les effets automatiques de chaque phase (D2, D23) restent au Lot 5.
+
+### D53 · Réactiver un employé désactivé ⏳
+Proposition, à valider par le fondateur.
+
+On réactive un employé par une **nouvelle invitation personnelle** :
+- même numéro, dernier rôle ;
+- l'invitation se renvoie si besoin (l'ancienne est alors révoquée).
+
+À l'activation, l'employé retrouve **sa fiche d'origine** : identifiant, historique, saisies passées. Il n'y a pas de doublon. Un nouveau rôle commence à la date de retour. Les missions, affectations et ajustements de droits d'avant ne reviennent pas : on les redonne explicitement.

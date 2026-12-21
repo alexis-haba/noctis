@@ -53,7 +53,9 @@
     "demo:showcase": "node apps/web/scripts/demo-setup.ts && node apps/web/scripts/showcase.ts",
     "demo:gallery": "node apps/web/scripts/gallery.ts",
     "verify:ui": "node apps/web/scripts/verify-ui.ts",
-    "demo:views": "node apps/web/scripts/capture-views.ts"
+    "demo:views": "node apps/web/scripts/capture-views.ts",
+    "demo:team": "node apps/web/scripts/demo-team.ts",
+    "demo:lists": "node apps/web/scripts/capture-lists.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

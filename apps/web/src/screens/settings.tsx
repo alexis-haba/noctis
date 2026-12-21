@@ -7,7 +7,6 @@ import {
   toE164,
   type OperationType,
   type Payload,
-  type PhoneValue,
 } from '@noctis/domain';
 import {
   Badge,
@@ -19,7 +18,14 @@ import {
   ConfirmDialog,
   EmptyState,
   Icon,
+  ActionMenu,
+  DataTable,
   ListItem,
+  ListToolbar,
+  SelectField,
+  type MenuAction,
+  Pagination,
+  pageOf,
   PhoneField,
   Segmented,
   Skeleton,
@@ -31,9 +37,11 @@ import {
 } from '@noctis/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiFailure, errorText } from '../lib/api.ts';
-import { ROLE_LABEL, uuidv7 } from '../lib/device.ts';
+import { uuidv7 } from '../lib/device.ts';
+import { useListState } from '../lib/list-state.ts';
 import { go } from '../lib/router.tsx';
-import { fgText, plainName, useService } from '../lib/service.tsx';
+import { count } from '../lib/text.ts';
+import { fgText, useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
 import { AppShell, useGuard } from './home.tsx';
@@ -72,7 +80,7 @@ interface Config {
   invitations: { id: string; role: string; name: string | null; expiresAt: string }[];
 }
 
-type Tab = 'places' | 'catalog' | 'team';
+type Tab = 'places' | 'catalog';
 const CONFIG_OPS = [
   'counter.save',
   'location.save',
@@ -109,7 +117,7 @@ function useConfig() {
 
 export function SettingsScreen() {
   useGuard();
-  const { cfg, error, reload } = useConfig();
+  const { cfg, error } = useConfig();
   const [tab, setTab] = useState<Tab>('places');
   const canEdit = cfg?.role === 'owner' || cfg?.role === 'partner';
   return (
@@ -144,7 +152,7 @@ export function SettingsScreen() {
           <>
             {!canEdit && (
               <Banner tone="info" title="Lecture seule">
-                Les réglages sont modifiés par le patron. Vous pouvez inviter votre équipe.
+                Les réglages sont modifiés par le patron. L’équipe se gère dans « Équipe ».
               </Banner>
             )}
             <Tabs
@@ -153,12 +161,10 @@ export function SettingsScreen() {
               tabs={[
                 { value: 'places', label: 'Comptoirs et stockage' },
                 { value: 'catalog', label: 'Catalogue' },
-                { value: 'team', label: 'Équipe' },
               ]}
             />
             {tab === 'places' && <Places cfg={cfg} canEdit={canEdit} />}
             {tab === 'catalog' && <Catalog cfg={cfg} canEdit={canEdit} />}
-            {tab === 'team' && <Team cfg={cfg} onChange={() => void reload()} />}
           </>
         )}
       </div>
@@ -435,6 +441,8 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sel, setSel] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
   const [product, setProduct] = useState<ProductDraft | null>(null);
   const [format, setFormat] = useState<FormatDraft | null>(null);
   const [price, setPrice] = useState<{ formatId: string; label: string; value: string } | null>(
@@ -451,7 +459,8 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
       (category === 'all' || p.category === category) &&
       p.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const current = cfg.products.find((p) => p.id === sel) ?? list[0] ?? null;
+  const shown = pageOf(list, page, size);
+  const current = cfg.products.find((p) => p.id === sel) ?? shown[0] ?? null;
   const formatsOf = (id: string) => cfg.formats.filter((f) => f.productId === id);
 
   async function saveProduct() {
@@ -513,7 +522,10 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
             label="Rechercher une boisson"
             icon="search"
             value={query}
-            onValue={setQuery}
+            onValue={(v) => {
+              setQuery(v);
+              setPage(1);
+            }}
             placeholder="Nom du produit"
           />
         </div>
@@ -540,7 +552,10 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
       <Chips
         label="Catégorie"
         value={category}
-        onChange={setCategory}
+        onChange={(c) => {
+          setCategory(c);
+          setPage(1);
+        }}
         items={[
           { value: 'all', label: 'Toutes', count: cfg.products.length },
           ...categories.map((c) => ({
@@ -556,7 +571,7 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
             <EmptyState icon="bottle" title="Aucun produit" />
           ) : (
             <div className="nx-rows" data-catalog="products">
-              {list.map((p) => {
+              {shown.map((p) => {
                 const base = formatsOf(p.id).find((f) => f.active && f.priceFg !== null);
                 return (
                   <button
@@ -584,6 +599,21 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                   </button>
                 );
               })}
+            </div>
+          )}
+          {list.length > 10 && (
+            <div style={{ marginTop: 16 }}>
+              <Pagination
+                page={Math.min(page, Math.max(1, Math.ceil(list.length / size)))}
+                size={size}
+                total={list.length}
+                onPage={setPage}
+                onSize={(n) => {
+                  setSize(n);
+                  setPage(1);
+                }}
+                noun={['produit', 'produits']}
+              />
             </div>
           )}
         </Card>
@@ -842,243 +872,6 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
 
 const volumeText = (ml: number) => (ml % 10 === 0 ? `${String(ml / 10)} cl` : `${String(ml)} ml`);
 
-// ============================================================================ équipe (maquette 163) et 06f
-type InviteRole = 'partner' | 'head_manager' | 'manager' | 'waiter';
-
-function Team({ cfg, onChange }: { cfg: Config; onChange: () => void }) {
-  const s = useSession();
-  const toast = useToast();
-  const isOwner = cfg.role === 'owner';
-  const roles: InviteRole[] =
-    isOwner || cfg.role === 'partner'
-      ? ['waiter', 'manager', 'head_manager', ...(isOwner ? (['partner'] as const) : [])]
-      : ['waiter', 'manager'];
-  const [invite, setInvite] = useState<{
-    name: string;
-    phone: PhoneValue;
-    role: InviteRole;
-  } | null>(null);
-  const [touched, setTouched] = useState(false);
-  const [assist, setAssist] = useState<{ memberId: string; name: string; reason: string } | null>(
-    null,
-  );
-  const [result, setResult] = useState<{ title: string; link: string; expiresAt: string } | null>(
-    null,
-  );
-  const [busy, setBusy] = useState(false);
-  const phoneOk = invite ? checkPhone(invite.phone) === 'ok' : false;
-  const base = `${location.origin}${location.pathname}`;
-
-  async function sendInvite() {
-    setTouched(true);
-    if (!invite?.name.trim() || !phoneOk) return;
-    setBusy(true);
-    try {
-      const r = await s.call<{ token: string; expiresAt: string }>('/club/invitations', {
-        role: invite.role,
-        displayName: invite.name.trim(),
-        phone: toE164(invite.phone) ?? '',
-      });
-      setResult({
-        title: `Invitation de ${invite.name.trim()}`,
-        link: `${base}#/activer?code=${encodeURIComponent(r.token)}`,
-        expiresAt: r.expiresAt,
-      });
-      setInvite(null);
-      onChange();
-    } catch (e) {
-      toast('error', errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function sendAssist() {
-    if (!assist || assist.reason.trim().length < 3) return;
-    setBusy(true);
-    try {
-      const r = await s.call<{ resetToken: string; expiresAt: string }>(
-        `/club/members/${assist.memberId}/recovery`,
-        { reason: assist.reason.trim() },
-      );
-      setResult({
-        title: `Procédure assistée de ${assist.name}`,
-        link: `${base}#/recuperer?code=${encodeURIComponent(r.resetToken)}`,
-        expiresAt: r.expiresAt,
-      });
-      setAssist(null);
-    } catch (e) {
-      toast('error', errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  const canAssist = (role: string | null) =>
-    role === 'waiter' ||
-    role === 'manager' ||
-    (role === 'head_manager' && cfg.role !== 'head_manager');
-
-  return (
-    <div className="nx-stack nx-stack--lg">
-      <div className="nx-split">
-        <Card
-          title="Équipe"
-          action={
-            <Button
-              icon="plus"
-              onClick={() => {
-                setTouched(false);
-                setInvite({
-                  name: '',
-                  phone: { country: DEFAULT_COUNTRY, national: '' },
-                  role: 'waiter',
-                });
-              }}
-            >
-              Inviter un employé
-            </Button>
-          }
-        >
-          <ul className="nx-list" data-team="members">
-            {cfg.team.map((m) => (
-              <li key={m.memberId}>
-                <ListItem
-                  icon={<Icon name="user" />}
-                  title={plainName(m.name)}
-                  subtitle={`${m.role ? (ROLE_LABEL[m.role] ?? m.role) : '—'}${m.status === 'invited' ? ' · invité' : ''}`}
-                  end={
-                    canAssist(m.role) ? (
-                      <Button
-                        variant="ghost"
-                        icon="key"
-                        onClick={() =>
-                          setAssist({ memberId: m.memberId, name: plainName(m.name), reason: '' })
-                        }
-                      >
-                        Procédure assistée
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <div className="nx-split__detail">
-          <Card title="Invitations en attente">
-            {cfg.invitations.length === 0 ? (
-              <p className="nx-subtle">Aucune invitation en attente.</p>
-            ) : (
-              <ul className="nx-list">
-                {cfg.invitations.map((i) => (
-                  <li key={i.id}>
-                    <ListItem
-                      icon={<Icon name="send" />}
-                      title={i.name ? plainName(i.name) : '—'}
-                      subtitle={`${ROLE_LABEL[i.role] ?? i.role} · valable jusqu’au ${dateTimeText(i.expiresAt)}`}
-                      end={<Badge tone="pending">En attente</Badge>}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-      </div>
-      <ConfirmDialog
-        open={invite !== null}
-        icon="users"
-        title="Inviter un employé"
-        confirmLabel="Créer l’invitation"
-        busy={busy}
-        confirmDisabled={!invite?.name.trim()}
-        onCancel={() => setInvite(null)}
-        onConfirm={() => void sendInvite()}
-      >
-        {invite && (
-          <div className="nx-stack" style={{ textAlign: 'left' }}>
-            <TextField
-              label="Nom complet"
-              icon="user"
-              value={invite.name}
-              onValue={(v) => setInvite({ ...invite, name: v })}
-              maxLength={120}
-            />
-            <PhoneField
-              label="Téléphone"
-              value={invite.phone}
-              onValue={(v) => setInvite({ ...invite, phone: v })}
-              error={touched && !phoneOk ? 'Numéro incomplet ou invalide.' : null}
-            />
-            <Segmented
-              label="Rôle"
-              value={invite.role}
-              onChange={(v) => setInvite({ ...invite, role: v })}
-              options={roles.map((r) => ({ value: r, label: ROLE_LABEL[r] ?? r }))}
-            />
-            <p className="nx-field__hint">
-              Les droits viennent du rôle. La personne active son compte avec le lien reçu, sur son
-              propre téléphone.
-            </p>
-          </div>
-        )}
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={assist !== null}
-        icon="key"
-        title={`Procédure assistée · ${assist?.name ?? ''}`}
-        confirmLabel="Créer le lien"
-        busy={busy}
-        confirmDisabled={!assist || assist.reason.trim().length < 3}
-        onCancel={() => setAssist(null)}
-        onConfirm={() => void sendAssist()}
-      >
-        {assist && (
-          <div className="nx-stack" style={{ textAlign: 'left' }}>
-            <p className="nx-muted">
-              La personne choisit un nouveau mot de passe avec ce lien, en votre présence. Ses
-              sessions ouvertes sont fermées. L’opération est tracée à votre nom.
-            </p>
-            <TextAreaField
-              label="Motif"
-              value={assist.reason}
-              onValue={(v) => setAssist({ ...assist, reason: v })}
-              maxLength={500}
-              placeholder="Ex. : téléphone perdu, mot de passe oublié"
-            />
-          </div>
-        )}
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={result !== null}
-        icon="send"
-        title={result?.title ?? ''}
-        confirmLabel="Copier le lien"
-        cancelLabel="Fermer"
-        onCancel={() => setResult(null)}
-        onConfirm={() => {
-          if (!result) return;
-          void navigator.clipboard
-            .writeText(result.link)
-            .then(() => toast('confirmed', 'Lien copié'))
-            .catch(() => toast('error', 'Copie impossible : sélectionnez le lien'));
-        }}
-      >
-        {result && (
-          <div className="nx-stack" style={{ textAlign: 'left' }}>
-            <p className="nx-muted">
-              Transmettez ce lien à la personne seulement. Valable jusqu’au{' '}
-              {dateTimeText(result.expiresAt)}, à usage unique.
-            </p>
-            <code className="nx-link-box" data-link>
-              {result.link}
-            </code>
-          </div>
-        )}
-      </ConfirmDialog>
-    </div>
-  );
-}
-
 const dateTimeText = (iso: string) =>
   new Intl.DateTimeFormat('fr-FR', {
     timeZone: 'Africa/Conakry',
@@ -1226,6 +1019,232 @@ export function CreateClubCard() {
           </Button>
         </form>
       )}
+    </Card>
+  );
+}
+
+// ============================================================================ plateforme : établissements
+const CLUB_STATUS: Record<string, string> = {
+  setup: 'En préparation',
+  active: 'Actif',
+  dormant: 'En sommeil',
+  suspended: 'Suspendu',
+  archived: 'Archivé',
+};
+const PHASE: Record<string, string> = {
+  trial: 'Essai',
+  active: 'Actif',
+  grace: 'Période de grâce',
+  read_only: 'Lecture seule',
+  archived: 'Archivé',
+};
+type Phase = 'trial' | 'active' | 'grace' | 'read_only' | 'archived';
+interface ClubRow {
+  id: string;
+  name: string;
+  status: string;
+  plan: string;
+  phase: Phase;
+  phaseEndsAt: string | null;
+  demo: boolean;
+}
+
+/** D52 : établissements paginés côté serveur ; abonnement propre à chacun (phase et échéance). */
+export function ClubsCard() {
+  const s = useSession();
+  const toast = useToast();
+  const [st, set] = useListState({ q: '', status: '' }, 20);
+  const [data, setData] = useState<{ total: number; rows: ClubRow[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{
+    row: ClubRow;
+    phase: Phase;
+    endsAt: string;
+    reason: string;
+  } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const qs = new URLSearchParams({ page: String(st.page), size: String(st.size) });
+  if (st.q) qs.set('q', st.q);
+  if (st.status) qs.set('status', st.status);
+  const load = () =>
+    s
+      .call<{ total: number; rows: ClubRow[] }>(`/platform/clubs?${qs.toString()}`)
+      .then((d) => {
+        setData(d);
+        setError(null);
+      })
+      .catch((e: unknown) => setError(errorText(e)));
+  useEffect(() => {
+    void load();
+  }, [qs.toString()]);
+  async function save() {
+    if (!edit || edit.reason.trim().length < 3) return;
+    setBusy(true);
+    try {
+      await s.call(`/platform/clubs/${edit.row.id}/subscription/phase`, {
+        phase: edit.phase,
+        endsAt: edit.endsAt ? `${edit.endsAt}T23:59:59.000Z` : null,
+        reason: edit.reason.trim(),
+      });
+      toast('confirmed', `Abonnement de « ${edit.row.name} » enregistré`);
+      setEdit(null);
+      void load();
+    } catch (e) {
+      toast('error', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const sub = (r: ClubRow) =>
+    `${r.plan === 'pro' ? 'Pro' : 'Standard'} · ${PHASE[r.phase] ?? r.phase}${
+      r.phaseEndsAt ? ` jusqu’au ${dateTimeText(r.phaseEndsAt)}` : ''
+    }`;
+  const actions = (r: ClubRow): MenuAction[] => [
+    {
+      label: 'Modifier l’abonnement',
+      icon: 'pencil',
+      onSelect: () =>
+        setEdit({ row: r, phase: r.phase, endsAt: r.phaseEndsAt?.slice(0, 10) ?? '', reason: '' }),
+    },
+  ];
+  return (
+    <Card title="Établissements">
+      <div className="nx-stack">
+        {error && (
+          <Banner tone="error" title="Lecture impossible">
+            {error}
+          </Banner>
+        )}
+        <ListToolbar
+          search={st.q}
+          onSearch={(q) => set({ q })}
+          searchLabel="Rechercher un établissement"
+          placeholder="Nom de l’établissement"
+          activeFilters={st.status ? 1 : 0}
+          count={
+            data
+              ? count(data.total, 'établissement', 'établissements', 'Aucun établissement')
+              : 'Lecture…'
+          }
+          filters={
+            <SelectField
+              label="Statut"
+              value={st.status}
+              onChange={(status) => set({ status })}
+              options={[
+                { value: '', label: 'Tous les statuts' },
+                ...Object.entries(CLUB_STATUS).map(([value, label]) => ({ value, label })),
+              ]}
+            />
+          }
+        />
+        {data ? (
+          <DataTable
+            caption="Établissements"
+            rows={data.rows}
+            rowKey={(r) => r.id}
+            empty={<EmptyState icon="building" title="Aucun établissement" />}
+            columns={[
+              {
+                key: 'name',
+                header: 'Établissement',
+                width: '34%',
+                cell: (r) => (
+                  <span className="nx-table__name">
+                    <Icon name="building" />
+                    <span>{r.name}</span>
+                  </span>
+                ),
+              },
+              { key: 'sub', header: 'Abonnement', cell: sub },
+              {
+                key: 'status',
+                header: 'Statut',
+                cell: (r) => (
+                  <span
+                    className="nx-status"
+                    data-tone={r.status === 'active' ? 'confirmed' : 'pending'}
+                  >
+                    {CLUB_STATUS[r.status] ?? r.status}
+                  </span>
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                align: 'end',
+                width: '88px',
+                cell: (r) => <ActionMenu label={`Actions pour ${r.name}`} actions={actions(r)} />,
+              },
+            ]}
+            card={(r) => ({
+              title: r.name,
+              subtitle: sub(r),
+              status: (
+                <span
+                  className="nx-status"
+                  data-tone={r.status === 'active' ? 'confirmed' : 'pending'}
+                >
+                  {CLUB_STATUS[r.status] ?? r.status}
+                </span>
+              ),
+              actions: <ActionMenu label={`Actions pour ${r.name}`} actions={actions(r)} />,
+            })}
+          />
+        ) : (
+          !error && <Skeleton />
+        )}
+        {data && (
+          <Pagination
+            page={st.page}
+            size={st.size}
+            total={data.total}
+            onPage={(page) => set({ page })}
+            onSize={(size) => set({ size })}
+            noun={['établissement', 'établissements']}
+          />
+        )}
+      </div>
+      <ConfirmDialog
+        open={edit !== null}
+        icon="building"
+        title={`Abonnement · ${edit?.row.name ?? ''}`}
+        confirmLabel="Enregistrer"
+        busy={busy}
+        confirmDisabled={!edit || edit.reason.trim().length < 3}
+        onCancel={() => setEdit(null)}
+        onConfirm={() => void save()}
+      >
+        {edit && (
+          <div className="nx-stack" style={{ textAlign: 'left' }}>
+            <SelectField
+              label="Phase"
+              value={edit.phase}
+              onChange={(phase) => setEdit({ ...edit, phase })}
+              options={(Object.keys(PHASE) as Phase[]).map((p) => ({
+                value: p,
+                label: PHASE[p] ?? p,
+              }))}
+            />
+            <TextField
+              label="Échéance (facultatif)"
+              type="date"
+              value={edit.endsAt}
+              onValue={(endsAt) => setEdit({ ...edit, endsAt })}
+              hint="Sans échéance, la phase dure jusqu’à la prochaine modification."
+            />
+            <TextAreaField
+              label="Motif"
+              value={edit.reason}
+              onValue={(reason) => setEdit({ ...edit, reason })}
+              maxLength={500}
+            />
+            <p className="nx-field__hint">
+              Une soirée déjà ouverte n’est jamais interrompue (D22). La modification est tracée.
+            </p>
+          </div>
+        )}
+      </ConfirmDialog>
     </Card>
   );
 }

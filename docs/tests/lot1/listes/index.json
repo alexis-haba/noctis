@@ -1,0 +1,149 @@
+{
+  "shots": [
+    {
+      "file": "L-01-equipe-bureau1366.png",
+      "title": "Équipe : 100 employés, 10 par page · bureau1366"
+    },
+    {
+      "file": "L-01-equipe-tablette1024.png",
+      "title": "Équipe : 100 employés, 10 par page · tablette1024"
+    },
+    {
+      "file": "L-01-equipe-telephone390.png",
+      "title": "Équipe : 100 employés, 10 par page · telephone390"
+    },
+    {
+      "file": "L-01-equipe-telephone320.png",
+      "title": "Équipe : 100 employés, 10 par page · telephone320"
+    },
+    {
+      "file": "L-02-equipe-filtres-bureau1366.png",
+      "title": "Équipe : gérants, ajout récent, page 2 · bureau1366"
+    },
+    {
+      "file": "L-02-equipe-filtres-tablette1024.png",
+      "title": "Équipe : gérants, ajout récent, page 2 · tablette1024"
+    },
+    {
+      "file": "L-02-equipe-filtres-telephone390.png",
+      "title": "Équipe : gérants, ajout récent, page 2 · telephone390"
+    },
+    {
+      "file": "L-02-equipe-filtres-telephone320.png",
+      "title": "Équipe : gérants, ajout récent, page 2 · telephone320"
+    },
+    {
+      "file": "L-03-equipe-recherche-bureau1366.png",
+      "title": "Équipe : recherche d’un nom long · bureau1366"
+    },
+    {
+      "file": "L-03-equipe-recherche-tablette1024.png",
+      "title": "Équipe : recherche d’un nom long · tablette1024"
+    },
+    {
+      "file": "L-03-equipe-recherche-telephone390.png",
+      "title": "Équipe : recherche d’un nom long · telephone390"
+    },
+    {
+      "file": "L-03-equipe-recherche-telephone320.png",
+      "title": "Équipe : recherche d’un nom long · telephone320"
+    },
+    {
+      "file": "L-04-equipe-menu-bureau1366.png",
+      "title": "Équipe : menu d’actions · bureau1366"
+    },
+    {
+      "file": "L-04-equipe-menu-tablette1024.png",
+      "title": "Équipe : menu d’actions · tablette1024"
+    },
+    {
+      "file": "L-04-equipe-menu-telephone390.png",
+      "title": "Équipe : menu d’actions · telephone390"
+    },
+    {
+      "file": "L-04-equipe-menu-telephone320.png",
+      "title": "Équipe : menu d’actions · telephone320"
+    },
+    {
+      "file": "L-05-equipe-50-bureau1366.png",
+      "title": "Équipe : 50 par page, saut direct · bureau1366"
+    },
+    {
+      "file": "L-05-equipe-50-tablette1024.png",
+      "title": "Équipe : 50 par page, saut direct · tablette1024"
+    },
+    {
+      "file": "L-05-equipe-50-telephone390.png",
+      "title": "Équipe : 50 par page, saut direct · telephone390"
+    },
+    {
+      "file": "L-05-equipe-50-telephone320.png",
+      "title": "Équipe : 50 par page, saut direct · telephone320"
+    },
+    {
+      "file": "L-06-fiche-bureau1366.png",
+      "title": "Fiche employé · bureau1366"
+    },
+    {
+      "file": "L-06-fiche-tablette1024.png",
+      "title": "Fiche employé · tablette1024"
+    },
+    {
+      "file": "L-06-fiche-telephone390.png",
+      "title": "Fiche employé · telephone390"
+    },
+    {
+      "file": "L-06-fiche-telephone320.png",
+      "title": "Fiche employé · telephone320"
+    },
+    {
+      "file": "L-07-catalogue-bureau1366.png",
+      "title": "Catalogue paginé · bureau1366"
+    },
+    {
+      "file": "L-07-catalogue-tablette1024.png",
+      "title": "Catalogue paginé · tablette1024"
+    },
+    {
+      "file": "L-07-catalogue-telephone390.png",
+      "title": "Catalogue paginé · telephone390"
+    },
+    {
+      "file": "L-07-catalogue-telephone320.png",
+      "title": "Catalogue paginé · telephone320"
+    },
+    {
+      "file": "L-08-activite-bureau1366.png",
+      "title": "Supervision : activité paginée · bureau1366"
+    },
+    {
+      "file": "L-08-activite-tablette1024.png",
+      "title": "Supervision : activité paginée · tablette1024"
+    },
+    {
+      "file": "L-08-activite-telephone390.png",
+      "title": "Supervision : activité paginée · telephone390"
+    },
+    {
+      "file": "L-08-activite-telephone320.png",
+      "title": "Supervision : activité paginée · telephone320"
+    },
+    {
+      "file": "L-09-etablissements-bureau1366.png",
+      "title": "Super Admin : établissements · bureau1366"
+    },
+    {
+      "file": "L-09-etablissements-tablette1024.png",
+      "title": "Super Admin : établissements · tablette1024"
+    },
+    {
+      "file": "L-09-etablissements-telephone390.png",
+      "title": "Super Admin : établissements · telephone390"
+    },
+    {
+      "file": "L-09-etablissements-telephone320.png",
+      "title": "Super Admin : établissements · telephone320"
+    }
+  ],
+  "jsErrors": []
+}

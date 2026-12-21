@@ -8,6 +8,7 @@ import { SyncProvider } from './lib/sync.tsx';
 import { LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
 import { AccountScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
+import { TeamMemberScreen, TeamScreen } from './screens/team.tsx';
 import { CounterScreen, DirectSaleScreen } from './screens/counter.tsx';
 import { OpenNightScreen, ServiceHomeScreen } from './screens/night.tsx';
 import { MoneyScreen, MyTabsScreen, NewOrderScreen, TabScreen } from './screens/order.tsx';
@@ -67,6 +68,8 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/avant-deconnexion': BeforeLogoutScreen,
   '/plateforme': PlatformScreen,
   '/reglages': SettingsScreen,
+  '/equipe': TeamScreen,
+  '/equipe/fiche': TeamMemberScreen,
 };
 
 function Root() {

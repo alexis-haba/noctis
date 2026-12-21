@@ -813,18 +813,26 @@ export class IdentityService {
         [inv.id, new Date(this.now()), accountId],
       );
       if (!used.rowCount) throw new ApiError(410, 'INVITATION_USED', 'Invitation déjà utilisée');
-      const dup = await c.query(
-        'SELECT 1 FROM club.member WHERE club_id = $1 AND account_id = $2',
+      const dup = await c.query<{ id: string; status: string }>(
+        'SELECT id, status FROM club.member WHERE club_id = $1 AND account_id = $2',
         [inv.club_id, accountId],
       );
-      if (dup.rowCount)
+      const former = dup.rows[0];
+      if (former && former.status !== 'left')
         throw new ApiError(409, 'ALREADY_MEMBER', 'Déjà membre de cet établissement');
       const at = new Date(this.now()).toISOString();
-      const m = await c.query<{ id: string }>(
-        `INSERT INTO club.member (club_id, id, account_id, display_name, joined_at)
-         VALUES ($1, uuidv7(), $2, $3, $4) RETURNING id`,
-        [inv.club_id, accountId, name, at],
-      );
+      // D53 : un membre retiré revient avec la même fiche (son historique reste lié) et un nouveau rôle.
+      const m = former
+        ? await c.query<{ id: string }>(
+            `UPDATE club.member SET status = 'active', left_at = NULL, left_reason = NULL
+              WHERE club_id = $1 AND id = $2 RETURNING id`,
+            [inv.club_id, former.id],
+          )
+        : await c.query<{ id: string }>(
+            `INSERT INTO club.member (club_id, id, account_id, display_name, joined_at)
+             VALUES ($1, uuidv7(), $2, $3, $4) RETURNING id`,
+            [inv.club_id, accountId, name, at],
+          );
       const memberId = m.rows[0]?.id ?? '';
       await c.query(
         `INSERT INTO club.member_role_period (club_id, member_id, role, valid)

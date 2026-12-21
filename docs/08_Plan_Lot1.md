@@ -112,7 +112,12 @@ Chaque étape suit le même cycle : spécification courte → code et tests → 
   - invitation de l'équipe ;
   - **lien de procédure assistée** (écran 06f, aujourd'hui incomplet).
 - Toutes ces écritures passent par le journal d'opérations, avec auteur et motif.
-- *Réalisé (21/12)* : écran « Réglages » (comptoirs et stockage, catalogue d'après la maquette 134, équipe d'après la maquette 163, lien de procédure assistée 06f) ; création d'établissement dans l'espace plateforme. Proposition **D52** (éléments figés, abonnement d'un nouveau club).
+- *Réalisé (21/12)* : écran « Réglages » (comptoirs et stockage, catalogue d'après la maquette 134, équipe d'après la maquette 163, lien de procédure assistée 06f) ; création d'établissement dans l'espace plateforme. **D52** ✅. Listes volumineuses (21/12) :
+  - écran « Équipe » paginé côté serveur, recherche, filtres et tri, tableau ou cartes, menu d'actions ;
+  - fiche employé ;
+  - établissements du Super Admin.
+  - Composants réutilisables (`ListToolbar`, `DataTable`, `ActionMenu`, `Pagination`), appliqués aussi au catalogue, à l'activité de la soirée et au journal des envois. La file du comptoir reste en temps réel, sans pagination.
+  - Proposition **D53** (réactivation).
 
 ### 1.8 — Synthèse de soirée (patron)
 - Ventes par comptoir et par serveur, espèces encaissées ou détenues, remises d'argent en attente ou avec écart, commandes refusées et annulées.

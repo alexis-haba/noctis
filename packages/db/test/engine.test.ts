@@ -69,7 +69,11 @@ describe('flux de service complet', () => {
       cost_fg: 3 * skol.unitCostFg,
     }); // D17 : coût figé
 
-    // Paiement en espèces par le serveur titulaire : l'argent est à son nom.
+    // Paiement en espèces par le serveur titulaire : l'argent est à son nom (en plus de ce qu'il détenait
+    // déjà, quel que soit l'ordre des fichiers de test).
+    const heldBefore = await balanceOf(admin, club.id, 'waiter_cash', {
+      member_id: waiter.memberId,
+    });
     await ok(
       app,
       waiter.op('payment.record', {
@@ -81,7 +85,7 @@ describe('flux de service complet', () => {
       }),
     );
     expect(await balanceOf(admin, club.id, 'waiter_cash', { member_id: waiter.memberId })).toBe(
-      o.amountFg,
+      heldBefore + o.amountFg,
     );
 
     // D6 : remise déclarée → en transit → réception comptée par le titulaire du poste.

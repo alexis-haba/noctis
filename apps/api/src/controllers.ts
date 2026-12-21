@@ -12,6 +12,7 @@ import { IdentityService, type AuthContext } from './identity.ts';
 import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
 import { serviceSnapshot, serviceStamp } from './service.reads.ts';
+import { leftMember, listTeam, pendingInvitation, revokeInvitation, teamCard } from './team.ts';
 
 export const PG_POOL = Symbol('PG_POOL');
 
@@ -324,6 +325,57 @@ export class ClubController {
     return this.clubs.info(await this.clubs.context(auth));
   }
 
+  /** Équipe : liste paginée côté serveur (recherche, filtres, tri). */
+  @Get('team')
+  async team(@Auth() auth: AuthContext, @Query() query: Record<string, string>) {
+    const ctx = await this.clubs.context(auth);
+    return listTeam(this.clubs.pool, ctx.clubId, ctx.memberId, this.now(), query);
+  }
+
+  @Get('team/:memberId')
+  async teamMember(@Auth() auth: AuthContext, @Param('memberId') memberId: string) {
+    if (!uuid.safeParse(memberId).success) throw notFound();
+    const ctx = await this.clubs.context(auth);
+    return teamCard(this.clubs.pool, ctx.clubId, ctx.memberId, this.now(), memberId);
+  }
+
+  /** Renvoyer une invitation : l'ancienne est révoquée, une nouvelle part avec le même rôle et le même numéro. */
+  @Post('invitations/:invitationId/resend')
+  @HttpCode(201)
+  async resend(@Auth() auth: AuthContext, @Param('invitationId') invitationId: string) {
+    if (!uuid.safeParse(invitationId).success) throw notFound();
+    const ctx = await this.clubs.context(auth);
+    const inv = await pendingInvitation(this.clubs.pool, ctx.clubId, invitationId, this.now());
+    await this.clubs.assertCanInvite(ctx, inv.role);
+    await revokeInvitation(this.clubs.pool, ctx.clubId, invitationId, this.now());
+    return this.identity.createInvitation(ctx.clubId, auth.accountId, {
+      role: inv.role,
+      displayName: inv.display_name ?? 'Employé',
+      phone: inv.invitee_phone ?? undefined,
+    });
+  }
+
+  /** D53 : réactiver un membre retiré, par une nouvelle invitation personnelle (même numéro, dernier rôle). */
+  @Post('members/:memberId/reinvite')
+  @HttpCode(201)
+  async reinvite(@Auth() auth: AuthContext, @Param('memberId') memberId: string) {
+    if (!uuid.safeParse(memberId).success) throw notFound();
+    const ctx = await this.clubs.context(auth);
+    const m = await leftMember(this.clubs.pool, ctx.clubId, memberId);
+    if (m.status !== 'left') throw new ApiError(409, 'ALREADY_DONE', 'Ce membre est déjà actif');
+    const role = m.role ?? 'waiter';
+    await this.clubs.assertCanInvite(ctx, role);
+    return this.identity.createInvitation(ctx.clubId, auth.accountId, {
+      role,
+      displayName: m.display_name,
+      phone: m.phone,
+    });
+  }
+
+  private now(): string {
+    return new Date(this.clubs.now()).toISOString();
+  }
+
   @Get('config')
   async config(@Auth() auth: AuthContext) {
     return this.clubs.config(await this.clubs.context(auth));
@@ -586,6 +638,110 @@ export class PlatformController {
       [auth.accountId, String(version), b.policy, b.reason],
     );
     return { version, policy: b.policy };
+  }
+
+  /** Établissements (Super Admin, facturation) : liste paginée côté serveur, sans donnée métier (D19). */
+  @Get('clubs')
+  async clubs(@Auth() auth: AuthContext, @Query() query: Record<string, string>) {
+    await this.staff(auth, ['owner', 'billing']);
+    const q = parse(
+      z.object({
+        q: z.string().trim().max(80).optional(),
+        status: z.enum(['setup', 'active', 'dormant', 'suspended', 'archived']).optional(),
+        page: z.coerce.number().int().min(1).max(10_000).default(1),
+        size: z.coerce
+          .number()
+          .int()
+          .refine((n) => n === 10 || n === 20 || n === 50)
+          .default(20),
+      }),
+      query,
+    );
+    const r = await this.pool.query<{
+      id: string;
+      name: string;
+      status: string;
+      entry_regime: string;
+      plan: string;
+      phase: string;
+      phase_ends_at: Date | null;
+      created_at: Date;
+      is_demo: boolean;
+      total: string;
+    }>('SELECT * FROM platform.list_clubs($1, $2, $3, $4, $5)', [
+      auth.accountId,
+      q.q ? q.q.replace(/[\\%_]/g, (x) => `\\${x}`) : null,
+      q.status ?? null,
+      q.size,
+      (q.page - 1) * q.size,
+    ]);
+    return {
+      total: Number(r.rows[0]?.total ?? 0),
+      page: q.page,
+      size: q.size,
+      rows: r.rows.map((x) => ({
+        id: x.id,
+        name: x.name,
+        status: x.status,
+        entryRegime: x.entry_regime,
+        plan: x.plan,
+        phase: x.phase,
+        phaseEndsAt: x.phase_ends_at?.toISOString() ?? null,
+        createdAt: x.created_at.toISOString(),
+        demo: x.is_demo,
+      })),
+    };
+  }
+
+  /**
+   * D52 : phase et échéance de l'abonnement propres à chaque établissement, réglées par le Super Admin.
+   * Une soirée déjà ouverte n'est jamais interrompue (D22) ; l'historique est tenu par la base.
+   */
+  @Post('clubs/:clubId/subscription/phase')
+  @HttpCode(200)
+  async subscriptionPhase(
+    @Auth() auth: AuthContext,
+    @Param('clubId') clubId: string,
+    @Body() body: unknown,
+  ) {
+    await this.staff(auth, ['owner', 'billing']);
+    if (!uuid.safeParse(clubId).success) throw notFound();
+    const b = parse(
+      z.object({
+        phase: z.enum(['trial', 'active', 'grace', 'read_only', 'archived']),
+        endsAt: z.iso.datetime({ offset: true }).nullable(),
+        reason: z.string().trim().min(3).max(500),
+      }),
+      body,
+    );
+    if (b.endsAt && new Date(b.endsAt).getTime() <= Date.now())
+      throw new ApiError(400, 'VALIDATION', 'L’échéance doit être future');
+    return withClub(this.pool, clubId, async (c) => {
+      await c.query("SELECT set_config('app.account_id', $1, true)", [auth.accountId]);
+      const before = await c.query<{ phase: string; phase_ends_at: Date | null }>(
+        'SELECT phase, phase_ends_at FROM platform.subscription WHERE club_id = $1 FOR UPDATE',
+        [clubId],
+      );
+      const from = before.rows[0];
+      if (!from) throw notFound();
+      await c.query(
+        'UPDATE platform.subscription SET phase = $2, phase_ends_at = $3, phase_started_at = CASE WHEN phase = $2 THEN phase_started_at ELSE now() END WHERE club_id = $1',
+        [clubId, b.phase, b.endsAt],
+      );
+      await c.query(
+        `INSERT INTO platform.platform_audit (actor_account_id, action, target_type, target_id, club_id, before, after, reason)
+         VALUES ($1, 'subscription.phase', 'club', $2, $3, $4, $5, $6)`,
+        [
+          auth.accountId,
+          clubId,
+          clubId,
+          { phase: from.phase, endsAt: from.phase_ends_at?.toISOString() ?? null },
+          { phase: b.phase, endsAt: b.endsAt },
+          b.reason,
+        ],
+      );
+      return { clubId, phase: b.phase, endsAt: b.endsAt, previous: from.phase };
+    });
   }
 
   /** Changement de formule : la soirée déjà ouverte garde la formule figée à son ouverture (D22). */

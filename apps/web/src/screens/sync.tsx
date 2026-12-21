@@ -13,6 +13,8 @@ import {
   TextAreaField,
   useToast,
   type IconName,
+  Pagination,
+  pageOf,
 } from '@noctis/ui';
 import { decodeQr, operationRescueCode, QrAssembler, splitQr, type OpView } from '@noctis/sync';
 import jsQR from 'jsqr';
@@ -172,6 +174,10 @@ export function SyncScreen() {
   const pending = sync.items.filter(isPending);
   const received = sync.items.filter((o) => o.status === 'received');
   const review = sync.items.filter((o) => o.status === 'review');
+  // Journal paginé localement ; les saisies pas encore reçues restent toujours en tête.
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
+  const journal = [...pending, ...sync.items.filter((o) => !isPending(o))];
   const first = (s.me?.displayName ?? '').replace(/\s*\(fictif\)/, '').split(/\s+/)[0] ?? '';
 
   async function retry() {
@@ -206,7 +212,7 @@ export function SyncScreen() {
           </div>
           {sync.items.length > 0 && (
             <ul className="nx-list" aria-label="Mes saisies">
-              {sync.items.map((op) => (
+              {pageOf(journal, page, size).map((op) => (
                 <OpRow
                   key={op.id}
                   op={op}
@@ -214,6 +220,19 @@ export function SyncScreen() {
                 />
               ))}
             </ul>
+          )}
+          {journal.length > 10 && (
+            <Pagination
+              page={Math.min(page, Math.max(1, Math.ceil(journal.length / size)))}
+              size={size}
+              total={journal.length}
+              onPage={setPage}
+              onSize={(n) => {
+                setSize(n);
+                setPage(1);
+              }}
+              noun={['saisie', 'saisies']}
+            />
           )}
           {review.length > 0 && (
             <Banner

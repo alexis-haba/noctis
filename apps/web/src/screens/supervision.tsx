@@ -12,6 +12,8 @@ import {
   EmptyState,
   Icon,
   ListItem,
+  Pagination,
+  pageOf,
   Stat,
   StatePill,
   Tabs,
@@ -47,6 +49,8 @@ function Supervision() {
   const [tab, setTab] = useState<SupTab>('summary');
   const [sel, setSel] = useState<string | null>(null);
   const [counter, setCounter] = useState<string>('all');
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(20);
   if (!snap.caps.supervise)
     return <EmptyState icon="lock" title="Supervision réservée au gérant principal et au patron" />;
   if (!snap.night) return <NoNight />;
@@ -54,7 +58,10 @@ function Supervision() {
   const orders = [...snap.orders]
     .filter((o) => counter === 'all' || o.counterId === counter)
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
-  const current = orders.find((o) => o.id === sel) ?? orders[0] ?? null;
+  // Activité paginée localement (instantané de la soirée, lisible hors ligne) ; les nouvelles commandes
+  // arrivent en tête de la première page.
+  const shown = pageOf(orders, page, size);
+  const current = orders.find((o) => o.id === sel) ?? shown[0] ?? null;
   const reviews = snap.transfers.filter((t) => t.status === 'to_review');
   return (
     <div className="nx-stack nx-stack--lg">
@@ -138,6 +145,7 @@ function Supervision() {
           onChange={(v) => {
             setCounter(v);
             setSel(null);
+            setPage(1);
           }}
           items={[
             { value: 'all', label: 'Tous les comptoirs', count: snap.orders.length },
@@ -156,7 +164,7 @@ function Supervision() {
               <EmptyState icon="receipt" title="Aucune commande pour l’instant" />
             ) : (
               <div className="nx-rows">
-                {orders.map((o) => {
+                {shown.map((o) => {
                   const lines = linesOf(snap, o);
                   const st = orderState(lines, snap.cancelRequests);
                   const t = snap.tabs.find((x) => x.id === o.tabId);
@@ -192,6 +200,21 @@ function Supervision() {
                     </button>
                   );
                 })}
+              </div>
+            )}
+            {orders.length > 10 && (
+              <div style={{ marginTop: 16 }}>
+                <Pagination
+                  page={Math.min(page, Math.max(1, Math.ceil(orders.length / size)))}
+                  size={size}
+                  total={orders.length}
+                  onPage={setPage}
+                  onSize={(n) => {
+                    setSize(n);
+                    setPage(1);
+                  }}
+                  noun={['commande', 'commandes']}
+                />
               </div>
             )}
           </Card>
