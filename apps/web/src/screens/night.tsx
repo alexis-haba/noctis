@@ -22,6 +22,7 @@ import { useSync } from '../lib/sync.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
 import { ShareRequests } from './share.tsx';
+import { NightInstructions } from './instructions.tsx';
 import { count, firstName, greeting } from '../lib/text.ts';
 
 const ROLE_LABEL: Record<string, string> = {
@@ -65,6 +66,8 @@ function HomeBody() {
   const designated = snap.me.missions.includes('opening');
   return (
     <div className="nx-home">
+      {/* D41 (étape 1.9) : consignes de la soirée, prioritaires en tête, dès l'ouverture du service. */}
+      <NightInstructions className="nx-home__wide" />
       {(n || designated || snap.caps.openNight || role === 'owner') && (
         <Card
           className="nx-home__wide"
@@ -161,6 +164,9 @@ function HomeBody() {
       )}
 
       <nav className="nx-quicklinks nx-home__wide" aria-label="Envois et QR">
+        <Button variant="ghost" icon="clipboard" onClick={() => go('/memo')}>
+          Consignes
+        </Button>
         <Button variant="ghost" icon="cloudUp" onClick={() => go('/envois')}>
           Boîte d’envoi
         </Button>

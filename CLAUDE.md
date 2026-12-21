@@ -26,6 +26,15 @@ Ordre de priorité en cas de conflit : registre des décisions > harmonisation >
 - Commit uniquement sur demande. Jamais de secrets dans le dépôt.
 - Les exemples chiffrés du cahier (« Recette ») deviennent des tests automatisés.
 
+## Économie de tokens (consigne permanente du fondateur)
+
+- **Communication** : réponses brèves et directes ; pas d'introduction, de reformulation des consignes, de rappel des décisions validées ni de long rapport intermédiaire ; ne pas redemander une autorisation déjà donnée.
+- **Analyse** : lire uniquement les fichiers et sections utiles, avec des recherches ciblées ; ne pas relire la documentation déjà analysée sans changement pertinent ; limiter les sorties de terminal ; ne pas afficher de fichiers entiers ; pas de documentation superflue ni de modification hors périmètre ; réutiliser l'existant.
+- **Tests** : tests ciblés pendant le développement ; `pnpm verify` complet aux étapes importantes et avant chaque commit ; pas de simulation lourde répétée sans justification ; ne rapporter que les erreurs utiles ; ne recapturer que les écrans modifiés.
+- **Autonomie** : une mission validée est menée jusqu'au bout. S'interrompre seulement pour une décision métier indispensable, une opération sensible soumise à autorisation ou un vrai blocage.
+- **Compte rendu de fin de mission** (150 mots environ au maximum) : Réalisé · Tests · Problèmes restants · Commit · Prochaine étape.
+- **Règle fondamentale** : l'économie ne compromet jamais la qualité du code, la sécurité, les règles métier, l'intégrité financière, les tests indispensables ni la fiabilité hors ligne.
+
 ## Stack (validée, D25 ; schéma : D24 ; environnement : D30)
 
 Monorepo pnpm + Turborepo, TypeScript strict.

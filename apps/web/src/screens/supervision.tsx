@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Chips,
   ConfirmDialog,
   EmptyState,
   Icon,
@@ -38,18 +39,21 @@ export function SupervisionScreen() {
   );
 }
 
-type SupTab = 'activity' | 'waiters' | 'money' | 'cancel';
+type SupTab = 'summary' | 'activity' | 'waiters' | 'money' | 'cancel';
 
 function Supervision() {
   const svc = useService();
   const snap = svc.snap as ServiceSnapshot;
-  const [tab, setTab] = useState<SupTab>('activity');
+  const [tab, setTab] = useState<SupTab>('summary');
   const [sel, setSel] = useState<string | null>(null);
+  const [counter, setCounter] = useState<string>('all');
   if (!snap.caps.supervise)
     return <EmptyState icon="lock" title="Supervision réservée au gérant principal et au patron" />;
   if (!snap.night) return <NoNight />;
   const sup = snap.supervision;
-  const orders = [...snap.orders].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  const orders = [...snap.orders]
+    .filter((o) => counter === 'all' || o.counterId === counter)
+    .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
   const current = orders.find((o) => o.id === sel) ?? orders[0] ?? null;
   const reviews = snap.transfers.filter((t) => t.status === 'to_review');
   return (
@@ -119,12 +123,32 @@ function Supervision() {
         value={tab}
         onChange={setTab}
         tabs={[
+          { value: 'summary', label: 'Synthèse' },
           { value: 'activity', label: 'Activité' },
           { value: 'waiters', label: 'Serveurs' },
           { value: 'money', label: 'Remises d’argent' },
           { value: 'cancel', label: 'Annulations' },
         ]}
       />
+      {tab === 'summary' && sup && <NightSummary snap={snap} />}
+      {tab === 'activity' && (sup?.counters.length ?? 0) > 1 && (
+        <Chips
+          label="Comptoir"
+          value={counter}
+          onChange={(v) => {
+            setCounter(v);
+            setSel(null);
+          }}
+          items={[
+            { value: 'all', label: 'Tous les comptoirs', count: snap.orders.length },
+            ...(sup?.counters ?? []).map((c) => ({
+              value: c.counterId,
+              label: c.name,
+              count: snap.orders.filter((o) => o.counterId === c.counterId).length,
+            })),
+          ]}
+        />
+      )}
       {tab === 'activity' && (
         <div className="nx-split">
           <Card title="Activité récente">
@@ -375,6 +399,167 @@ function OrderSummary({ snap, orderId }: { snap: ServiceSnapshot; orderId: strin
         )}
       </div>
     </Card>
+  );
+}
+
+// ============================================================================ synthèse (étape 1.8)
+// Lecture seule. Provisoire : la clôture de caisse et de stock (comptage, écarts définitifs) vient au Lot 3.
+function NightSummary({ snap }: { snap: ServiceSnapshot }) {
+  const sup = snap.supervision;
+  if (!sup) return null;
+  const refused = snap.lines.filter((l) => l.status === 'refused');
+  return (
+    <div className="nx-stack">
+      <Banner tone="info" title="Synthèse provisoire">
+        La soirée n’est pas clôturée : ces chiffres évoluent jusqu’à la clôture (comptage de caisse
+        et de stock au Lot 3).
+      </Banner>
+      <Card title="Par comptoir">
+        {sup.counters.length === 0 ? (
+          <p className="nx-subtle">Aucun comptoir.</p>
+        ) : (
+          <ul className="nx-list" data-summary="counters">
+            {sup.counters.map((c) => (
+              <li key={c.counterId}>
+                <ListItem
+                  icon={<Icon name="bottle" />}
+                  title={`${c.name} · ${c.holderName ? plainName(c.holderName) : 'aucun titulaire'}`}
+                  subtitle={[
+                    `Ventes ${fgText(c.salesFg)}`,
+                    `en caisse ${fgText(c.drawerFg)}`,
+                    c.dueFg > 0 ? `reste dû ${fgText(c.dueFg)}` : 'rien à encaisser',
+                    c.pendingLines
+                      ? count(c.pendingLines, 'ligne en attente', 'lignes en attente')
+                      : '',
+                    c.refusedLines ? count(c.refusedLines, 'refus', 'refus') : '',
+                    c.cancelledUnits
+                      ? count(c.cancelledUnits, 'unité annulée', 'unités annulées')
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  end={
+                    c.open ? (
+                      <Badge tone="confirmed">Caisse ouverte</Badge>
+                    ) : (
+                      <Badge tone="neutral">Fermé</Badge>
+                    )
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card title="Par serveur">
+        {sup.waiters.length === 0 ? (
+          <p className="nx-subtle">Aucune activité de serveur.</p>
+        ) : (
+          <ul className="nx-list" data-summary="waiters">
+            {sup.waiters.map((w) => (
+              <li key={w.memberId}>
+                <ListItem
+                  icon={<Icon name="user" />}
+                  title={plainName(w.name)}
+                  subtitle={`${count(w.orders, 'commande', 'commandes', 'Aucune commande')} · facturé ${fgText(w.billedFg)}`}
+                  end={
+                    w.heldFg > 0 || w.inTransitFg > 0 ? (
+                      <Badge tone="pending" icon="coins">
+                        {w.heldFg > 0 ? `Détient ${fgText(w.heldFg)}` : ''}
+                        {w.heldFg > 0 && w.inTransitFg > 0 ? ' · ' : ''}
+                        {w.inTransitFg > 0 ? `${fgText(w.inTransitFg)} en transit` : ''}
+                      </Badge>
+                    ) : (
+                      <Badge tone="confirmed">Rien à remettre</Badge>
+                    )
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card title="Argent">
+        <ul className="nx-list" data-summary="money">
+          <li>
+            <ListItem
+              icon={<Icon name="wallet" />}
+              title="Dans les caisses"
+              end={<span className="nx-orow__amount">{fgText(sup.drawersFg)}</span>}
+            />
+          </li>
+          <li>
+            <ListItem
+              icon={<Icon name="coins" />}
+              title="Détenu par les serveurs"
+              end={<span className="nx-orow__amount">{fgText(sup.heldByWaitersFg)}</span>}
+            />
+          </li>
+          <li>
+            <ListItem
+              icon={<Icon name="clock" />}
+              title="En transit"
+              subtitle={count(
+                sup.transfersPending,
+                'remise déclarée, pas encore comptée',
+                'remises déclarées, pas encore comptées',
+                'Aucune remise en cours',
+              )}
+              end={<span className="nx-orow__amount">{fgText(sup.inTransitFg)}</span>}
+            />
+          </li>
+          <li>
+            <ListItem
+              icon={<Icon name="alert" />}
+              title="Écarts à examiner"
+              subtitle={count(
+                sup.transfersToReview,
+                'remise avec écart',
+                'remises avec écart',
+                'Aucun écart',
+              )}
+              end={
+                sup.transfersToReview > 0 ? (
+                  <StatePill tone="alert">{fgText(sup.cashVarianceFg)}</StatePill>
+                ) : (
+                  <Badge tone="confirmed">Aucun</Badge>
+                )
+              }
+            />
+          </li>
+        </ul>
+      </Card>
+      <Card title="Refus et annulations">
+        {refused.length === 0 && sup.cancelledUnits === 0 ? (
+          <p className="nx-subtle">Aucun refus ni annulation.</p>
+        ) : (
+          <div className="nx-rows" data-summary="refused">
+            {refused.map((l) => (
+              <div key={l.lineId} className="nx-orow" style={{ cursor: 'default' }}>
+                <span>
+                  <span className="nx-orow__title">
+                    {l.qty} × {l.name}
+                  </span>
+                  <span className="nx-orow__sub" style={{ display: 'block' }}>
+                    Refusée par {plainName(l.decidedByName ?? '')}
+                    {l.refuseReason ? ` · « ${l.refuseReason} »` : ''}
+                  </span>
+                </span>
+                <span className="nx-orow__end">
+                  <StatePill tone="alert">Refusée</StatePill>
+                </span>
+              </div>
+            ))}
+            {sup.cancelledUnits > 0 && (
+              <p className="nx-subtle">
+                {count(sup.cancelledUnits, 'unité annulée', 'unités annulées')} (détail dans
+                l’onglet Annulations).
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }
 

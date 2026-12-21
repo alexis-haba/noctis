@@ -3,7 +3,7 @@
 // ces lectures ne font que montrer ce que la personne peut voir (détail des factures : titulaire, comptoir,
 // supervision) et masquer les actions qu'elle ne peut pas faire.
 import { decideFor, roleAt, withClub } from '@noctis/db';
-import { fg, tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
+import { tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
 import type {
   CatalogItem,
   PriceRule,
@@ -668,17 +668,26 @@ export async function serviceSnapshot(
       };
     }
     if (supervise) {
-      const staff = await c.query<{ id: string; display_name: string }>(
+      // Étape 1.8 : synthèse provisoire (lecture seule) tant que la soirée n'est pas clôturée (Lot 3).
+      // Ventes d'un serveur : les boissons de SES commandes (serveur de la commande, D50), pas celles des
+      // factures dont il est titulaire ; les ventes directes du comptoir ne sont attribuées à aucun serveur.
+      const tableOrders = orders.rows.filter((o) => o.kind === 'table');
+      const waiterOf = new Map(tableOrders.map((o) => [o.id, o.waiter_member_id]));
+      const nameOf = new Map(orders.rows.map((o) => [o.waiter_member_id, o.waiter_name]));
+      const cashHolders = await c.query<{ id: string; display_name: string }>(
         `SELECT DISTINCT m.id, m.display_name FROM club.member m
-          WHERE m.club_id = $1 AND (m.id IN (SELECT holder_member_id FROM club.tab WHERE club_id = $1 AND night_id = $2)
-             OR m.id IN (SELECT member_id FROM club.ledger_account WHERE club_id = $1 AND night_id = $2 AND kind = 'waiter_cash'))
-          ORDER BY m.display_name`,
+           JOIN club.ledger_account a ON a.club_id = m.club_id AND a.member_id = m.id
+          WHERE m.club_id = $1 AND a.night_id = $2 AND a.kind IN ('waiter_cash', 'transit')`,
         [clubId, nightId],
       );
-      const billedBy = new Map<string, number>();
-      for (const t of base.tabs)
-        billedBy.set(t.holderId, (billedBy.get(t.holderId) ?? 0) + t.billedFg);
+      for (const h of cashHolders.rows) nameOf.set(h.id, h.display_name);
+      const waiterIds = new Set([
+        ...tableOrders.map((o) => o.waiter_member_id),
+        ...cashHolders.rows.map((h) => h.id),
+      ]);
+      const linesOf = (pred: (l: ServiceLine) => boolean) => allLines.filter(pred);
       const openTabs = base.tabs.filter((t) => t.status === 'open');
+      const units = (ls: ServiceLine[]) => ls.reduce((a, l) => a + l.cancelledQty, 0);
       const sup: Supervision = {
         salesFg: -total('sales'),
         drawersFg: total('drawer'),
@@ -689,15 +698,44 @@ export async function serviceSnapshot(
         toDeliverLines: allLines.filter((l) => l.status === 'accepted' && l.reservedQty > 0).length,
         openTabs: openTabs.length,
         occupiedTables: new Set(openTabs.map((t) => t.tableId).filter(Boolean)).size,
-        waiters: staff.rows
-          .filter((s) => billedBy.has(s.id) || total('waiter_cash', s.id) !== 0)
-          .map((s) => ({
-            memberId: s.id,
-            name: s.display_name,
-            billedFg: fg(billedBy.get(s.id) ?? 0),
-            heldFg: total('waiter_cash', s.id),
-            inTransitFg: total('transit', s.id),
-          })),
+        waiters: [...waiterIds]
+          .map((id) => {
+            const mine = linesOf((l) => waiterOf.get(l.orderId) === id);
+            return {
+              memberId: id,
+              name: nameOf.get(id) ?? '',
+              billedFg: tabTotals(mine).billedFg,
+              orders: tableOrders.filter((o) => o.waiter_member_id === id).length,
+              heldFg: total('waiter_cash', id),
+              inTransitFg: total('transit', id),
+            };
+          })
+          .sort((x, y) => y.billedFg - x.billedFg || x.name.localeCompare(y.name)),
+        counters: counters.rows.map((ct) => {
+          const ls = linesOf((l) => l.counterId === ct.id);
+          return {
+            counterId: ct.id,
+            name: ct.name,
+            holderName: ct.holder_name,
+            open: ct.shift_id !== null,
+            salesFg: -bal
+              .filter((b) => b.kind === 'sales' && b.counter_id === ct.id)
+              .reduce((a, b) => a + b.s, 0),
+            drawerFg: bal
+              .filter(
+                (b) => b.kind === 'drawer' && ct.shift_id !== null && b.shift_id === ct.shift_id,
+              )
+              .reduce((a, b) => a + b.s, 0),
+            dueFg: tabTotals(ls).dueFg,
+            pendingLines: ls.filter((l) => l.status === 'pending').length,
+            refusedLines: ls.filter((l) => l.status === 'refused').length,
+            cancelledUnits: units(ls),
+          };
+        }),
+        refusedLines: allLines.filter((l) => l.status === 'refused').length,
+        cancelledUnits: units(allLines),
+        transfersPending: base.transfers.filter((t) => t.status === 'declared').length,
+        transfersToReview: base.transfers.filter((t) => t.status === 'to_review').length,
       };
       base.supervision = sup;
     }

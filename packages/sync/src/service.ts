@@ -181,10 +181,29 @@ export interface PaymentView {
 export interface WaiterSummary {
   memberId: string;
   name: string;
+  /** Boissons acceptées ou remises des commandes de ce serveur (le serveur de la commande, D50). */
   billedFg: number;
+  orders: number;
   /** Espèces encaissées et encore détenues par le serveur (S14). */
   heldFg: number;
   inTransitFg: number;
+}
+
+/** Étape 1.8 : synthèse d'un comptoir (provisoire tant que la soirée n'est pas clôturée). */
+export interface CounterSummary {
+  counterId: string;
+  name: string;
+  holderName: string | null;
+  open: boolean;
+  /** Ventes du comptoir (registre). */
+  salesFg: number;
+  /** Espèces dans la caisse du poste en cours. */
+  drawerFg: number;
+  /** Reste dû sur les boissons de ce comptoir. */
+  dueFg: number;
+  pendingLines: number;
+  refusedLines: number;
+  cancelledUnits: number;
 }
 
 export interface Supervision {
@@ -198,6 +217,12 @@ export interface Supervision {
   openTabs: number;
   occupiedTables: number;
   waiters: WaiterSummary[];
+  counters: CounterSummary[];
+  refusedLines: number;
+  cancelledUnits: number;
+  /** Remises d'argent déclarées, pas encore comptées ; remises reçues avec un écart. */
+  transfersPending: number;
+  transfersToReview: number;
 }
 
 export interface ServiceCaps {

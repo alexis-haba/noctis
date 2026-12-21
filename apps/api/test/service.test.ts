@@ -180,6 +180,12 @@ describe('vue de service', () => {
     expect(o.caps.supervise).toBe(true);
     expect(o.supervision?.salesFg).toBe(40_000);
     expect(o.supervision?.drawersFg).toBe(40_000);
+    // Étape 1.8 : synthèse par comptoir et par serveur de la commande (provisoire, lecture seule).
+    const c = o.supervision?.counters.find((x) => x.counterId === counter.id);
+    expect(c).toMatchObject({ open: true, salesFg: 40_000, drawerFg: 40_000, pendingLines: 1 });
+    const ws = o.supervision?.waiters.find((w) => w.memberId === w1.memberId);
+    expect(ws).toMatchObject({ orders: 1, billedFg: 40_000 });
+    expect(o.supervision?.transfersPending).toBe(0);
   });
 });
 

@@ -283,3 +283,37 @@ describe('D45/D51 — déclaration par code de secours', () => {
     expect(await state(id)).toMatchObject({ status: 'to_review', review_reason: 'missing' });
   });
 });
+
+describe('D41 (étape 1.9) — consignes de soirée', () => {
+  it('consigne simple pour tous ; consigne prioritaire réservée aux responsables', async () => {
+    const simple = newId();
+    await ok(
+      app,
+      w1.op('memo.create', { memoId: simple, body: 'Glace au Bar 2', nightId: n.nightId }),
+    );
+    const denied = await apply(
+      app,
+      w1.op('memo.create', { memoId: newId(), body: 'Fermeture du Bar 3', priority: true }),
+    );
+    expect(denied.errorCode).toBe('RIGHT_DENIED');
+    const urgent = newId();
+    await ok(
+      app,
+      n.gp.op('memo.create', {
+        memoId: urgent,
+        body: 'Contrôle d’identité à l’entrée dès 23 h',
+        nightId: n.nightId,
+        priority: true,
+      }),
+    );
+    const rows = await sql<{ id: string; priority: boolean }>(
+      admin,
+      'SELECT id, priority FROM club.memo WHERE club_id = $1 AND id = ANY($2::uuid[])',
+      [club.id, [simple, urgent]],
+    );
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.priority]))).toEqual({
+      [simple]: false,
+      [urgent]: true,
+    });
+  });
+});
