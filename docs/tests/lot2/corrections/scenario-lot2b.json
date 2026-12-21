@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-21T16:30:10.540Z",
+  "when": "2026-12-21T16:52:31.512Z",
   "ok": true,
   "steps": [
     "Point de départ : soirée ouverte ; T1 (ordinaire) et T7 (VIP)",
@@ -13,6 +13,7 @@
     "✔ 3. Remise progressive : 6 remises, 6 réservées, 0 refusée",
     "✔ D54 : fin prévue affichée, distincte de l’autorisation hors ligne",
     "✔ D58 : validation bloquée tant que le devenir n’est pas choisi",
+    "✔ D58 : conséquences physiques et financières affichées avant la confirmation",
     "✔ D58 : casse enregistrée, 15000 FG remboursés depuis la caisse",
     "✔ Aucune erreur JavaScript (0) "
   ],

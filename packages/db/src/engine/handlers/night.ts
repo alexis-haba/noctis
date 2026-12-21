@@ -203,6 +203,21 @@ export async function closingFigures(
     [ctx.clubId, nightId],
     'Chiffres',
   );
+  // D58 : annulations après remise ventilées par devenir (casse, ouvert perdu, entamée, offert, à examiner…).
+  const outcomes = await ctx.q<{
+    outcome: string;
+    qty: number;
+    sale_fg: number;
+    refund_fg: number;
+    credit_fg: number;
+  }>(
+    `SELECT c.outcome, sum(c.qty)::int AS qty, sum(c.qty * (l.unit_price_fg - l.unit_discount_fg))::bigint AS sale_fg,
+            sum(c.refund_fg)::bigint AS refund_fg, sum(c.credit_released_fg)::bigint AS credit_fg
+       FROM club.line_cancellation c JOIN club.order_line l ON l.club_id = c.club_id AND l.id = c.line_id
+      WHERE c.club_id = $1 AND l.night_id = $2 AND c.after_delivery AND c.outcome IS NOT NULL
+      GROUP BY c.outcome ORDER BY c.outcome`,
+    [ctx.clubId, nightId],
+  );
   const kinds: Record<string, number> = {};
   for (const r of byKind) kinds[`${r.kind}:${r.unit}`] = r.total;
   return {
@@ -211,6 +226,12 @@ export async function closingFigures(
     stockOutUnits: kinds['stock_out:unit'] ?? 0,
     stockOutCostFg: byKind.filter((r) => r.kind === 'stock_out').reduce((a, r) => a + r.value, 0),
     ledgerByKind: kinds,
+    cancelOutcomes: Object.fromEntries(
+      outcomes.map((r) => [
+        r.outcome,
+        { qty: r.qty, saleFg: r.sale_fg, refundFg: r.refund_fg, creditReleasedFg: r.credit_fg },
+      ]),
+    ),
     ...counts,
   };
 }

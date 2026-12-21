@@ -15,6 +15,7 @@ export type AccountKind =
   | 'customer_credit'
   | 'cash_variance'
   | 'sales'
+  | 'offered'
   | 'expenses'
   | 'external'
   | 'stock_free'
@@ -23,6 +24,7 @@ export type AccountKind =
   | 'stock_out'
   | 'stock_loss'
   | 'stock_unexplained'
+  | 'open_bottle'
   | 'stock_external';
 
 const NON_NEGATIVE = new Set<AccountKind>([

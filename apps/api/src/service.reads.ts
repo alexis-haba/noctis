@@ -365,13 +365,14 @@ export async function serviceSnapshot(
       paid_fg: string;
       refunded_fg: string;
       credited_fg: string;
+      credit_released_fg: string;
       refuse_reason: string | null;
       decided_by: string | null;
       decided_by_name: string | null;
     }>(
       `SELECT l.id, l.order_id, l.tab_id, l.counter_id, l.product_id, l.sale_format_id, p.name, l.qty, l.unit_price_fg,
               l.unit_discount_fg, l.status, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.refused_qty, l.paid_fg, l.refunded_fg,
-              l.credited_fg, l.refuse_reason, l.decided_by, d.display_name AS decided_by_name
+              l.credited_fg, l.credit_released_fg, l.refuse_reason, l.decided_by, d.display_name AS decided_by_name
          FROM club.order_line l
          JOIN club.product p ON p.club_id = l.club_id AND p.id = l.product_id
          LEFT JOIN club.member d ON d.club_id = l.club_id AND d.id = l.decided_by
@@ -396,7 +397,7 @@ export async function serviceSnapshot(
       refusedQty: l.refused_qty,
       // D58 : payé net des remboursements.
       paidFg: n(l.paid_fg) - n(l.refunded_fg),
-      creditedFg: n(l.credited_fg),
+      creditedFg: n(l.credited_fg) - n(l.credit_released_fg),
       refuseReason: l.refuse_reason,
       decidedBy: l.decided_by,
       decidedByName: l.decided_by_name,
@@ -637,6 +638,28 @@ export async function serviceSnapshot(
         WHERE p.club_id = $1 AND p.night_id = $2 ORDER BY p.occurred_at`,
       [clubId, nightId],
     );
+    // D58 : imputations par ligne et déjà remboursé, pour répartir un remboursement par moyen de paiement.
+    const allocs = await c.query<{
+      payment_id: string;
+      line_id: string;
+      amount_fg: string;
+      refunded_fg: string;
+    }>(
+      `SELECT a.payment_id, a.line_id, a.amount_fg,
+              coalesce((SELECT sum(r.amount_fg) FROM club.refund r WHERE r.club_id = a.club_id
+                          AND r.payment_id = a.payment_id AND r.line_id = a.line_id), 0) AS refunded_fg
+         FROM club.payment_allocation a JOIN club.payment p ON p.club_id = a.club_id AND p.id = a.payment_id
+        WHERE a.club_id = $1 AND p.night_id = $2`,
+      [clubId, nightId],
+    );
+    const allocOf = (id: string) =>
+      allocs.rows
+        .filter((a) => a.payment_id === id)
+        .map((a) => ({
+          lineId: a.line_id,
+          amountFg: n(a.amount_fg),
+          refundedFg: n(a.refunded_fg),
+        }));
     base.payments = pays.rows
       .filter(
         (p) =>
@@ -656,6 +679,7 @@ export async function serviceSnapshot(
         shiftId: p.shift_id,
         status: p.status,
         occurredAt: p.occurred_at.toISOString(),
+        allocations: allocOf(p.id),
       }));
 
     const bal = await balances(c, clubId, nightId);

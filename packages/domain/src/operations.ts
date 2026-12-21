@@ -48,10 +48,11 @@ const lineInput = z.object({
   unitDiscountFg: fgAmount.nonnegative().optional(),
 });
 
-/** D58 : devenir du produit annulé après remise (retour en stock, entamé, casse, consommé, offert, non récupéré). */
+/** D58 : devenir du produit annulé après remise (retour en stock, ouvert perdu, entamée exploitable, casse, consommé, offert, non récupéré). */
 export const CANCEL_OUTCOMES = [
   'returned',
   'opened',
+  'opened_kept',
   'broken',
   'consumed',
   'offered',
@@ -178,8 +179,17 @@ export const PAYLOADS = {
     requestId: id.optional(),
     /** D58 : devenir physique, obligatoire dès qu'une unité annulée a déjà été remise. */
     outcome: z.enum(CANCEL_OUTCOMES).optional(),
-    /** D58 : confirmation explicite du remboursement en espèces d'une ligne déjà payée. */
-    refund: z.boolean().optional(),
+    /** D58 : bouteille entamée encore exploitable : volume restant mesuré (ml entiers). */
+    remainingMl: z.number().int().positive().max(100000).optional(),
+    /** D58 : remboursement explicite, par paiement d'origine (même moyen), jamais au-delà de l'encaissé. */
+    refunds: z
+      .array(z.object({ paymentId: id, amountFg: positiveFg }))
+      .max(20)
+      .optional(),
+    /** D58 : annulation autorisée de la part à crédit (S25), écriture inverse sans paiement fictif. */
+    creditAuthorization: authorizationSchema.optional(),
+    /** D58 : consommation offerte, autorisation nominative (S22). */
+    offerAuthorization: authorizationSchema.optional(),
   }),
   /** S19 : le serveur demande l'annulation d'une ligne déjà acceptée ; rien ne bouge avant la validation. */
   'line.cancel_request': z.object({ requestId: id, lineId: id, qty, reason }),

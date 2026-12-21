@@ -288,7 +288,11 @@ try {
     'D58 : validation bloquée tant que le devenir n’est pas choisi',
   );
   await box.getByRole('button', { name: 'Cassé' }).click();
-  await box.getByText(/^Je rembourse/).click();
+  await box.locator('[data-impact]').waitFor({ timeout: T });
+  check(
+    (await box.locator('[data-impact]').innerText()).includes('Perte « casse »'),
+    'D58 : conséquences physiques et financières affichées avant la confirmation',
+  );
   await shot(
     gp,
     'C6-01-annulation-apres-remise',

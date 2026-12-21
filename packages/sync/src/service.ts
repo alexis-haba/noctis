@@ -180,6 +180,8 @@ export interface PaymentView {
   shiftId: string | null;
   status: string;
   occurredAt: string;
+  /** D58 : imputations par ligne et déjà remboursé (remboursement par moyen de paiement). */
+  allocations?: { lineId: string; amountFg: number; refundedFg: number }[];
 }
 
 export interface WaiterSummary {

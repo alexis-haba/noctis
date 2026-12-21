@@ -1,6 +1,6 @@
 // Service : factures, commandes, décisions, remises physiques, annulations, ventes directes.
 // D16 : réservation à l'acceptation, sortie à la remise physique ; D17 : prix et coût figés.
-import type { Payload } from '@noctis/domain';
+import type { CancelOutcome, Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
 import type { Entry } from '../ledger.ts';
@@ -28,6 +28,8 @@ interface LineRow {
   paid_fg: number;
   credited_fg: number;
   refunded_fg: number;
+  credit_released_fg: number;
+  cost_fg: number;
   units_out: number | null;
   waiter_member_id: string;
   captured_offline: boolean;
@@ -35,7 +37,7 @@ interface LineRow {
 
 const LINE_SELECT = `SELECT l.id, l.order_id, l.night_id, l.tab_id, l.counter_id, l.product_id, l.sale_format_id, l.qty,
     l.unit_price_fg, l.unit_discount_fg, l.status, l.decided_by, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.refused_qty,
-    l.paid_fg, l.credited_fg, l.refunded_fg, f.units_out, o.waiter_member_id, o.captured_offline
+    l.paid_fg, l.credited_fg, l.refunded_fg, l.credit_released_fg, l.cost_fg, f.units_out, o.waiter_member_id, o.captured_offline
   FROM club.order_line l
   JOIN club.sale_format f ON f.club_id = l.club_id AND f.id = l.sale_format_id
   JOIN club.service_order o ON o.club_id = l.club_id AND o.id = l.order_id`;
@@ -506,7 +508,56 @@ export async function lineServe(ctx: OpContext, p: Payload<'line.serve'>): Promi
   return { nightId, result: { lines: out } };
 }
 
-/** S19 : annulation. Avant décision : le serveur (sa ligne) ; ensuite : le gérant d'origine. */
+/**
+ * Relève (S12) : l'acteur tient aujourd'hui le comptoir dans la suite des postes de celui qui a décidé la ligne,
+ * et ce dernier a terminé son poste. Il reprend alors ses décisions en cours (validation d'annulation comprise).
+ */
+async function relieves(ctx: OpContext, nightId: string, line: LineRow): Promise<boolean> {
+  if (line.decided_by === null) return false;
+  const held = await ctx.heldShift(nightId, line.counter_id);
+  if (!held || held.closed_at !== null) return false;
+  const r = await ctx.q<{ one: number }>(
+    `WITH RECURSIVE chain AS (
+       SELECT id, previous_shift_id, holder_member_id, closed_at FROM club.shift WHERE club_id = $1 AND id = $2
+       UNION ALL
+       SELECT s.id, s.previous_shift_id, s.holder_member_id, s.closed_at
+         FROM club.shift s JOIN chain c ON s.club_id = $1 AND s.id = c.previous_shift_id)
+     SELECT 1 AS one FROM chain WHERE id <> $2 AND holder_member_id = $3 AND closed_at IS NOT NULL LIMIT 1`,
+    [ctx.clubId, held.id, line.decided_by],
+  );
+  return r.length > 0;
+}
+
+/** Comptes de stock où va le produit déjà remis, selon son devenir déclaré (D58). */
+async function outcomeTarget(
+  ctx: OpContext,
+  line: LineRow,
+  outcome: CancelOutcome,
+  place: string,
+): Promise<string | null> {
+  switch (outcome) {
+    case 'returned':
+      return ctx.ledger.account('stock_free', { location: place }, line.product_id);
+    case 'opened_kept':
+      return ctx.ledger.account('open_bottle', { location: place }, line.product_id);
+    case 'opened':
+    case 'broken':
+      // Perte et casse distinguées dans le registre (compte de perte par cause).
+      return ctx.ledger.account(
+        'stock_loss',
+        { night: line.night_id, ref: outcome },
+        line.product_id,
+      );
+    case 'not_recovered':
+      return ctx.ledger.account('stock_unexplained', { location: place }, line.product_id);
+    case 'consumed':
+    case 'offered':
+      // Le produit a bien été bu : il reste sorti (jamais de seconde sortie, jamais de retour fictif).
+      return null;
+  }
+}
+
+/** S19 : annulation. Avant décision : le serveur (sa ligne) ; ensuite : le gérant d'origine ou son relève. */
 export async function lineCancel(
   ctx: OpContext,
   p: Payload<'line.cancel'>,
@@ -537,6 +588,7 @@ export async function lineCancel(
       fail('VALIDATION', 'La validation doit porter sur la ligne et la quantité demandées');
     if (line.status === 'pending') fail('LINE_STATE', 'Ligne non décidée : annulation directe');
   }
+  let controller = false;
   if (line.status === 'pending') {
     await ctx.require('s19.demander_une_annulation', {
       nightId: n.id,
@@ -544,14 +596,70 @@ export async function lineCancel(
       assigned: (await ctx.heldShift(n.id, line.counter_id)) !== undefined,
     });
   } else {
+    // Gérant d'origine, remplaçant officiel (mission) ou relève du comptoir après la fin de son poste.
+    controller = line.decided_by === ctx.actor || (await relieves(ctx, n.id, line));
     const replacing =
       line.decided_by !== null && (await ctx.missionCovers('replacement', { nightId: n.id }));
     await ctx.require('s19.valider_une_annulation', {
       nightId: n.id,
-      origin: line.decided_by === ctx.actor || replacing,
+      origin: controller || replacing,
     });
     approvedBy = ctx.actor;
   }
+
+  // Devenir du produit déjà remis : obligatoire et cohérent.
+  if (fromDelivered === 0 && (p.outcome !== undefined || p.remainingMl !== undefined))
+    fail('VALIDATION', 'Rien de remis : aucun devenir à déclarer');
+  if (fromDelivered > 0 && p.outcome === undefined)
+    fail('VALIDATION', 'Préciser le devenir du produit déjà remis', { field: 'outcome' });
+  const outcome = fromDelivered > 0 ? (p.outcome ?? null) : null;
+  if ((outcome === 'returned' || outcome === 'opened_kept') && !controller)
+    fail(
+      'RIGHT_DENIED',
+      "Seul le gérant qui a accepté la ligne (ou sa relève au comptoir) contrôle l'article récupéré",
+    );
+  if ((outcome === 'opened_kept') !== (p.remainingMl !== undefined))
+    fail(
+      'VALIDATION',
+      'Bouteille entamée : indiquer le volume restant (et seulement dans ce cas)',
+      {
+        field: 'remainingMl',
+      },
+    );
+  if (outcome === 'opened_kept') {
+    if (fromDelivered !== 1)
+      fail('VALIDATION', 'Bouteille entamée : une bouteille par annulation', { field: 'qty' });
+    const v = await ctx.one<{ volume_ml: number | null; units_out: number | null }>(
+      `SELECT p.volume_ml, f.units_out FROM club.product p
+         JOIN club.sale_format f ON f.club_id = p.club_id AND f.id = $3
+        WHERE p.club_id = $1 AND p.id = $2`,
+      [ctx.clubId, line.product_id, line.sale_format_id],
+      'Produit',
+    );
+    if (v.volume_ml === null || (v.units_out ?? 1) !== 1)
+      fail('VALIDATION', 'Seule une bouteille entière vendue à l’unité peut rester entamée');
+    const full = v.volume_ml ?? 0;
+    if ((p.remainingMl ?? 0) >= full)
+      fail('VALIDATION', `Volume restant inférieur à ${String(full)} ml`, {
+        field: 'remainingMl',
+      });
+  }
+  let authorizedBy: string | null = null;
+  if (outcome === 'offered') {
+    if (!p.offerAuthorization)
+      fail('VALIDATION', 'Consommation offerte : autorisation nominative requise', {
+        field: 'offerAuthorization',
+      });
+    const unitNet = line.unit_price_fg - line.unit_discount_fg;
+    const a = await checkAuthorization(
+      ctx,
+      's22.autoriser_une_consommation_offerte',
+      p.offerAuthorization ?? { mode: 'own', by: ctx.actor },
+      { nightId: n.id, amountFg: fromDelivered * unitNet },
+    );
+    authorizedBy = a.by;
+  }
+
   const entries: Entry[] = [];
   const loc = line.status === 'pending' ? null : await counterLocation(ctx, line.counter_id);
   const releasable = Math.min(fromUndelivered, line.reserved_qty);
@@ -562,80 +670,158 @@ export async function lineCancel(
       ...(await ctx.ledger.moveStock(reserved, free, releasable * (line.units_out ?? 1))).entries,
     );
   }
-  let refundFg = 0;
-  let refundShift: string | null = null;
-  if (fromDelivered > 0) {
-    // D58 : déjà servie, la vente est annulée et le devenir du produit est déclaré (perte par défaut).
-    if (p.outcome === undefined)
-      fail('VALIDATION', 'Préciser le devenir du produit déjà remis', { field: 'outcome' });
-    if (p.outcome === 'returned' && line.decided_by !== ctx.actor)
-      fail(
-        'RIGHT_DENIED',
-        "Seul le gérant qui a accepté la ligne contrôle le retour d'un article intact",
-      );
-    if (p.outcome === 'offered')
-      await ctx.require('s22.autoriser_une_consommation_offerte', { nightId: n.id });
-    const amount = fromDelivered * (line.unit_price_fg - line.unit_discount_fg);
-    const receivable = await ctx.ledger.account('tab_receivable', {
-      ref: line.tab_id ?? line.order_id,
-    });
-    const sales = await ctx.ledger.account('sales', {
-      night: line.night_id,
-      counter: line.counter_id,
-    });
+  const receivable = await ctx.ledger.account('tab_receivable', {
+    ref: line.tab_id ?? line.order_id,
+  });
+  const unitNet = line.unit_price_fg - line.unit_discount_fg;
+  let varianceUnits = 0;
+  let varianceValue = 0;
+  if (outcome !== null) {
+    // Vente annulée (ou offerte) : le produit sorti du stock à la remise n'en ressort jamais une seconde fois.
+    const amount = fromDelivered * unitNet;
+    const counterpart =
+      outcome === 'offered'
+        ? await ctx.ledger.account('offered', { night: line.night_id, counter: line.counter_id })
+        : await ctx.ledger.account('sales', { night: line.night_id, counter: line.counter_id });
+    if (amount > 0)
+      entries.push({ account: receivable, amount: -amount }, { account: counterpart, amount });
+    const units = fromDelivered * (line.units_out ?? 1);
+    const place = loc ?? (await counterLocation(ctx, line.counter_id));
+    const target = await outcomeTarget(ctx, line, outcome, place);
     const out = await ctx.ledger.account(
       'stock_out',
       { night: line.night_id, counter: line.counter_id },
       line.product_id,
     );
-    if (amount > 0)
-      entries.push({ account: receivable, amount: -amount }, { account: sales, amount });
-    const units = fromDelivered * (line.units_out ?? 1);
-    const place = loc ?? (await counterLocation(ctx, line.counter_id));
-    const target =
-      p.outcome === 'returned'
-        ? await ctx.ledger.account('stock_free', { location: place }, line.product_id)
-        : p.outcome === 'not_recovered'
-          ? await ctx.ledger.account('stock_unexplained', { location: place }, line.product_id)
-          : await ctx.ledger.account('stock_loss', { night: line.night_id }, line.product_id);
-    const moved = (await ctx.ledger.moveStock(out, target, units)).entries;
-    entries.push(...moved);
-    if (p.outcome === 'consumed' || p.outcome === 'not_recovered') {
-      // Consommation à justifier, produit non récupéré : écart à examiner, jamais imputé à une personne.
-      const valueFg = Math.abs(moved[0]?.valueFg ?? 0);
-      await ctx.c.query(
-        `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id)
-         VALUES ($1, $2, $3, $4, $5, $6, 'cancel_outcome', $7)`,
-        [ctx.clubId, line.night_id, place, line.product_id, -units, -valueFg, p.cancellationId],
-      );
+    if (target !== null) entries.push(...(await ctx.ledger.moveStock(out, target, units)).entries);
+    if (outcome === 'consumed' || outcome === 'not_recovered') {
+      // Écart à examiner, jamais imputé à une personne : valeur au coût figé de la sortie.
+      varianceUnits = units;
+      varianceValue =
+        line.delivered_qty > 0
+          ? Math.round((line.cost_fg * fromDelivered) / line.delivered_qty)
+          : 0;
     }
-    // Remboursement : ce qui a été payé au-delà du nouveau dû sort de la caisse du gérant, sur confirmation.
-    const net = (openQty(line) - p.qty) * (line.unit_price_fg - line.unit_discount_fg);
-    const over = line.paid_fg - line.refunded_fg + line.credited_fg - net;
-    refundFg = Math.max(0, Math.min(over, line.paid_fg - line.refunded_fg));
-    if (over > refundFg)
-      fail('VALIDATION', 'Ligne accordée à crédit : régler le crédit avant cette annulation');
-    if (refundFg > 0) {
-      if (p.refund !== true)
-        fail('VALIDATION', 'Ligne déjà payée : confirmer le remboursement', {
-          field: 'refund',
-          refundFg,
-        });
-      const shift = await ctx.heldShift(n.id, line.counter_id);
-      if (shift?.closed_at !== null)
-        fail('VALIDATION', 'Remboursement : ouvrir sa caisse sur ce comptoir', {
-          field: 'refund',
-        });
-      refundShift = shift?.id ?? '';
-      const drawer = await ctx.ledger.account('drawer', { shift: refundShift });
-      entries.push(
-        { account: drawer, amount: -refundFg },
-        { account: receivable, amount: refundFg },
-      );
-    }
-  } else if (p.outcome !== undefined || p.refund === true) {
-    fail('VALIDATION', 'Rien de remis : ni devenir ni remboursement à déclarer');
   }
+
+  // Argent : ce qui dépasse le nouveau dû est rendu, d'abord sur la part à crédit, puis aux paiements encaissés.
+  const pendingPay = await ctx.q<{ id: string }>(
+    `SELECT p.id FROM club.payment p JOIN club.operation o ON o.club_id = p.club_id AND o.id = p.operation_id
+      WHERE p.club_id = $1 AND p.status = 'declared' AND o.payload->'allocations' @> $2::jsonb LIMIT 1`,
+    [ctx.clubId, JSON.stringify([{ lineId: line.id }])],
+  );
+  if (pendingPay.length > 0)
+    fail('VALIDATION', 'Paiement en attente de vérification sur cette ligne : le traiter avant');
+  const newNet = (openQty(line) - p.qty) * unitNet;
+  const paidNet = line.paid_fg - line.refunded_fg;
+  const creditNet = line.credited_fg - line.credit_released_fg;
+  const over = Math.max(0, paidNet + creditNet - newNet);
+  const creditRelease = Math.min(over, creditNet);
+  const refundFg = over - creditRelease;
+  const credits: { creditId: string; amount: number }[] = [];
+  if (creditRelease > 0) {
+    if (!p.creditAuthorization)
+      fail('VALIDATION', 'Ligne à crédit : annulation de la créance à autoriser', {
+        field: 'creditAuthorization',
+        creditFg: creditRelease,
+      });
+    const a = await checkAuthorization(
+      ctx,
+      's25.accorder_un_credit',
+      p.creditAuthorization ?? { mode: 'own', by: ctx.actor },
+      {
+        nightId: n.id,
+        amountFg: creditRelease,
+      },
+    );
+    authorizedBy ??= a.by;
+    const rows = await ctx.q<{ credit_id: string; open: number }>(
+      `SELECT ca.credit_id, (sum(ca.amount_fg) - coalesce((SELECT sum(x.amount_fg) FROM club.credit_cancellation x
+                WHERE x.club_id = ca.club_id AND x.credit_id = ca.credit_id AND x.line_id = ca.line_id), 0))::bigint AS open
+         FROM club.credit_allocation ca JOIN club.customer_credit c ON c.club_id = ca.club_id AND c.id = ca.credit_id
+        WHERE ca.club_id = $1 AND ca.line_id = $2 GROUP BY ca.club_id, ca.credit_id, ca.line_id, c.granted_at
+        ORDER BY c.granted_at DESC, ca.credit_id`,
+      [ctx.clubId, line.id],
+    );
+    let left = creditRelease;
+    for (const r of rows) {
+      const take = Math.min(left, r.open);
+      if (take <= 0) continue;
+      const credit = await ctx.ledger.account('customer_credit', { ref: r.credit_id });
+      entries.push({ account: credit, amount: -take }, { account: receivable, amount: take });
+      credits.push({ creditId: r.credit_id, amount: take });
+      left -= take;
+    }
+    if (left > 0) fail('VALIDATION', 'Crédit imputé introuvable sur cette ligne');
+  }
+  const refunds: {
+    paymentId: string;
+    amount: number;
+    method: string;
+    shiftId: string | null;
+    moneyAccountId: string | null;
+  }[] = [];
+  if (refundFg > 0 || (p.refunds?.length ?? 0) > 0) {
+    const asked = p.refunds ?? [];
+    const sum = asked.reduce((a, r) => a + r.amountFg, 0);
+    if (sum !== refundFg)
+      fail('VALIDATION', 'Remboursement à répartir sur les paiements encaissés', {
+        field: 'refunds',
+        refundFg,
+        sum,
+      });
+    for (const r of [...asked].sort((x, y) => x.paymentId.localeCompare(y.paymentId))) {
+      const pay = await ctx.one<{
+        method: string;
+        status: string;
+        money_account_id: string | null;
+        night_id: string;
+      }>(
+        'SELECT method, status, money_account_id, night_id FROM club.payment WHERE club_id = $1 AND id = $2',
+        [ctx.clubId, r.paymentId],
+        'Paiement',
+      );
+      if (pay.status !== 'confirmed') fail('VALIDATION', 'Seul un paiement encaissé se rembourse');
+      const cap = await ctx.one<{ left: number }>(
+        `SELECT (coalesce((SELECT sum(amount_fg) FROM club.payment_allocation WHERE club_id = $1 AND payment_id = $2 AND line_id = $3), 0)
+               - coalesce((SELECT sum(amount_fg) FROM club.refund WHERE club_id = $1 AND payment_id = $2 AND line_id = $3), 0))::bigint AS left`,
+        [ctx.clubId, r.paymentId, line.id],
+        'Encaissé',
+      );
+      if (r.amountFg > cap.left)
+        fail('VALIDATION', 'Remboursement supérieur à l’encaissé par ce paiement sur cette ligne', {
+          field: 'refunds',
+          maxFg: cap.left,
+        });
+      let account: string;
+      let shiftId: string | null = null;
+      if (pay.method === 'cash') {
+        // Espèces : sortie de la caisse de celui qui valide, sur ce comptoir.
+        const shift = await ctx.heldShift(n.id, line.counter_id);
+        if (shift?.closed_at !== null)
+          fail('SHIFT_REQUIRED', 'Remboursement en espèces : ouvrir sa caisse sur ce comptoir', {
+            field: 'refunds',
+          });
+        shiftId = shift?.id ?? '';
+        account = await ctx.ledger.account('drawer', { shift: shiftId });
+      } else {
+        // Même canal que l'encaissement (Mobile Money, carte, banque) : jamais en espèces par défaut.
+        account = await ctx.ledger.account(pay.method === 'bank' ? 'bank' : 'mobile', {
+          money: pay.money_account_id ?? undefined,
+          night: pay.money_account_id ? undefined : pay.night_id,
+        });
+      }
+      entries.push({ account, amount: -r.amountFg }, { account: receivable, amount: r.amountFg });
+      refunds.push({
+        paymentId: r.paymentId,
+        amount: r.amountFg,
+        method: pay.method,
+        shiftId,
+        moneyAccountId: pay.money_account_id,
+      });
+    }
+  }
+
   const tx =
     entries.length > 0
       ? await ctx.ledger.post(
@@ -649,22 +835,10 @@ export async function lineCancel(
           entries,
         )
       : null;
-  const cancelled = line.cancelled_qty + p.qty;
-  const status =
-    cancelled + line.refused_qty === line.qty
-      ? 'cancelled'
-      : line.status === 'accepted' && line.reserved_qty - releasable === 0 && line.delivered_qty > 0
-        ? 'delivered'
-        : line.status;
-  await ctx.c.query(
-    `UPDATE club.order_line SET cancelled_qty = $3, reserved_qty = reserved_qty - $4, status = $5,
-       refunded_fg = refunded_fg + $6 WHERE club_id = $1 AND id = $2`,
-    [ctx.clubId, line.id, cancelled, releasable, status, refundFg],
-  );
   await ctx.c.query(
     `INSERT INTO club.line_cancellation (club_id, id, line_id, qty, after_delivery, reason, by_member_id, approved_by, at,
-       ledger_tx_id, operation_id, outcome, refund_fg, refund_shift_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+       ledger_tx_id, operation_id, outcome, refund_fg, refund_shift_id, remaining_ml, credit_released_fg, authorized_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
     [
       ctx.clubId,
       p.cancellationId,
@@ -677,10 +851,77 @@ export async function lineCancel(
       ctx.at,
       tx,
       ctx.env.id,
-      fromDelivered > 0 ? (p.outcome ?? null) : null,
+      outcome,
       refundFg,
-      refundShift,
+      refunds.find((r) => r.shiftId !== null)?.shiftId ?? null,
+      outcome === 'opened_kept' ? (p.remainingMl ?? null) : null,
+      creditRelease,
+      authorizedBy,
     ],
+  );
+  // Remboursés et crédits libérés AVANT la baisse du net : la ligne n'est jamais « trop payée », même un instant.
+  for (const r of refunds)
+    await ctx.c.query(
+      `INSERT INTO club.refund (club_id, night_id, cancellation_id, line_id, payment_id, method, amount_fg, shift_id,
+         money_account_id, by_member_id, at, ledger_tx_id, operation_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [
+        ctx.clubId,
+        n.id,
+        p.cancellationId,
+        line.id,
+        r.paymentId,
+        r.method,
+        r.amount,
+        r.shiftId,
+        r.moneyAccountId,
+        ctx.actor,
+        ctx.at,
+        tx,
+        ctx.env.id,
+      ],
+    );
+  for (const c of credits)
+    await ctx.c.query(
+      `INSERT INTO club.credit_cancellation (club_id, credit_id, line_id, cancellation_id, amount_fg, authorized_by, at,
+         ledger_tx_id, operation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        ctx.clubId,
+        c.creditId,
+        line.id,
+        p.cancellationId,
+        c.amount,
+        authorizedBy,
+        ctx.at,
+        tx,
+        ctx.env.id,
+      ],
+    );
+  if (varianceUnits > 0)
+    await ctx.c.query(
+      `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id)
+       VALUES ($1, $2, $3, $4, $5, $6, 'cancel_outcome', $7)`,
+      [
+        ctx.clubId,
+        line.night_id,
+        loc ?? (await counterLocation(ctx, line.counter_id)),
+        line.product_id,
+        -varianceUnits,
+        -varianceValue,
+        p.cancellationId,
+      ],
+    );
+  const cancelled = line.cancelled_qty + p.qty;
+  const status =
+    cancelled + line.refused_qty === line.qty
+      ? 'cancelled'
+      : line.status === 'accepted' && line.reserved_qty - releasable === 0 && line.delivered_qty > 0
+        ? 'delivered'
+        : line.status;
+  await ctx.c.query(
+    `UPDATE club.order_line SET cancelled_qty = $3, reserved_qty = reserved_qty - $4, status = $5
+      WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, line.id, cancelled, releasable, status],
   );
   if (p.requestId)
     await ctx.c.query(
@@ -688,7 +929,10 @@ export async function lineCancel(
         WHERE club_id = $1 AND id = $2`,
       [ctx.clubId, p.requestId, ctx.actor, ctx.at, p.cancellationId],
     );
-  return { nightId: n.id, result: { cancelledQty: cancelled, status, refundFg } };
+  return {
+    nightId: n.id,
+    result: { cancelledQty: cancelled, status, refundFg, creditReleasedFg: creditRelease },
+  };
 }
 
 /**

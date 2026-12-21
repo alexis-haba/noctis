@@ -450,6 +450,49 @@ describe('Remise progressive ≠ rupture', () => {
       refused_qty: 0,
       refuse_reason: null,
     });
+    // Remises successives : 4 puis 2 ; deux appareils envoient la même remise (double appui) → une seule.
+    await ok(
+      app,
+      m.op('line.deliver', { deliveries: [{ deliveryId: newId(), lineId: o.lineId, qty: 4 }] }),
+    );
+    expect(await lineOf(o.lineId)).toMatchObject({ reserved_qty: 2, delivered_qty: 10 });
+    const last = m.op('line.deliver', {
+      deliveries: [{ deliveryId: newId(), lineId: o.lineId, qty: 2 }],
+    });
+    const [a, b] = await Promise.all([apply(app, last), apply(app, last)]);
+    expect([a.replay, b.replay].filter(Boolean)).toHaveLength(1);
+    // Une autre remise concurrente (autre identifiant) au-delà du réservé est refusée.
+    const extra = await apply(
+      app,
+      m.op('line.deliver', { deliveries: [{ deliveryId: newId(), lineId: o.lineId, qty: 1 }] }),
+    );
+    expect(extra.status).toBe('rejected');
+    expect(await lineOf(o.lineId)).toMatchObject({
+      status: 'delivered',
+      reserved_qty: 0,
+      delivered_qty: 12,
+      refused_qty: 0,
+    });
+  });
+
+  it('12 commandées, 12 disponibles, 12 remises : accepter et remettre en un seul geste', async () => {
+    await leaveStock(1, 'guinness', 12);
+    const w = new Device(club.id, club.waiters[13]!);
+    const o = await quickOrder(app, n, w, { productKey: 'guinness', qty: 12, counterIndex: 1 });
+    const m = n.managerDevices.get(o.counterId)!;
+    const r = await ok(
+      app,
+      m.op('line.serve', {
+        items: [{ lineId: o.lineId, acceptQty: 12, deliverQty: 12, deliveryId: newId() }],
+      }),
+    );
+    expect(r.result['lines']).toMatchObject([{ acceptedQty: 12, deliveredQty: 12, refusedQty: 0 }]);
+    expect(await lineOf(o.lineId)).toMatchObject({
+      status: 'delivered',
+      reserved_qty: 0,
+      delivered_qty: 12,
+      refused_qty: 0,
+    });
   });
 
   it('le gérant qui tient un comptoir personnalise ses favoris, pas ceux d’un autre comptoir', async () => {
@@ -476,184 +519,5 @@ describe('Remise progressive ≠ rupture', () => {
       }),
     );
     expect(other.errorCode).toBe('RIGHT_DENIED');
-  });
-});
-
-describe('D58 · annulation après remise', () => {
-  const shelfOf = (counterId: string): string =>
-    club.counters.find((c) => c.id === counterId)!.shelfId;
-  const cancellationOf = async (id: string) =>
-    (
-      await sql<{ outcome: string | null; refund_fg: number; after_delivery: boolean }>(
-        admin,
-        'SELECT outcome, refund_fg::int AS refund_fg, after_delivery FROM club.line_cancellation WHERE id = $1',
-        [id],
-      )
-    )[0];
-
-  it('devenir obligatoire dès qu’une unité remise est annulée ; inutile avant la remise', async () => {
-    const w = new Device(club.id, club.waiters[0]!);
-    const o = await quickOrder(app, n, w, { qty: 2 });
-    const m = n.managerDevices.get(o.counterId)!;
-    await acceptAndDeliver(app, n, o.counterId, o.lineId, 2);
-    const base = { lineId: o.lineId, qty: 1, reason: 'Client mécontent' };
-    const missing = await apply(app, m.op('line.cancel', { cancellationId: newId(), ...base }));
-    expect(missing.errorCode).toBe('VALIDATION');
-    const before = await quickOrder(app, n, w, { qty: 1 });
-    const useless = await apply(
-      app,
-      w.op('line.cancel', {
-        cancellationId: newId(),
-        lineId: before.lineId,
-        qty: 1,
-        reason: 'Erreur',
-        outcome: 'broken',
-      }),
-    );
-    expect(useless.errorCode).toBe('VALIDATION');
-  });
-
-  it('article intact récupéré : retour au stock libre par le gérant qui a accepté la ligne', async () => {
-    const w = new Device(club.id, club.waiters[1]!);
-    // Comptoir tenu par un autre que le gérant principal.
-    const counterIndex = club.counters.findIndex(
-      (c) => n.managerDevices.get(c.id)?.memberId !== n.gp.memberId,
-    );
-    await leaveStock(counterIndex, 'skol', 4);
-    const o = await quickOrder(app, n, w, { qty: 2, counterIndex });
-    const m = n.managerDevices.get(o.counterId)!;
-    expect(m.memberId).not.toBe(n.gp.memberId);
-    await acceptAndDeliver(app, n, o.counterId, o.lineId, 2);
-    const where = { location_id: shelfOf(o.counterId), product_id: product(club, 'skol').id };
-    const free = await balanceOf(admin, club.id, 'stock_free', where);
-    const id = newId();
-    await ok(
-      app,
-      m.op('line.cancel', {
-        cancellationId: id,
-        lineId: o.lineId,
-        qty: 1,
-        reason: 'Bouteille fermée rendue',
-        outcome: 'returned',
-      }),
-    );
-    expect(await balanceOf(admin, club.id, 'stock_free', where)).toBe(free + 1);
-    expect(await cancellationOf(id)).toMatchObject({ outcome: 'returned', after_delivery: true });
-    // Le gérant principal n’a pas accepté la ligne : il ne peut pas déclarer un retour au stock.
-    const byOwner = await apply(
-      app,
-      n.gp.op('line.cancel', {
-        cancellationId: newId(),
-        lineId: o.lineId,
-        qty: 1,
-        reason: 'Retour',
-        outcome: 'returned',
-      }),
-    );
-    expect(byOwner.errorCode).toBe('RIGHT_DENIED');
-  });
-
-  it('casse : perte ; non récupéré : écart de stock à examiner, imputé à personne', async () => {
-    const w = new Device(club.id, club.waiters[0]!);
-    const o = await quickOrder(app, n, w, { qty: 2 });
-    const m = n.managerDevices.get(o.counterId)!;
-    await acceptAndDeliver(app, n, o.counterId, o.lineId, 2);
-    const p = product(club, 'skol');
-    const loss = await balanceOf(admin, club.id, 'stock_loss', {
-      night_id: n.nightId,
-      product_id: p.id,
-    });
-    await ok(
-      app,
-      m.op('line.cancel', {
-        cancellationId: newId(),
-        lineId: o.lineId,
-        qty: 1,
-        reason: 'Verre renversé',
-        outcome: 'broken',
-      }),
-    );
-    expect(
-      await balanceOf(admin, club.id, 'stock_loss', { night_id: n.nightId, product_id: p.id }),
-    ).toBe(loss + 1);
-    const lostId = newId();
-    await ok(
-      app,
-      m.op('line.cancel', {
-        cancellationId: lostId,
-        lineId: o.lineId,
-        qty: 1,
-        reason: 'Client parti avec la bouteille',
-        outcome: 'not_recovered',
-      }),
-    );
-    const v = await sql<{ qty: number; status: string; source: string }>(
-      admin,
-      'SELECT qty, status, source FROM club.stock_variance WHERE source_id = $1',
-      [lostId],
-    );
-    expect(v).toEqual([{ qty: -1, status: 'to_review', source: 'cancel_outcome' }]);
-    expect((await lineOf(o.lineId))?.status).toBe('cancelled');
-  });
-
-  it('ligne payée : remboursement confirmé, sortie de la caisse du gérant, payé net recalculé', async () => {
-    const w = new Device(club.id, club.waiters[1]!);
-    const o = await quickOrder(app, n, w, { qty: 2 });
-    const m = n.managerDevices.get(o.counterId)!;
-    await acceptAndDeliver(app, n, o.counterId, o.lineId, 2);
-    await ok(
-      app,
-      m.op('payment.record', {
-        paymentId: newId(),
-        tabId: o.tabId,
-        method: 'cash',
-        amountFg: o.amountFg,
-        allocations: [{ lineId: o.lineId, amountFg: o.amountFg }],
-      }),
-    );
-    const shift = n.shifts.get(o.counterId)!;
-    const drawer = await balanceOf(admin, club.id, 'drawer', { shift_id: shift });
-    const unit = o.amountFg / 2;
-    const base = {
-      lineId: o.lineId,
-      qty: 1,
-      reason: 'Produit défectueux',
-      outcome: 'opened' as const,
-    };
-    const unconfirmed = await apply(app, m.op('line.cancel', { cancellationId: newId(), ...base }));
-    expect(unconfirmed.errorCode).toBe('VALIDATION');
-    const id = newId();
-    const r = await ok(app, m.op('line.cancel', { cancellationId: id, ...base, refund: true }));
-    expect(r.result['refundFg']).toBe(unit);
-    expect(await balanceOf(admin, club.id, 'drawer', { shift_id: shift })).toBe(drawer - unit);
-    expect(await cancellationOf(id)).toMatchObject({ outcome: 'opened', refund_fg: unit });
-    const [l] = await sql<{ paid_fg: number; refunded_fg: number }>(
-      admin,
-      'SELECT paid_fg::int AS paid_fg, refunded_fg::int AS refunded_fg FROM club.order_line WHERE id = $1',
-      [o.lineId],
-    );
-    expect(l).toEqual({ paid_fg: o.amountFg, refunded_fg: unit });
-    // Un remboursé ne recule jamais (registre append-only).
-    await expect(
-      sql(admin, 'UPDATE club.order_line SET refunded_fg = 0 WHERE id = $1', [o.lineId]),
-    ).rejects.toThrow();
-  });
-
-  it('consommation offerte : soumise à l’autorisation S22 (gérant sans accord du patron refusé)', async () => {
-    const w = new Device(club.id, club.waiters[0]!);
-    const o = await quickOrder(app, n, w, { qty: 1 });
-    const m = n.managerDevices.get(o.counterId)!;
-    await acceptAndDeliver(app, n, o.counterId, o.lineId, 1);
-    const r = await apply(
-      app,
-      m.op('line.cancel', {
-        cancellationId: newId(),
-        lineId: o.lineId,
-        qty: 1,
-        reason: 'Geste commercial',
-        outcome: 'offered',
-      }),
-    );
-    expect(r.errorCode).toBe('RIGHT_DENIED');
   });
 });

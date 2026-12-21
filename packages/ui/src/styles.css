@@ -3164,3 +3164,21 @@ select.nx-input {
   flex-wrap: wrap;
   overflow: visible;
 }
+
+/* D58 : conséquences physiques et financières affichées avant la confirmation. */
+.nx-impact {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--nx-s1) var(--nx-s3);
+  margin: 0;
+  padding: var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  font-size: var(--nx-fs-sm);
+}
+.nx-impact dt {
+  color: var(--nx-text-muted);
+}
+.nx-impact dd {
+  margin: 0;
+}
