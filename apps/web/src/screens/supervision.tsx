@@ -24,7 +24,7 @@ import { useState } from 'react';
 import { uuidv7 } from '../lib/device.ts';
 import { go } from '../lib/router.tsx';
 import { fgText, nightTitle, plainName, timeText, useService } from '../lib/service.tsx';
-import { lineAmount, linesOf, openTabsOn, orderState, tabPlace } from '../lib/view.ts';
+import { lineAmount, linesOf, openTabsOn, orderState, shownQty, tabPlace } from '../lib/view.ts';
 import { AppShell, useGuard } from './home.tsx';
 import { FloorPicker } from './order.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
@@ -328,7 +328,7 @@ function Supervision() {
                   <div key={l.lineId} className="nx-orow" style={{ cursor: 'default' }}>
                     <span>
                       <span className="nx-orow__title">
-                        {l.qty} × {l.name}
+                        {shownQty(l)} × {l.name}
                       </span>
                       <span className="nx-orow__sub" style={{ display: 'block' }}>
                         Refusée par {plainName(l.decidedByName ?? '')} · {l.refuseReason ?? ''}
@@ -401,7 +401,7 @@ function OrderSummary({ snap, orderId }: { snap: ServiceSnapshot; orderId: strin
                   : undefined
               }
             >
-              {l.qty} × {l.name}
+              {shownQty(l)} × {l.name}
             </span>
             <span className="nx-num">{fgText(lineAmount(l))}</span>
           </div>
@@ -561,7 +561,7 @@ function NightSummary({ snap }: { snap: ServiceSnapshot }) {
               <div key={l.lineId} className="nx-orow" style={{ cursor: 'default' }}>
                 <span>
                   <span className="nx-orow__title">
-                    {l.qty} × {l.name}
+                    {shownQty(l)} × {l.name}
                   </span>
                   <span className="nx-orow__sub" style={{ display: 'block' }}>
                     Refusée par {plainName(l.decidedByName ?? '')}

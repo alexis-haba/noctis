@@ -351,6 +351,7 @@ export async function serviceSnapshot(
       reserved_qty: number;
       delivered_qty: number;
       cancelled_qty: number;
+      refused_qty: number;
       paid_fg: string;
       credited_fg: string;
       refuse_reason: string | null;
@@ -358,8 +359,8 @@ export async function serviceSnapshot(
       decided_by_name: string | null;
     }>(
       `SELECT l.id, l.order_id, l.tab_id, l.counter_id, l.product_id, l.sale_format_id, p.name, l.qty, l.unit_price_fg,
-              l.unit_discount_fg, l.status, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.paid_fg, l.credited_fg,
-              l.refuse_reason, l.decided_by, d.display_name AS decided_by_name
+              l.unit_discount_fg, l.status, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.refused_qty, l.paid_fg,
+              l.credited_fg, l.refuse_reason, l.decided_by, d.display_name AS decided_by_name
          FROM club.order_line l
          JOIN club.product p ON p.club_id = l.club_id AND p.id = l.product_id
          LEFT JOIN club.member d ON d.club_id = l.club_id AND d.id = l.decided_by
@@ -381,6 +382,7 @@ export async function serviceSnapshot(
       reservedQty: l.reserved_qty,
       deliveredQty: l.delivered_qty,
       cancelledQty: l.cancelled_qty,
+      refusedQty: l.refused_qty,
       paidFg: n(l.paid_fg),
       creditedFg: n(l.credited_fg),
       refuseReason: l.refuse_reason,

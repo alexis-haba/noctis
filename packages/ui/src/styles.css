@@ -2876,3 +2876,188 @@ button.nx-item:hover {
   margin-block: -12px;
   font-size: var(--nx-fs-sm);
 }
+
+/* Lot 2 · Comptoir rapide (D56) et mode Rush (D57, Indigo-01) */
+.nx-qactions {
+  display: grid;
+  gap: var(--nx-s2);
+}
+.nx-qactions__row {
+  display: grid;
+  gap: var(--nx-s2);
+}
+.nx-qactions__row--split {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+.nx-qactions .nx-btn {
+  min-width: 0;
+  white-space: normal;
+}
+.nx-qline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nx-s3);
+  padding: var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+}
+.nx-qline[data-short] {
+  border-color: var(--nx-coral-line);
+  background: var(--nx-coral-bg);
+}
+.nx-qline__name {
+  display: grid;
+  font-weight: 750;
+}
+.nx-qline__sub {
+  color: var(--nx-text-muted);
+  font-size: var(--nx-fs-sm);
+  font-weight: 500;
+}
+.nx-qerror {
+  color: var(--nx-coral);
+  font-weight: 650;
+}
+.nx-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--nx-amber-line);
+  border-radius: 999px;
+  background: var(--nx-amber-bg);
+  color: var(--nx-amber);
+  font-size: var(--nx-fs-xs);
+  font-weight: 750;
+  white-space: nowrap;
+}
+.nx-age[data-late] {
+  border-color: var(--nx-coral-line);
+  background: var(--nx-coral-bg);
+  color: var(--nx-coral);
+}
+.nx-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-sm);
+  font-size: var(--nx-fs-sm);
+  font-weight: 700;
+}
+.nx-place[data-vip] {
+  border-color: rgb(255 211 107 / 0.5);
+  color: #ffd36b;
+}
+.nx-qboard {
+  display: grid;
+  gap: var(--nx-s4);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .nx-qboard {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.nx-qcol {
+  display: grid;
+  gap: var(--nx-s3);
+  padding: var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-midnight-850);
+  transition: box-shadow 0.3s;
+}
+.nx-qcol[data-flash] {
+  border-color: var(--nx-violet-400);
+  box-shadow: 0 0 0 3px rgb(176 124 255 / 0.45);
+}
+.nx-qcol__title {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  margin: 0;
+  font-size: var(--nx-fs-lg);
+  font-weight: 800;
+}
+.nx-qcol__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--nx-violet-400);
+}
+.nx-qcol[data-col='deliver'] .nx-qcol__dot {
+  background: var(--nx-mint);
+}
+.nx-qcol[data-col='cancel'] .nx-qcol__dot {
+  background: var(--nx-coral);
+}
+.nx-qcol__count {
+  padding: 0 8px;
+  border-radius: var(--nx-r-sm);
+  background: var(--nx-midnight-700);
+  font-size: var(--nx-fs-sm);
+}
+.nx-qcard {
+  display: grid;
+  gap: var(--nx-s3);
+  padding: var(--nx-s4);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-800);
+}
+.nx-qcard[data-late] {
+  border-color: var(--nx-coral-line);
+}
+.nx-qcol[data-col='new'] .nx-qcard:first-of-type {
+  border-color: var(--nx-violet-400);
+  box-shadow: var(--nx-glow);
+}
+.nx-qcard__head {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  flex-wrap: wrap;
+}
+.nx-qcard__head .nx-age {
+  margin-left: auto;
+}
+.nx-qcard__num {
+  font-size: var(--nx-fs-lg);
+  font-weight: 800;
+}
+.nx-qcard__who {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  font-weight: 700;
+}
+.nx-qcard__lines {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-qcard__lines li,
+.nx-qcard__total {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--nx-s3);
+}
+.nx-qcard__total {
+  padding-top: var(--nx-s2);
+  border-top: 1px solid var(--nx-line);
+  font-weight: 800;
+}
+/* Mode Rush : moins de décor, boutons d'action plus grands. */
+[data-rush] .nx-qactions .nx-btn {
+  min-height: 56px;
+  font-size: var(--nx-fs-md);
+}
+[data-rush] .nx-qactions .nx-btn--lg {
+  min-height: 64px;
+}

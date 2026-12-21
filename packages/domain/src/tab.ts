@@ -1,7 +1,7 @@
 /**
  * Facture (tab) : montants d'une ligne et d'une facture, imputation d'un règlement sur les lignes.
  * Règle unique partagée par l'API (lectures) et l'appareil (saisie hors ligne). Mêmes bornes que la base :
- * payé + crédit ≤ (quantité − annulée) × (prix − remise), figés sur la ligne (D17).
+ * payé + crédit ≤ (quantité − annulée − refusée) × (prix − remise), figés sur la ligne (D17).
  */
 import { fg, MoneyError, type Fg } from './money.ts';
 
@@ -12,15 +12,17 @@ export interface BillLine {
   status: LineStatus;
   qty: number;
   cancelledQty: number;
+  /** D56 : quantité refusée par le comptoir (stock insuffisant ou refus) ; jamais facturée. */
+  refusedQty?: number;
   unitPriceFg: number;
   unitDiscountFg: number;
   paidFg: number;
   creditedFg: number;
 }
 
-/** Montant net de la ligne (quantité non annulée × prix figé net de remise). */
+/** Montant net de la ligne (quantité ni annulée ni refusée × prix figé net de remise). */
 export const lineNet = (l: BillLine): Fg =>
-  fg((l.qty - l.cancelledQty) * (l.unitPriceFg - l.unitDiscountFg));
+  fg((l.qty - l.cancelledQty - (l.refusedQty ?? 0)) * (l.unitPriceFg - l.unitDiscountFg));
 
 /** Une ligne est réglable dès qu'elle est acceptée par le comptoir (jamais en attente ni refusée). */
 export const billable = (l: BillLine): boolean =>

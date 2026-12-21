@@ -33,6 +33,7 @@ import {
   openTabsOn,
   productName,
   SEND_STATE,
+  shownQty,
   tableOf,
   tabLines,
   tabPlace,
@@ -676,7 +677,7 @@ function TabDetail() {
           {lines.map((l) => {
             const req = reqOf(l.lineId);
             const st = lineState(l, req, 'waiter');
-            const left = l.qty - l.cancelledQty;
+            const left = l.qty - l.cancelledQty - (l.refusedQty ?? 0);
             return (
               <div
                 key={l.lineId}
@@ -684,7 +685,7 @@ function TabDetail() {
                 data-struck={l.status === 'cancelled' || l.status === 'refused' || undefined}
               >
                 <span className="nx-line__name">
-                  {l.qty} × {l.name}
+                  {shownQty(l)} × {l.name}
                 </span>
                 <span className="nx-num" style={{ fontWeight: 750 }}>
                   {fgText(lineAmount(l))}
@@ -693,6 +694,11 @@ function TabDetail() {
                   <StatePill tone={st.tone}>{st.label}</StatePill>
                   {l.cancelledQty > 0 && l.status !== 'cancelled' && (
                     <span>{count(l.cancelledQty, 'annulée', 'annulées')}</span>
+                  )}
+                  {(l.refusedQty ?? 0) > 0 && l.status !== 'refused' && (
+                    <span>
+                      {count(l.refusedQty ?? 0, 'refusée', 'refusées')} · {l.refuseReason}
+                    </span>
                   )}
                   {l.status === 'refused' && l.refuseReason && (
                     <span>Motif : {l.refuseReason}</span>

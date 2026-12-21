@@ -13,6 +13,7 @@ const OP_TITLE: Record<string, string> = {
   'sale.direct': 'Vente directe',
   'line.decide': 'Décision',
   'line.deliver': 'Remise des boissons',
+  'line.serve': 'Acceptation et remise',
   'line.cancel': 'Annulation',
   'line.cancel_request': 'Demande d’annulation',
   'line.cancel_decline': 'Refus de l’annulation',

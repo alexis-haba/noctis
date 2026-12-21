@@ -1,0 +1,51 @@
+{
+  "when": "2026-12-21T15:06:27.583Z",
+  "ok": true,
+  "steps": [
+    "Point de départ : soirée ouverte, Bar 1 ; 24 Guinness disponibles pour 28 commandées",
+    "✔ 1. Accepter et remettre : deux lignes remises en une opération, rien ne reste réservé",
+    "✔ 1. Une seule opération journalisée pour le geste",
+    "✔ 2. Rupture : 24 remises, 4 refusées avec motif, aucune réservation fictive",
+    "✔ 2. Stock libre de Guinness au Bar 1 : 0 (jamais négatif)",
+    "✔ 3. Double appui : une seule remise enregistrée",
+    "✔ 4. Remise partielle : 1 remise, 2 restent réservées",
+    "✔ 5. Rush : la plus ancienne commande en tête",
+    "✔ 5. Rush : préférence retenue sur cet appareil, pour cet utilisateur seulement",
+    "✔ 5. Rush : commande servie depuis sa carte, en un geste",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "L2A-01-nouvelles.png",
+      "title": "Comptoir : nouvelles commandes, délai d’attente visible"
+    },
+    {
+      "file": "L2A-02-detail.png",
+      "title": "Détail : « Accepter et remettre » en action principale"
+    },
+    {
+      "file": "L2A-03-rupture.png",
+      "title": "Rupture : 24 disponibles pour 28 commandées"
+    },
+    {
+      "file": "L2A-04-rupture-choix.png",
+      "title": "Choix : servir les disponibles, réserver seulement, modifier ou refuser"
+    },
+    {
+      "file": "L2A-05-serveur-refus.png",
+      "title": "Serveur : 4 refusées, motif affiché, montant des seules servies"
+    },
+    {
+      "file": "L2A-06-remise-partielle.png",
+      "title": "Remise partielle : 1 sur 3, le reste demeure réservé"
+    },
+    {
+      "file": "L2A-07-rush-1366.png",
+      "title": "Mode Rush (grand écran) : trois colonnes, délais et actions visibles"
+    },
+    {
+      "file": "L2A-08-rush-390.png",
+      "title": "Mode Rush (téléphone) : colonnes empilées, boutons agrandis"
+    }
+  ]
+}

@@ -67,13 +67,16 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D53 | Réactivation d'un employé : nouvelle invitation, même fiche, rôle et motif explicites, anti-doublon | ✅ | 2026-12-21 |
 | D54 | Fin d'une soirée ouverte pour la durée hors ligne : 06 h du lendemain, prolongée si la soirée continue | ⏳ | 2026-12-21 |
 | D55 | Nuit Indigo remplace G2/G3 comme référence visuelle ; pas de marque réelle ni de portrait réaliste | ✅ | 2026-12-21 |
-| D56 | « Accepter et remettre » : une opération atomique ; stock insuffisant → refus entier avec alternatives | ⏳ | 2026-12-21 |
-| D57 | Mode Rush par appareil, suggestion au-delà d'un seuil, présentation seulement | ⏳ | 2026-12-21 |
-| D58 | Annulation après remise : perte par défaut, retour au stock sur contrôle explicite, remboursement distinct | ⏳ | 2026-12-21 |
-| D59 | Comptoir par défaut par espace, modifiable avant l'envoi | ⏳ | 2026-12-21 |
-| D60 | Favoris du comptoir | ⏳ | 2026-12-21 |
-| D61 | Bases de calcul : classement sur ventes remises du titulaire ; comparaison avec la soirée précédente | ⏳ | 2026-12-21 |
-| D62 | « Suspendu » = affichage de la phase D4 de consultation, aucun nouvel état | ⏳ | 2026-12-21 |
+| D56 | « Accepter et remettre » atomique ; stock insuffisant : quantités disponibles affichées, remise partielle, jamais de réservation fictive | ✅ | 2026-12-21 |
+| D57 | Mode Rush par appareil, préférence mémorisée par utilisateur sur l’appareil, présentation seulement | ✅ | 2026-12-21 |
+| D58 | Annulation après remise : devenir du produit obligatoire (stock, entamée, casse, consommation, offert, perte à examiner) et remboursement si payé | ✅ | 2026-12-21 |
+| D59 | Comptoir par défaut par espace ; autre comptoir autorisé au choix ; chaque comptoir répond de ses mouvements | ✅ | 2026-12-21 |
+| D60 | Favoris du comptoir (configurés, fréquents, réorganisables, ruptures visibles) et favoris personnels des serveurs | ✅ | 2026-12-21 |
+| D61 | Classement sur ventes nettes remises du véritable auteur ; indicateurs multiples ; comparaisons à durée équivalente | ✅ | 2026-12-21 |
+| D62 | Abonnement suspendu = phase D4 (consultation et export 90 j, renouvellement, données et saisies hors ligne protégées) | ✅ | 2026-12-21 |
+| D63 | Écrans d’accès « Abonnement expiré » et « Accès refusé », actions selon le rôle | ✅ | 2026-12-21 |
+| D64 | Maintenance programmée par le Super Admin (motif, message, début, fin prévue), distincte d’une perte de réseau | ✅ | 2026-12-21 |
+| D65 | Connexion hors ligne : dernière synchronisation, saisies en attente et état du réseau, sans données d’un autre utilisateur | ✅ | 2026-12-21 |
 
 ---
 
@@ -624,7 +627,7 @@ D42 fixe l'échéance hors ligne à « fin de la soirée + 8 h ». Une soirée o
 - **pas de soirée**, ou échéance déjà passée : dernier contact + 16 h (`offlineMaxHours`).
 L'échéance est recalculée à chaque contact avec le serveur. Les 8 h (`offlineAfterNightHours`, 1 à 24 h) et les 16 h sont des paramètres versionnés du Super Admin. Au-delà : lecture seule et envoi, rien n'est supprimé (D21).
 
-### D55 à D62 · Propositions issues de l'analyse Nuit Indigo ⏳
+### D55 à D62 · Issues de l'analyse Nuit Indigo (D55–D62 ✅ le 21/12/2026, D54 ⏳)
 Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Analyse_Nuit_Indigo.md](09_Analyse_Nuit_Indigo.md) §7.
 - **D55** ✅ (appliquée à la demande du fondateur, 21/12/2026 : écrans d’accès et jetons, voir [10_Acces_Nuit_Indigo.md](10_Acces_Nuit_Indigo.md)) : Nuit Indigo (12 planches + 20 écrans d’accès) remplace G2/G3 (D5). Hibou D6 et Manrope conservés. Couleurs : violet pour agir, or pour le VIP, menthe avec libellé pour confirmé, ambre pour en attente. Photo du compte ou initiales ; ni marque réelle ni portrait réaliste.
 - **D56** : opération atomique `line.serve` (acceptation, réservation, sortie au coût figé, journal) avec un seul UUIDv7 et réservée au gérant du comptoir. Stock insuffisant → refus entier, avec les propositions « Accepter uniquement » ou « Remettre partiellement ». « Encaisser et remettre » d'une facture = deux opérations distinctes dans un même envoi.
@@ -634,3 +637,17 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - **D60** : favoris du comptoir = les 8 articles les plus vendus de la soirée précédente, épinglables par le gérant principal.
 - **D61** : classement et ventes d'un serveur = ventes remises attribuées au titulaire de la commande, annulations déduites, pourboires exclus et sans tenir compte de qui encaisse. « Vs soirée précédente » = dernière soirée clôturée du même jour de la semaine, à la même heure écoulée depuis l'ouverture.
 - **D62** : « Suspendu » affiche la phase D4 de consultation et d'export ; aucun nouvel état d'abonnement.
+
+#### Précisions du fondateur (21/12/2026), qui priment sur les propositions ci-dessus
+- **D56** : stock insuffisant (ex. 12 demandées, 8 disponibles) → quantités disponibles affichées tout de suite ; choix : accepter et remettre les 8, accepter et réserver les 8, modifier la quantité, refuser la commande ou les lignes. Les 4 restantes ne sont jamais réservées fictivement : elles sont **refusées explicitement avec un motif** renvoyé au serveur (quantité refusée portée par la ligne). Action atomique (`line.serve`), tracée, protégée contre le double clic.
+- **D57** : bascule en un geste ; décor réduit, boutons agrandis, vente directe immédiate, commandes par ancienneté, serveurs identifiés d’un coup d’œil, alertes visuelles fortes (salle bruyante). Aucune protection métier levée.
+- **D58** : le gérant précise obligatoirement le devenir du produit : intact récupéré → retour en stock après contrôle ; ouvert → perte ou bouteille entamée ; cassé → casse ; consommé → consommation à justifier ; offert avec autorisation → consommation offerte ; non récupéré → perte à examiner. Aucune responsabilité financière personnelle automatique. Si la commande est payée : parcours de remboursement.
+- **D59** : comptoir par défaut configurable par espace ; le serveur peut choisir un autre comptoir autorisé (rupture, fermeture, affluence) ; le comptoir réellement utilisé répond de ses mouvements.
+- **D60** : favoris configurés du comptoir + produits fréquents calculés sur les ventes réelles ; réorganisables ; ruptures visibles ; favoris personnels des serveurs.
+- **D61** : montant net des ventes remises (après annulations, remboursements, remises commerciales) ; hors pourboires, offerts et annulées. Indicateurs : meilleur vendeur, commandes servies, quantités, panier moyen, progression, objectifs. Vente attribuée à son auteur, partage des performances des factures collaboratives respecté. Comparaisons : soirée précédente, même jour de la semaine précédente, période personnalisée, à durée de service équivalente.
+- **D62** : consultation et export 90 jours, nouvelles opérations bloquées selon les règles d’expiration, renouvellement possible, données conservées, saisies hors ligne déjà faites protégées, formule figée pendant une soirée ouverte (D22).
+
+### D63 à D65 · Écrans d’accès (A1–A3 de 10_Acces_Nuit_Indigo.md) ✅
+- **D63** : « Abonnement expiré » (phase D62) et « Accès refusé », avec des actions selon le rôle (renouvellement réservé au patron ; les autres contactent le responsable).
+- **D64** : maintenance programmée par le Super Admin : motif, message affiché, début et fin prévue, journalisée. Les appareils l’affichent comme « Maintenance », jamais comme une perte de réseau ; les saisies restent sur le téléphone.
+- **D65** : écran de connexion hors ligne : dernière synchronisation, saisies en attente, état du réseau. Sur un téléphone emprunté, rien sur les données d’un autre utilisateur.

@@ -124,6 +124,32 @@ export const PAYLOADS = {
       .min(1)
       .max(50),
   }),
+  /**
+   * D56 : « Accepter et remettre » en une seule opération atomique. acceptQty ≤ reste ouvert de la ligne ;
+   * le reste non accepté est refusé explicitement (restReason obligatoire), jamais réservé fictivement.
+   * acceptQty = 0 : la ligne est refusée en entier dans la même opération que les autres.
+   * deliverQty ≤ acceptQty : 0 = accepter et réserver seulement. Toute remise porte son deliveryId.
+   */
+  'line.serve': z.object({
+    items: z
+      .array(
+        z
+          .object({
+            lineId: id,
+            acceptQty: z.number().int().min(0).max(10_000),
+            deliverQty: z.number().int().min(0).max(10_000),
+            deliveryId: id.optional(),
+            restReason: reason.optional(),
+          })
+          .refine((i) => i.deliverQty <= i.acceptQty, 'Remise supérieure à l’acceptation')
+          .refine(
+            (i) => i.deliverQty === 0 || i.deliveryId !== undefined,
+            'Remise sans identifiant',
+          ),
+      )
+      .min(1)
+      .max(50),
+  }),
   /** S19 : requestId rattache l'annulation à la demande du serveur qu'elle valide (gérant d'origine). */
   'line.cancel': z.object({
     cancellationId: id,

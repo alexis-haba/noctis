@@ -133,6 +133,8 @@ async function acceptAndServe(p: typeof gp, ...texts: string[]) {
 }
 /** Prise de commande : table et facture déjà choisies ; comptoir, boissons, envoi. */
 async function order(p: typeof w1, counter: string, items: [string, number][]) {
+  // L'écran des boissons doit être affiché avant de savoir s'il propose le choix du comptoir.
+  await p.getByRole('group', { name: 'Catégories' }).waitFor({ timeout: T });
   const group = p.getByRole('group', { name: 'Comptoir' });
   if (await group.count()) await chip(p, 'Comptoir', counter).click();
   for (const [name, n] of items) await addItems(p, name, n);

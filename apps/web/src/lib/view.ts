@@ -72,7 +72,9 @@ export const SEND_STATE: Record<OpView['status'], StateView> = {
 
 /** Montant affiché d'une ligne : une ligne refusée ne compte pas (rien n'a été vendu). */
 export const lineAmount = (l: ServiceLine) =>
-  l.status === 'refused' ? 0 : (l.qty - l.cancelledQty) * (l.unitPriceFg - l.unitDiscountFg);
+  l.status === 'refused'
+    ? 0
+    : (l.qty - l.cancelledQty - (l.refusedQty ?? 0)) * (l.unitPriceFg - l.unitDiscountFg);
 
 export function linesOf(snap: ServiceSnapshot, order: ServiceOrder): ServiceLine[] {
   return snap.lines.filter((l) => l.orderId === order.id);
@@ -152,3 +154,7 @@ export function localAmount(snap: ServiceSnapshot, o: LocalOrder): number {
 
 export const productName = (snap: ServiceSnapshot, formatId: string) =>
   snap.catalog.find((c) => c.formatId === formatId)?.name ?? 'Article';
+
+/** Quantité affichée d'une ligne : la part refusée au comptoir (D56) n'en fait plus partie. */
+export const shownQty = (l: ServiceLine): number =>
+  l.status === 'refused' ? l.qty : l.qty - (l.refusedQty ?? 0);

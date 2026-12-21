@@ -75,6 +75,7 @@ const OP_LABEL: Record<string, string> = {
   'sale.direct': 'Vente directe',
   'line.decide': 'Décision du comptoir',
   'line.deliver': 'Remise des boissons',
+  'line.serve': 'Acceptation et remise',
   'line.cancel': 'Annulation',
   'line.cancel_request': 'Demande d’annulation',
   'line.cancel_decline': 'Refus d’annulation',

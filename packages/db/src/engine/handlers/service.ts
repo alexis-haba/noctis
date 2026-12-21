@@ -24,6 +24,7 @@ interface LineRow {
   reserved_qty: number;
   delivered_qty: number;
   cancelled_qty: number;
+  refused_qty: number;
   paid_fg: number;
   credited_fg: number;
   units_out: number | null;
@@ -32,7 +33,7 @@ interface LineRow {
 }
 
 const LINE_SELECT = `SELECT l.id, l.order_id, l.night_id, l.tab_id, l.counter_id, l.product_id, l.sale_format_id, l.qty,
-    l.unit_price_fg, l.unit_discount_fg, l.status, l.decided_by, l.reserved_qty, l.delivered_qty, l.cancelled_qty,
+    l.unit_price_fg, l.unit_discount_fg, l.status, l.decided_by, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.refused_qty,
     l.paid_fg, l.credited_fg, f.units_out, o.waiter_member_id, o.captured_offline
   FROM club.order_line l
   JOIN club.sale_format f ON f.club_id = l.club_id AND f.id = l.sale_format_id
@@ -46,6 +47,9 @@ export async function lockLine(ctx: OpContext, lineId: string): Promise<LineRow>
     'Ligne',
   );
 }
+
+/** Quantité encore ouverte d'une ligne : ni annulée ni refusée (D56). */
+export const openQty = (l: LineRow): number => l.qty - l.cancelled_qty - l.refused_qty;
 
 /** Emplacement de service d'un comptoir (étagère ou frigo). */
 async function counterLocation(ctx: OpContext, counterId: string): Promise<string> {
@@ -315,7 +319,7 @@ export async function lineDecide(
     });
     if (line.status !== 'pending')
       fail('LINE_STATE', `Ligne déjà décidée (${line.status})`, { lineId: line.id });
-    const remaining = line.qty - line.cancelled_qty;
+    const remaining = openQty(line);
     if (d.accept) {
       const entries = await reserve(ctx, line, remaining, ctx.env.capturedOffline);
       await ctx.ledger.post(
@@ -335,9 +339,9 @@ export async function lineDecide(
       );
     } else {
       await ctx.c.query(
-        `UPDATE club.order_line SET status = 'refused', decided_by = $3, decided_at = $4, refuse_reason = $5
+        `UPDATE club.order_line SET status = 'refused', decided_by = $3, decided_at = $4, refuse_reason = $5, refused_qty = $6
           WHERE club_id = $1 AND id = $2`,
-        [ctx.clubId, line.id, ctx.actor, ctx.at, d.reason ?? 'Refusée par le comptoir'],
+        [ctx.clubId, line.id, ctx.actor, ctx.at, d.reason ?? 'Refusée par le comptoir', remaining],
       );
     }
     out.push({ lineId: line.id, status: d.accept ? 'accepted' : 'refused' });
@@ -386,7 +390,7 @@ async function deliverLine(
     ],
   );
   const delivered = line.delivered_qty + qty;
-  const done = delivered + line.cancelled_qty >= line.qty;
+  const done = delivered + line.cancelled_qty + line.refused_qty >= line.qty;
   await ctx.c.query(
     `UPDATE club.order_line SET reserved_qty = reserved_qty - $3, delivered_qty = $4, cost_fg = cost_fg + $5,
        status = CASE WHEN $6 THEN 'delivered' ELSE status END WHERE club_id = $1 AND id = $2`,
@@ -427,6 +431,80 @@ export async function lineDeliver(
   return { nightId, result: { deliveries: out } };
 }
 
+/**
+ * D56 : « Accepter et remettre » en une opération : décision, réservation et remise physique sont atomiques
+ * (une seule transaction, une seule clé d'idempotence ; un double appui rejoue le même résultat).
+ * Stock insuffisant en ligne : STOCK_INSUFFICIENT avec la quantité disponible ; le comptoir choisit alors
+ * d'accepter moins (le reste est refusé avec un motif) ou de refuser. Rien n'est réservé fictivement.
+ */
+export async function lineServe(ctx: OpContext, p: Payload<'line.serve'>): Promise<HandlerResult> {
+  let nightId: string | null = null;
+  const out = [];
+  for (const it of p.items) {
+    const line = await lockLine(ctx, it.lineId);
+    const n = await ctx.night(line.night_id, { mode: 'followup' });
+    nightId = n.id;
+    const assigned = (await ctx.heldShift(n.id, line.counter_id)) !== undefined;
+    await ctx.require('s36.accepter_une_commande_recue_par_qr', { nightId: n.id, assigned });
+    if (it.deliverQty > 0)
+      await ctx.require('s65.confirmer_la_remise_physique', { nightId: n.id, assigned });
+    if (line.status !== 'pending')
+      fail('LINE_STATE', `Ligne déjà décidée (${line.status})`, { lineId: line.id });
+    const remaining = openQty(line);
+    if (it.acceptQty > remaining)
+      fail('VALIDATION', 'Quantité supérieure au reste de la ligne', { lineId: line.id });
+    const rest = remaining - it.acceptQty;
+    if (rest > 0 && it.restReason === undefined)
+      fail('VALIDATION', 'Motif obligatoire pour la quantité non acceptée', { lineId: line.id });
+    if (it.acceptQty === 0) {
+      await ctx.c.query(
+        `UPDATE club.order_line SET status = 'refused', decided_by = $3, decided_at = $4, refuse_reason = $5, refused_qty = $6
+          WHERE club_id = $1 AND id = $2`,
+        [ctx.clubId, line.id, ctx.actor, ctx.at, it.restReason, rest],
+      );
+      out.push({ lineId: line.id, acceptedQty: 0, deliveredQty: 0, refusedQty: rest, costFg: 0 });
+      continue;
+    }
+    const entries = await reserve(ctx, line, it.acceptQty, ctx.env.capturedOffline);
+    await ctx.ledger.post(
+      'stock_reserve',
+      {
+        nightId: n.id,
+        occurredAt: ctx.at,
+        operationId: ctx.env.id,
+        source: ['order_line', line.id],
+      },
+      entries,
+    );
+    await ctx.c.query(
+      `UPDATE club.order_line SET status = 'accepted', decided_by = $3, decided_at = $4, reserved_qty = $5,
+         refused_qty = $6, refuse_reason = $7 WHERE club_id = $1 AND id = $2`,
+      [ctx.clubId, line.id, ctx.actor, ctx.at, it.acceptQty, rest, rest > 0 ? it.restReason : null],
+    );
+    let costFg = 0;
+    if (it.deliverQty > 0 && it.deliveryId !== undefined) {
+      const receivable = await ctx.ledger.account('tab_receivable', {
+        ref: line.tab_id ?? line.order_id,
+      });
+      costFg = await deliverLine(
+        ctx,
+        { ...line, status: 'accepted', reserved_qty: it.acceptQty, refused_qty: rest },
+        it.deliverQty,
+        it.deliveryId,
+        receivable,
+      );
+    }
+    out.push({
+      lineId: line.id,
+      acceptedQty: it.acceptQty,
+      deliveredQty: it.deliverQty,
+      refusedQty: rest,
+      costFg,
+    });
+  }
+  return { nightId, result: { lines: out } };
+}
+
 /** S19 : annulation. Avant décision : le serveur (sa ligne) ; ensuite : le gérant d'origine. */
 export async function lineCancel(
   ctx: OpContext,
@@ -436,14 +514,13 @@ export async function lineCancel(
   const n = await ctx.night(line.night_id, { mode: 'followup' });
   if (line.status === 'cancelled' || line.status === 'refused')
     fail('LINE_STATE', `Ligne ${line.status}`);
-  if (p.qty > line.qty - line.cancelled_qty)
-    fail('VALIDATION', 'Quantité supérieure au reste de la ligne');
+  if (p.qty > openQty(line)) fail('VALIDATION', 'Quantité supérieure au reste de la ligne');
   const after = await ctx.one<{ q: number }>(
     'SELECT coalesce(sum(qty), 0)::int AS q FROM club.line_cancellation WHERE club_id = $1 AND line_id = $2 AND after_delivery',
     [ctx.clubId, line.id],
     'Annulations',
   );
-  const undelivered = line.qty - line.cancelled_qty - (line.delivered_qty - after.q);
+  const undelivered = openQty(line) - (line.delivered_qty - after.q);
   const fromUndelivered = Math.min(p.qty, undelivered);
   const fromDelivered = p.qty - fromUndelivered;
   let approvedBy: string | null = null;
@@ -521,7 +598,7 @@ export async function lineCancel(
       : null;
   const cancelled = line.cancelled_qty + p.qty;
   const status =
-    cancelled === line.qty
+    cancelled + line.refused_qty === line.qty
       ? 'cancelled'
       : line.status === 'accepted' && line.reserved_qty - releasable === 0 && line.delivered_qty > 0
         ? 'delivered'
@@ -575,8 +652,7 @@ export async function lineCancelRequest(
     fail('LINE_STATE', 'Ligne pas encore acceptée : annulez-la directement');
   if (line.status === 'cancelled' || line.status === 'refused')
     fail('LINE_STATE', `Ligne ${line.status}`);
-  if (p.qty > line.qty - line.cancelled_qty)
-    fail('VALIDATION', 'Quantité supérieure au reste de la ligne');
+  if (p.qty > openQty(line)) fail('VALIDATION', 'Quantité supérieure au reste de la ligne');
   const open = await ctx.q(
     "SELECT 1 FROM club.cancel_request WHERE club_id = $1 AND line_id = $2 AND status = 'pending'",
     [ctx.clubId, line.id],
