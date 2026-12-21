@@ -43,3 +43,37 @@ export const localTime = (instant: Date) =>
     hour: '2-digit',
     minute: '2-digit',
   }).format(instant);
+
+/**
+ * D42/D54 : fin prévue d'une soirée encore ouverte = heure limite (06 h) du lendemain de sa date métier.
+ * Africa/Conakry est à UTC+0 toute l'année (sans heure d'été) : l'heure locale vaut l'heure UTC.
+ */
+export function expectedNightEnd(businessDate: string, cutoffHour = DEFAULT_DAY_CUTOFF_HOUR): Date {
+  const d = new Date(`${businessDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  d.setUTCHours(cutoffHour);
+  return d;
+}
+
+/**
+ * D42 : échéance du travail hors ligne, recalculée à chaque contact avec le serveur.
+ * - Soirée en cours : fin de la soirée (fin de service, sinon fin prévue, jamais avant maintenant : une
+ *   soirée qui se prolonge n'est pas interrompue, D22) + `afterNightHours`.
+ * - Sinon (ou si cette échéance est déjà passée) : dernier contact + `maxHours`.
+ * Au-delà : lecture seule et envoi ; rien n'est supprimé (D21).
+ */
+export function offlineDeadline(
+  now: number,
+  night: { businessDate: string; serviceEndedAt: Date | null } | null,
+  policy: { offlineMaxHours: number; offlineAfterNightHours: number },
+): number {
+  const H = 3_600_000;
+  if (night) {
+    const end =
+      night.serviceEndedAt?.getTime() ??
+      Math.max(expectedNightEnd(night.businessDate).getTime(), now);
+    const until = end + policy.offlineAfterNightHours * H;
+    if (until > now) return until;
+  }
+  return now + policy.offlineMaxHours * H;
+}

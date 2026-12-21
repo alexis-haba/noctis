@@ -1,0 +1,61 @@
+{
+  "when": "2026-12-21T11:35:00.456Z",
+  "ok": true,
+  "metrics": {
+    "serveurVersComptoirMs": [
+      340,
+      198,
+      203,
+      238,
+      234
+    ],
+    "comptoirVersServeurMs": [
+      852,
+      324,
+      226,
+      221,
+      238
+    ],
+    "commande3ArticlesMs": 653
+  },
+  "steps": [
+    "Baobab : deux serveurs, le gérant principal (comptoir) et le patron reconnectés",
+    "✔ A. Serveur → comptoir : médiane 234 ms, maximum 340 ms (< 3 s)",
+    "✔ A. Comptoir → serveur (acceptation) : médiane 238 ms, maximum 852 ms (< 3 s)",
+    "✔ B. Commande de 3 articles reçue en 653 ms par l'automate (< 15 s ; essai humain à faire)",
+    "Coupure Internet : serveur 2 et gérant (ni caméra ni réseau)",
+    "✔ C. Déclaration reçue avant la saisie : en attente",
+    "✔ C. La déclaration seule ne crée aucune commande",
+    "✔ C. Saisie signée arrivée : déclaration rapprochée",
+    "✔ C. Nature différente : « À vérifier » (kind_mismatch), rien d'encaissé",
+    "✔ D. Aucune commande enregistrée deux fois dans la soirée",
+    "✔ D. Synthèse : Bar 1, ventes 235 000 FG = boissons remises en base",
+    "✔ Baobab : aucune erreur JavaScript "
+  ],
+  "shots": [
+    {
+      "file": "F-01-commande-3-articles.png",
+      "title": "Commande de 3 articles reçue par le comptoir"
+    },
+    {
+      "file": "F-02a-code-de-secours.png",
+      "title": "Serveur 2 hors ligne : code de secours H6WS-PW5J"
+    },
+    {
+      "file": "F-02b-declaration.png",
+      "title": "Gérant hors ligne : déclaration par code, aucun effet"
+    },
+    {
+      "file": "F-02c-rapprochee.png",
+      "title": "Déclaration rapprochée de la saisie signée"
+    },
+    {
+      "file": "F-02d-a-verifier.png",
+      "title": "Déclaration discordante : « À vérifier » chez le gérant"
+    },
+    {
+      "file": "F-03-synthese.png",
+      "title": "Synthèse : chaque vente comptée une fois"
+    }
+  ]
+}

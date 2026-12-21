@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-16T14:52:28.925Z",
+  "when": "2026-12-21T11:34:05.597Z",
   "steps": [
     "Quatre appareils connectés : deux téléphones de serveurs, grand écran du gérant, patron",
     "✔ 1. Soirée ouverte par le serveur désigné",
@@ -14,8 +14,8 @@
     "✔ 10. Remise reçue avec un écart de -5 000 FG, à examiner",
     "✔ 11. Annulation validée par le gérant qui avait accepté",
     "Coupure Internet : serveur 1 et gérant",
-    "✔ 12. QR signé de la commande affiché",
-    "✔ Code de secours affiché (8C29-95V9)",
+    "✔ 12. QR signé compact (NX2) de la commande affiché",
+    "✔ Code de secours affiché (DZ91-QWK2)",
     "✔ 12. Opération enregistrée une fois, arrivée par QR",
     "✔ 12. Une seule commande en base après la double transmission",
     "✔ Aucune erreur JavaScript (0) "

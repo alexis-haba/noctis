@@ -331,12 +331,13 @@ describe('durée hors ligne (D10) et horloge', () => {
     const e = phone.engine(s, await aesKey(), tr, () => Date.now() + shift);
     await e.flush(); // premier contact : échéance hors ligne connue
     const st = await e.state();
-    expect(st.offlineUntil).toBeGreaterThan(Date.now() + 15 * 3600_000);
+    // D42 : fin de la soirée en cours + 8 h, ou dernier contact + 16 h sans soirée.
+    expect(st.offlineUntil).toBeGreaterThan(Date.now() + 3600_000);
     expect(Math.abs(st.clockOffsetMs)).toBeLessThan(5_000);
     tr.offline = true;
     e.setOnline(false);
     await e.capture('memo.create', { memoId: newId(), body: 'Pendant la coupure' });
-    shift = 17 * 3600_000; // 17 h sans contact
+    shift = st.offlineUntil! - Date.now() + 3600_000; // une heure après l'échéance, sans contact
     const refused = await e
       .capture('memo.create', { memoId: newId(), body: 'Trop tard' })
       .catch((x: unknown) => x);

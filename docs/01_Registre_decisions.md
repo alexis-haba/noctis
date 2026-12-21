@@ -63,6 +63,17 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D49 | Tarif d'un nouveau carré VIP : reprise du tarif VIP en vigueur | ✅ | 2026-12-16 |
 | D50 | Facture partagée : demande au titulaire, accord explicite ou refus motivé (facture distincte), traçabilité de chaque serveur | ✅ | 2026-12-16 |
 | D51 | QR compact NX2 (un seul QR pour les commandes courantes) ; code de secours calculé sur l'identité de la saisie ; déclaration par code | ✅ | 2026-12-16 |
+| D52 | Abonnement propre à chaque établissement ; phase et échéance réglables par le Super Admin | ✅ | 2026-12-21 |
+| D53 | Réactivation d'un employé : nouvelle invitation, même fiche, rôle et motif explicites, anti-doublon | ✅ | 2026-12-21 |
+| D54 | Fin d'une soirée ouverte pour la durée hors ligne : 06 h du lendemain, prolongée si la soirée continue | ⏳ | 2026-12-21 |
+| D55 | Nuit Indigo remplace G2/G3 comme référence visuelle ; pas de marque réelle ni de portrait réaliste | ⏳ | 2026-12-21 |
+| D56 | « Accepter et remettre » : une opération atomique ; stock insuffisant → refus entier avec alternatives | ⏳ | 2026-12-21 |
+| D57 | Mode Rush par appareil, suggestion au-delà d'un seuil, présentation seulement | ⏳ | 2026-12-21 |
+| D58 | Annulation après remise : perte par défaut, retour au stock sur contrôle explicite, remboursement distinct | ⏳ | 2026-12-21 |
+| D59 | Comptoir par défaut par espace, modifiable avant l'envoi | ⏳ | 2026-12-21 |
+| D60 | Favoris du comptoir | ⏳ | 2026-12-21 |
+| D61 | Bases de calcul : classement sur ventes remises du titulaire ; comparaison avec la soirée précédente | ⏳ | 2026-12-21 |
+| D62 | « Suspendu » = affichage de la phase D4 de consultation, aucun nouvel état | ⏳ | 2026-12-21 |
 
 ---
 
@@ -603,3 +614,23 @@ Validée par le fondateur, avec ses précisions.
 - **Journal** : désactivation, invitation de réactivation et réactivation, avec auteur, date et motif.
 - **Anti-doublon** : inviter le numéro d'un ancien employé désactivé est refusé (`FORMER_MEMBER`) et l'interface propose « Réactiver sa fiche » ; une invitation ordinaire acceptée par un ancien employé est refusée de même.
 
+
+### D54 · Fin d'une soirée encore ouverte, pour la durée hors ligne (D42) ⏳
+Proposition, à valider par le fondateur. Appliquée provisoirement pour prouver D42.
+
+D42 fixe l'échéance hors ligne à « fin de la soirée + 8 h ». Une soirée ouverte n'a pas d'heure de fin connue. On retient :
+- **soirée en cours** : fin prévue = **06 h le lendemain de sa date métier** (l'heure limite qui sert déjà à la date métier). Si la soirée se prolonge au-delà, l'échéance part de l'heure du contact : une soirée n'est jamais interrompue (D22) ;
+- **service terminé** : fin = heure de fin de service ;
+- **pas de soirée**, ou échéance déjà passée : dernier contact + 16 h (`offlineMaxHours`).
+L'échéance est recalculée à chaque contact avec le serveur. Les 8 h (`offlineAfterNightHours`, 1 à 24 h) et les 16 h sont des paramètres versionnés du Super Admin. Au-delà : lecture seule et envoi, rien n'est supprimé (D21).
+
+### D55 à D62 · Propositions issues de l'analyse Nuit Indigo ⏳
+Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Analyse_Nuit_Indigo.md](09_Analyse_Nuit_Indigo.md) §7.
+- **D55** : Nuit Indigo (12 planches) remplace G2/G3 (D5). Hibou D6 et Manrope conservés. Couleurs : violet pour agir, or pour le VIP, menthe avec libellé pour confirmé, ambre pour en attente. Photo du compte ou initiales ; ni marque réelle ni portrait réaliste.
+- **D56** : opération atomique `line.serve` (acceptation, réservation, sortie au coût figé, journal) avec un seul UUIDv7 et réservée au gérant du comptoir. Stock insuffisant → refus entier, avec les propositions « Accepter uniquement » ou « Remettre partiellement ». « Encaisser et remettre » d'une facture = deux opérations distinctes dans un même envoi.
+- **D57** : mode Rush par appareil, manuel ; suggestion au-delà de N commandes en attente (paramètre du club, 8 par défaut). Il ne change que la présentation.
+- **D58** : annulation après remise. Perte par défaut. Retour au stock seulement pour un article intact et fermé, sur contrôle explicite du gérant qui a accepté la ligne, avec motif. Le remboursement est une sortie de caisse distincte.
+- **D59** : chaque espace a un comptoir par défaut. Le serveur peut le changer avant l'envoi et ne choisit jamais de gérant.
+- **D60** : favoris du comptoir = les 8 articles les plus vendus de la soirée précédente, épinglables par le gérant principal.
+- **D61** : classement et ventes d'un serveur = ventes remises attribuées au titulaire de la commande, annulations déduites, pourboires exclus et sans tenir compte de qui encaisse. « Vs soirée précédente » = dernière soirée clôturée du même jour de la semaine, à la même heure écoulée depuis l'ouverture.
+- **D62** : « Suspendu » affiche la phase D4 de consultation et d'export ; aucun nouvel état d'abonnement.

@@ -613,6 +613,8 @@ export function PlatformScreen() {
     borrowedSessionMaxHours: 'Téléphone emprunté, plafond (h)',
     passwordMinLength: 'Mot de passe seul (caractères)',
     pinMaxFailures: 'Erreurs de PIN avant blocage',
+    offlineMaxHours: 'Hors ligne sans soirée, depuis le dernier contact (h)',
+    offlineAfterNightHours: 'Hors ligne après la fin de la soirée (h)',
     approvalCodeMinutes: 'Code d’accord (min)',
     confirmationMinutes: 'Confirmation liée à l’opération (min)',
   };

@@ -10,7 +10,7 @@ import {
   type ApplyOptions,
   type ApplyResult,
 } from '@noctis/db';
-import { envelopeSchema, fg, waiterPosition } from '@noctis/domain';
+import { envelopeSchema, fg, offlineDeadline, waiterPosition } from '@noctis/domain';
 import {
   importPublicKey,
   verifyEnvelope,
@@ -20,6 +20,7 @@ import {
 } from '@noctis/sync/protocol';
 import type pg from 'pg';
 import { ApiError, forbidden, notFound } from './errors.ts';
+import { wakeClub } from './wake.ts';
 import type { AuthContext } from './identity.ts';
 
 export interface ClubContext {
@@ -354,6 +355,7 @@ export class ClubService {
     }
     const out: ApplyResult[] = [];
     for (const raw of ops) out.push(await applyOperation(this.pool, raw));
+    if (out.some((r) => r.status !== 'rejected' && !r.replay)) wakeClub(ctx.clubId);
     return out;
   }
 
@@ -435,6 +437,7 @@ export class ClubService {
         ...(typeof message === 'string' ? { message } : {}),
       });
     }
+    if (results.some((r) => r.status !== 'rejected' && !r.replay)) wakeClub(ctx.clubId);
     const after = /^[0-9]{1,18}$/.test(cursor ?? '') ? Number(cursor) : 0;
     const changes = await withClub(this.pool, ctx.clubId, (c) =>
       c.query<{
@@ -473,12 +476,31 @@ export class ClubService {
       nightId: m.night_id,
     }));
     const p = await securityPolicy(this.pool, new Date(this.now()));
+    // D42 : fin de la soirée en cours + 8 h (réglables), sinon dernier contact + durée maximale.
+    const night = await withClub(
+      this.pool,
+      ctx.clubId,
+      async (c) =>
+        (
+          await c.query<{ business_date: string; service_ended_at: Date | null }>(
+            `SELECT business_date::text, service_ended_at FROM club.night
+            WHERE club_id = $1 AND status IN ('operating', 'service_ended')
+            ORDER BY opened_at DESC LIMIT 1`,
+            [ctx.clubId],
+          )
+        ).rows[0],
+    );
+    const until = offlineDeadline(
+      this.now(),
+      night ? { businessDate: night.business_date, serviceEndedAt: night.service_ended_at } : null,
+      p,
+    );
     return {
       results,
       changes: items,
       cursor: String(items.at(-1)?.seq ?? after),
       serverTime: this.at(),
-      offlineUntil: new Date(this.now() + p.offlineMaxHours * 3600_000).toISOString(),
+      offlineUntil: new Date(until).toISOString(),
       mode: auth.drainOnly || ctx.status === 'left' ? 'drain' : 'normal',
     };
   }

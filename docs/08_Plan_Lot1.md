@@ -147,31 +147,31 @@ Chaque étape suit le même cycle : spécification courte → code et tests → 
 ## 5. Critères de validation
 
 **Repris de la feuille de route** (chacun devient un test automatisé, sauf mention) :
-- [ ] Contrôle n° 4 (S31) : le serveur désigné pour l'ouverture compte les restes.
-- [ ] Contrôle n° 5 (S32) : avec la seule mission d'ouverture, la vente est refusée.
-- [ ] T03 : client debout, 60 000 FG, confirmation rejouée → 1 vente, 1 encaissement, 1 sortie de stock, aucun serveur crédité.
-- [ ] S14 : 80 000 FG détenus par un serveur apparaissent dans ses remises attendues, pas dans la caisse physique, jusqu'à la confirmation.
-- [ ] D6 : remise déclarée 80 000, comptée 70 000 → écart −10 000 FG au nom des deux ; aucun montant écrasé.
-- [ ] S75 : double clic et renvoi → 1 commande ; deux commandes identiques voulues → 2.
-- [ ] S36 : deux lectures du même QR → 1 commande ; la lecture ne vaut pas remise.
-- [ ] S31 : soirée ouverte à 22 h, même identifiant après minuit ; une vente à 1 h lui est rattachée.
-- [ ] Le serveur désigné ne peut ni retirer d'argent ni vendre sans mission de vente.
-- [ ] CFG-05 : un changement de prix ne modifie pas une ligne déjà commandée.
-- [ ] Un refus de ligne renvoie le motif au serveur.
-- [ ] La commande locale affiche « Sur ce téléphone » tant qu'elle n'est pas reçue.
-- [ ] Commande de 3 articles en **moins de 15 s** (mesure manuelle, procès-verbal).
+- [x] Contrôle n° 4 (S31) : le serveur désigné pour l'ouverture compte les restes.
+- [x] Contrôle n° 5 (S32) : avec la seule mission d'ouverture, la vente est refusée.
+- [x] T03 : client debout, 60 000 FG, confirmation rejouée → 1 vente, 1 encaissement, 1 sortie de stock, aucun serveur crédité.
+- [x] S14 : 80 000 FG détenus par un serveur apparaissent dans ses remises attendues, pas dans la caisse physique, jusqu'à la confirmation.
+- [x] D6 : remise déclarée 80 000, comptée 70 000 → écart −10 000 FG au nom des deux ; aucun montant écrasé.
+- [x] S75 : double clic et renvoi → 1 commande ; deux commandes identiques voulues → 2.
+- [x] S36 : deux lectures du même QR → 1 commande ; la lecture ne vaut pas remise.
+- [x] S31 : soirée ouverte à 22 h, même identifiant après minuit ; une vente à 1 h lui est rattachée.
+- [x] Le serveur désigné ne peut ni retirer d'argent ni vendre sans mission de vente.
+- [x] CFG-05 : un changement de prix ne modifie pas une ligne déjà commandée.
+- [x] Un refus de ligne renvoie le motif au serveur.
+- [x] La commande locale affiche « Sur ce téléphone » tant qu'elle n'est pas reçue.
+- [ ] Commande de 3 articles en **moins de 15 s** (mesure manuelle, procès-verbal). Mesure automatique : 0,7 s (`demo:lot1c`) ; essai humain à faire.
 
 **Ajoutés par ce plan :**
-- [ ] D42 : passé fin de soirée + 8 h sans contact, l'appareil passe en lecture seule et envoi ; rien n'est supprimé.
-- [ ] D43 : un serveur qui lit le QR d'une opération destinée à un gérant peut la **transmettre**, jamais la **valider**.
-- [ ] D45 : code de 8 caractères avec clé de contrôle (faute de frappe détectée) ; QR plein écran ; une déclaration par code n'applique jamais seule une opération financière ; une discordance passe « À vérifier ».
-- [ ] D46 : une table occupée affiche ses factures et reçoit de nouvelles commandes ; deux serveurs ont chacun leur facture sur la même table.
-- [ ] D47 : écrans du gérant vérifiés en 1440 px ; écrans du serveur en 390 px ; supervision du gérant principal et du patron dans les deux formats.
-- [ ] Les 12 scénarios de la première démonstration rejoués automatiquement (Playwright) et sans erreur.
-- [ ] Une commande acceptée apparaît chez le serveur en moins de 3 s en ligne.
-- [ ] Scénario Playwright : soirée complète du Baobab avec coupure Internet, deux téléphones et le comptoir. Chaque vente apparaît une fois dans la synthèse.
-- [ ] Essais physiques Android et iPhone du point D faits, et la prise de commande essayée sur téléphone réel.
-- [ ] Transverses T-ISO, T-IDEM, T-OFF, T-DROITS, T-TRACE, T-UI, T-QUAL verts.
+- [x] D42 : passé fin de soirée + 8 h sans contact, l'appareil passe en lecture seule et envoi ; rien n'est supprimé.
+- [x] D43 : un serveur qui lit le QR d'une opération destinée à un gérant peut la **transmettre**, jamais la **valider**.
+- [x] D45 : code de 8 caractères avec clé de contrôle (faute de frappe détectée) ; QR plein écran ; une déclaration par code n'applique jamais seule une opération financière ; une discordance passe « À vérifier ».
+- [x] D46 : une table occupée affiche ses factures et reçoit de nouvelles commandes ; deux serveurs ont chacun leur facture sur la même table.
+- [x] D47 : écrans du gérant vérifiés en 1440 px ; écrans du serveur en 390 px ; supervision du gérant principal et du patron dans les deux formats.
+- [x] Les 12 scénarios de la première démonstration rejoués automatiquement (Playwright) et sans erreur.
+- [x] Une commande acceptée apparaît chez le serveur en moins de 3 s en ligne. Mesuré : médiane 357 ms, max 887 ms (aller) ; 342 / 855 ms (retour).
+- [x] Scénario Playwright : soirée complète du Baobab avec coupure Internet, deux téléphones et le comptoir. Chaque vente apparaît une fois dans la synthèse.
+- [ ] Essais physiques Android et iPhone du point D faits, et la prise de commande essayée sur téléphone réel. Ne bloque pas le Lot 2 (fondateur, 21/12/2026).
+- [x] Transverses T-ISO, T-IDEM, T-OFF, T-DROITS, T-TRACE, T-UI, T-QUAL verts.
 
 ## 6. Hors périmètre du Lot 1
 

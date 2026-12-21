@@ -87,7 +87,8 @@ const counters = await db.query<{ id: string; shelf: string }>(
 );
 let created = 0;
 for (let i = 0; i < 100; i++) {
-  const phone = `+2246291${String(10_000 + i).slice(1)}`;
+  // Numéros guinéens valides (9 chiffres, D48) : 62 910 00 00 à 62 910 00 99.
+  const phone = `+22462910${String(10_000 + i).slice(1)}`;
   const name = `${FIRST[i % FIRST.length] ?? ''} ${LAST[((i % LAST.length) + Math.floor(i / FIRST.length)) % LAST.length] ?? ''}`;
   const role = ROLES[i % ROLES.length] ?? 'waiter';
   if (i >= 94) {
@@ -97,7 +98,7 @@ for (let i = 0; i < 100; i++) {
       `INSERT INTO platform.invitation (id, club_id, role, invitee_phone, token_hash, expires_at, created_by, display_name)
        SELECT $1, $2, $3, $4, $5, now() + interval '3 days', m.account_id, $6
          FROM club.member m WHERE m.club_id = $2 AND m.id = $7
-       ON CONFLICT (id) DO UPDATE SET expires_at = EXCLUDED.expires_at`,
+       ON CONFLICT (id) DO UPDATE SET expires_at = EXCLUDED.expires_at, invitee_phone = EXCLUDED.invitee_phone`,
       [inv, club.id, role, phone, `demo-team-${inv}`, name, club.owner],
     );
     continue;
@@ -109,7 +110,8 @@ for (let i = 0; i < 100; i++) {
     memberId,
   ]);
   if (exists.rowCount) {
-    // Relance : noms mis à jour (combinaisons uniques), le reste inchangé.
+    // Relance : noms et numéros mis à jour (combinaisons uniques, numéros valides), le reste inchangé.
+    await db.query('UPDATE platform.account SET phone_e164 = $2 WHERE id = $1', [accountId, phone]);
     await db.query('UPDATE club.member SET display_name = $3 WHERE club_id = $1 AND id = $2', [
       club.id,
       memberId,

@@ -12,6 +12,7 @@ import { IdentityService, type AuthContext } from './identity.ts';
 import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
 import { serviceSnapshot, serviceStamp } from './service.reads.ts';
+import { nextWake } from './wake.ts';
 import {
   auditClub,
   leftMember,
@@ -471,7 +472,7 @@ export class ClubController {
     for (;;) {
       const cur = await serviceStamp(this.clubs.pool, ctx.clubId);
       if (cur !== known || Date.now() > deadline) return { stamp: cur, changed: cur !== known };
-      await new Promise((r) => setTimeout(r, 700));
+      await nextWake(ctx.clubId, 700);
     }
   }
 

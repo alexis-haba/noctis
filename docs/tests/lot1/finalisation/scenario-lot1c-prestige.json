@@ -1,0 +1,34 @@
+{
+  "when": "2026-12-21T11:35:21.032Z",
+  "ok": true,
+  "steps": [
+    "✔ E. Modifier le rôle : rôle actuel affiché, non proposé ; rien à enregistrer sans choix",
+    "E. Alpha Oumar Diallo désactivé(e)",
+    "✔ E. Inviter un ancien employé : doublon évité, réactivation proposée",
+    "✔ E. Réactivation : aucun rôle présélectionné, motif obligatoire",
+    "✔ E. Une seule invitation de réactivation en cours pour la fiche",
+    "✔ Prestige : aucune erreur JavaScript "
+  ],
+  "shots": [
+    {
+      "file": "F-10-modifier-le-role.png",
+      "title": "Modifier le rôle : le rôle actuel est exclu"
+    },
+    {
+      "file": "F-11-doublon-evite.png",
+      "title": "Invitation d’un ancien employé : « Réactiver sa fiche »"
+    },
+    {
+      "file": "F-12a-reactivation-vide.png",
+      "title": "Réactiver : rôle à choisir, motif obligatoire"
+    },
+    {
+      "file": "F-12b-reactivation-remplie.png",
+      "title": "Réactiver : retour comme gérant, avec motif"
+    },
+    {
+      "file": "F-13-reactivation-telephone.png",
+      "title": "Réactiver, au format téléphone"
+    }
+  ]
+}

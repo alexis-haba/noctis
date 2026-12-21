@@ -3,6 +3,7 @@
 // de secours rapprochée de la saisie signée d'origine (D45, D51).
 import { operationRescueCode } from '@noctis/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { applyOperation } from '../src/engine/apply.ts';
 import {
   Device,
   acceptAndDeliver,
@@ -315,5 +316,82 @@ describe('D41 (étape 1.9) — consignes de soirée', () => {
       [simple]: false,
       [urgent]: true,
     });
+  });
+});
+
+// Finalisation du Lot 1 : critères D43, S36 et S75 prouvés au niveau du moteur.
+describe('D43 / S36 / S75 — transmettre n’est pas valider ; un QR relu ne crée rien de plus', () => {
+  beforeAll(async () => {
+    n = await openNight(app, admin, club, 'Finalisation du Lot 1'); // la précédente a fini son service
+  });
+  const relay = (env: ReturnType<typeof orderOn>['env'], by: string) =>
+    applyOperation(app, { ...env, source: 'qr' }, { relayedBy: by });
+  const lineRow = async (lineId: string) =>
+    (
+      await sql<{ status: string; delivered_qty: number; reserved_qty: number }>(
+        admin,
+        'SELECT status, delivered_qty, reserved_qty FROM club.order_line WHERE club_id = $1 AND id = $2',
+        [club.id, lineId],
+      )
+    )[0];
+
+  it('D43 : un serveur transmet la commande d’un collègue ; il ne peut ni l’accepter ni la remettre', async () => {
+    const o = orderOn(w1, { tabId: newId(), isNew: true, tableId: table.id }, bar1.id, 'skol', 1);
+    const r = await relay(o.env, club.waiters[4]!);
+    expect(r.status).toBe('applied');
+    // Appliquée au nom de son auteur, arrivée par QR.
+    const [order] = await sql<{ waiter_member_id: string; source: string }>(
+      admin,
+      `SELECT c.waiter_member_id, op.source FROM club.service_order c
+         JOIN club.operation op ON op.club_id = c.club_id AND op.id = c.operation_id
+        WHERE c.club_id = $1 AND op.id = $2`,
+      [club.id, o.env.id],
+    );
+    expect(order).toEqual({ waiter_member_id: club.waiters[3], source: 'qr' });
+    // Le serveur qui a transmis ne valide rien : acceptation et remise refusées.
+    const accept = await apply(
+      app,
+      w2.op('line.decide', { decisions: [{ lineId: o.lineId, accept: true }] }),
+    );
+    expect(accept.errorCode).toBe('RIGHT_DENIED');
+    expect((await lineRow(o.lineId))?.status).toBe('pending');
+    // Le gérant du comptoir, lui, valide.
+    await acceptAndDeliver(app, n, bar1.id, o.lineId, 1);
+    expect((await lineRow(o.lineId))?.status).toBe('delivered');
+  });
+
+  it('S36 : deux lectures du même QR → 1 commande ; la lecture ne vaut pas remise', async () => {
+    const o = orderOn(w1, { tabId: newId(), isNew: true, tableId: table.id }, bar1.id, 'skol', 2);
+    const first = await relay(o.env, club.waiters[4]!);
+    const second = await relay(o.env, n.managerDevices.get(bar1.id)!.memberId);
+    expect(first.status).toBe('applied');
+    expect(second.replay).toBe(true);
+    const [c] = await sql<{ n: number }>(
+      admin,
+      'SELECT count(*)::int AS n FROM club.service_order WHERE club_id = $1 AND operation_id = $2',
+      [club.id, o.env.id],
+    );
+    expect(c?.n).toBe(1);
+    expect(await lineRow(o.lineId)).toEqual({
+      status: 'pending',
+      delivered_qty: 0,
+      reserved_qty: 0,
+    });
+  });
+
+  it('S75 : double clic et renvoi → 1 commande ; deux commandes identiques voulues → 2', async () => {
+    const tab = newId();
+    const a = orderOn(w1, { tabId: tab, isNew: true, tableId: table.id }, bar1.id, 'skol', 1);
+    await ok(app, a.env);
+    expect((await apply(app, a.env)).replay).toBe(true); // double clic
+    expect((await apply(app, a.env)).replay).toBe(true); // renvoi après coupure
+    const b = orderOn(w1, { tabId: tab, isNew: false }, bar1.id, 'skol', 1); // même contenu, voulu
+    await ok(app, b.env);
+    const [c] = await sql<{ n: number }>(
+      admin,
+      'SELECT count(*)::int AS n FROM club.service_order WHERE club_id = $1 AND tab_id = $2',
+      [club.id, tab],
+    );
+    expect(c?.n).toBe(2);
   });
 });

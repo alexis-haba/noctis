@@ -384,6 +384,7 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
     memberId: string;
     name: string;
     role: string;
+    currentRole: string | null;
     reason: string;
   } | null>(null);
   const [result, setResult] = useState<{ title: string; link: string; expiresAt: string } | null>(
@@ -536,7 +537,8 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
               kind: 'role',
               memberId: r.id,
               name,
-              role: r.role ?? 'waiter',
+              role: '',
+              currentRole: r.role,
               reason: '',
             }),
         },
@@ -554,7 +556,14 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
         label: 'Procédure assistée',
         icon: 'key',
         onSelect: () =>
-          setReasonDlg({ kind: 'assist', memberId: r.id, name, role: r.role ?? '', reason: '' }),
+          setReasonDlg({
+            kind: 'assist',
+            memberId: r.id,
+            name,
+            role: r.role ?? '',
+            currentRole: r.role,
+            reason: '',
+          }),
       });
     if (canManage(r.role) && r.id !== svc.snap?.me.memberId)
       list.push({
@@ -562,7 +571,14 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
         icon: 'x',
         tone: 'danger',
         onSelect: () =>
-          setReasonDlg({ kind: 'remove', memberId: r.id, name, role: r.role ?? '', reason: '' }),
+          setReasonDlg({
+            kind: 'remove',
+            memberId: r.id,
+            name,
+            role: r.role ?? '',
+            currentRole: r.role,
+            reason: '',
+          }),
       });
     return list;
   }
@@ -720,7 +736,12 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
               : 'Enregistrer'
         }
         busy={busy}
-        confirmDisabled={!reasonDlg || reasonDlg.reason.trim().length < 3}
+        confirmDisabled={
+          !reasonDlg ||
+          reasonDlg.reason.trim().length < 3 ||
+          (reasonDlg.kind === 'role' &&
+            (!reasonDlg.role || reasonDlg.role === reasonDlg.currentRole))
+        }
         onCancel={() => setReasonDlg(null)}
         onConfirm={() => void confirmReason()}
       >
@@ -740,12 +761,20 @@ function useTeamDialogs(viewer: string | null, onChange: () => void) {
               </p>
             )}
             {reasonDlg.kind === 'role' && (
-              <Segmented
-                label="Nouveau rôle"
-                value={reasonDlg.role as InviteRole}
-                onChange={(v) => setReasonDlg({ ...reasonDlg, role: v })}
-                options={roles.map((r) => ({ value: r, label: roleName(r) }))}
-              />
+              <>
+                <p className="nx-muted">
+                  Rôle actuel : <strong>{roleName(reasonDlg.currentRole)}</strong>. Choisissez un
+                  rôle différent.
+                </p>
+                <Segmented
+                  label="Nouveau rôle"
+                  value={reasonDlg.role as InviteRole}
+                  onChange={(v) => setReasonDlg({ ...reasonDlg, role: v })}
+                  options={roles
+                    .filter((r) => r !== reasonDlg.currentRole)
+                    .map((r) => ({ value: r, label: roleName(r) }))}
+                />
+              </>
             )}
             <TextAreaField
               label="Motif"

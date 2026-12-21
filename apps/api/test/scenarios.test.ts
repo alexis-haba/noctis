@@ -545,3 +545,26 @@ describe('D36 : qui consulte le diagnostic des droits', () => {
     expect(await see(o, horizon.partners[0]!)).toBe(200);
   });
 });
+
+describe('D42 — durée hors ligne pendant une soirée', () => {
+  it('échéance = fin prévue de la soirée (06 h du lendemain) + 8 h, recalculée à chaque contact', async () => {
+    t.clock.offsetMs = 0;
+    const s = await loginToClub(t, 'horizon', horizon.headManager);
+    const r = await call(t, 'POST', '/club/sync', {
+      token: s.accessToken,
+      body: { operations: [], cursor: null },
+    });
+    expect(r.status).toBe(200);
+    const [night] = (
+      await t.admin.query<{ d: string }>(
+        'SELECT business_date::text AS d FROM club.night WHERE club_id = $1 AND id = $2',
+        [horizon.id, nightId],
+      )
+    ).rows;
+    const end = new Date(`${night!.d}T06:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+    const now = Date.now();
+    const expected = Math.max(end.getTime(), now) + 8 * 3_600_000;
+    expect(Math.abs(Date.parse(r.body['offlineUntil'] as string) - expected)).toBeLessThan(10_000);
+  });
+});
