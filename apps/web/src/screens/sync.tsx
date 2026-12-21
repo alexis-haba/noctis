@@ -86,6 +86,7 @@ const OP_LABEL: Record<string, string> = {
   'money.transfer.declare': 'Remise d’argent',
   'money.transfer.confirm': 'Réception d’argent',
   'area.save': 'Espace',
+  'favorite.set': 'Favoris',
   'table.save': 'Table',
   'mission.assign': 'Désignation',
 };

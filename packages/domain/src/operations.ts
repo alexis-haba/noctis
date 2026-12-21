@@ -188,7 +188,22 @@ export const PAYLOADS = {
     name: z.string().trim().min(1).max(60),
     sort: z.number().int().min(0).max(999),
     active: z.boolean(),
+    /** D59 : comptoir proposé par défaut aux serveurs (null : aucun ; absent : inchangé). */
+    defaultCounterId: anyId.nullable().optional(),
   }),
+  /**
+   * D60 : liste de favoris (nouvelle version complète, dans l'ordre d'affichage). Portée « counter » : favoris
+   * du comptoir, définis par qui configure la salle et les comptoirs (D46) ; portée « member » : favoris personnels de l'auteur.
+   */
+  'favorite.set': z
+    .object({
+      listId: id,
+      scope: z.enum(['counter', 'member']),
+      counterId: anyId.optional(),
+      formatIds: z.array(anyId).max(24),
+    })
+    .refine((p) => (p.scope === 'counter') === (p.counterId !== undefined), 'Comptoir attendu')
+    .refine((p) => new Set(p.formatIds).size === p.formatIds.length, 'Favori en double'),
   /** D46 : table ordinaire ou VIP d'un espace (désactivée, jamais supprimée). */
   'table.save': z.object({
     tableId: anyId,

@@ -39,6 +39,7 @@ import {
   tabPlace,
   type LocalOrder,
 } from '../lib/view.ts';
+import { categoriesOf, FAV, FavStar, itemsOf, useFavorites } from './favorites.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
 import { count } from '../lib/text.ts';
@@ -75,12 +76,12 @@ function OrderFlow() {
   const [label, setLabel] = useState('');
   const [noTable, setNoTable] = useState(false);
   const [cart, setCart] = useState<Record<string, number>>({});
-  const [category, setCategory] = useState('Tout');
+  const [catPick, setCategory] = useState<string | null>(null);
+  const favs = useFavorites();
   const [busy, setBusy] = useState(false);
   const [twin, setTwin] = useState(false);
-  const [counterPick, setCounterPick] = useState<string | null>(() =>
-    localStorage.getItem(COUNTER_KEY),
-  );
+  // D59 : choix explicite de cet écran > comptoir par défaut de l'espace > dernier choix du téléphone.
+  const [counterPick, setCounterPick] = useState<string | null>(null);
   const locals = localOrders(snap, svc.pending);
 
   if (!snap.night) return <NoNight />;
@@ -88,8 +89,6 @@ function OrderFlow() {
   const me = snap.me.memberId;
   // Plusieurs caisses ouvertes : le serveur choisit le comptoir (dernier choix retenu sur ce téléphone).
   const openCounters = snap.counters.filter((c) => c.shift);
-  const counter =
-    openCounters.find((c) => c.id === counterPick) ?? openCounters[0] ?? snap.counters[0];
   const tabOfPlace =
     place?.kind === 'tab'
       ? (snap.tabs.find((t) => t.id === place.tabId) ??
@@ -107,8 +106,20 @@ function OrderFlow() {
     place?.kind === 'new'
       ? tableOf(snap, place.tableId)
       : tableOf(snap, tabOfPlace?.tableId ?? null);
+  const areaDefault = snap.areas.find((a) => a.id === table?.areaId)?.defaultCounterId ?? null;
+  const remembered = localStorage.getItem(COUNTER_KEY);
+  const counter =
+    openCounters.find((c) => c.id === counterPick) ??
+    openCounters.find((c) => c.id === areaDefault) ??
+    openCounters.find((c) => c.id === remembered) ??
+    openCounters[0] ??
+    snap.counters[0];
   const items = snap.catalog;
-  const categories = ['Tout', ...new Set(items.map((i) => i.category))];
+  // D60 : favoris (comptoir puis personnels) et produits fréquents du comptoir choisi.
+  const { favIds, freqIds } = favs.lists(counter?.id);
+  const categories = categoriesOf(items, favIds, freqIds);
+  // Favoris d'abord s'il y en a ; « Fréquents » n'est jamais imposé (simple suggestion).
+  const category = catPick && categories.includes(catPick) ? catPick : favIds.length ? FAV : 'Tout';
   const total = Object.entries(cart).reduce((s, [fid, q]) => {
     const it = items.find((i) => i.formatId === fid);
     return s + (it ? (displayPrice(it, table) ?? 0) * q : 0);
@@ -284,7 +295,7 @@ function OrderFlow() {
     place.kind === 'tab'
       ? `${tabOfPlace ? tabPlace(snap, tabOfPlace) : 'Facture'} · ajout à la facture`
       : `${table ? (table.vipSectionId ? `${table.label} · VIP` : table.label) : 'Sans table'} · nouvelle facture`;
-  const shown = items.filter((i) => category === 'Tout' || i.category === category);
+  const shown = itemsOf(items, category, favIds, freqIds);
   return (
     <div className="nx-stack">
       <PageHead eyebrow={where} title="Boissons" />
@@ -317,7 +328,12 @@ function OrderFlow() {
           const free = counter ? (it.freeByCounter[counter.id] ?? it.freeUnits) : it.freeUnits;
           const out = free !== null && free <= 0;
           return (
-            <div key={it.formatId} className="nx-product" data-picked={q > 0 || undefined}>
+            <div
+              key={it.formatId}
+              className="nx-product"
+              data-picked={q > 0 || undefined}
+              data-out={out || undefined}
+            >
               <span>
                 <span className="nx-product__name" style={{ display: 'block' }}>
                   {it.name}
@@ -327,6 +343,11 @@ function OrderFlow() {
                   {out ? ' · rupture au comptoir' : ''}
                 </span>
               </span>
+              <FavStar
+                on={favs.mine.includes(it.formatId)}
+                name={it.name}
+                onToggle={() => void favs.toggleMine(it.formatId)}
+              />
               <Stepper
                 label={it.name}
                 value={q}

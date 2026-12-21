@@ -28,6 +28,8 @@ export interface ServiceArea {
   name: string;
   sort: number;
   active: boolean;
+  /** D59 : comptoir proposé par défaut pour les tables de cet espace. */
+  defaultCounterId: string | null;
 }
 
 export interface ServiceTable {
@@ -250,6 +252,12 @@ export interface ServiceSnapshot {
   areas: ServiceArea[];
   tables: ServiceTable[];
   catalog: CatalogItem[];
+  /** D60 : favoris du comptoir (par comptoir), favoris personnels, produits fréquents (ventes réelles). */
+  favorites?: {
+    counter: Record<string, string[]>;
+    mine: string[];
+    frequent: Record<string, string[]>;
+  };
   tabs: ServiceTab[];
   orders: ServiceOrder[];
   lines: ServiceLine[];

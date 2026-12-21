@@ -151,8 +151,14 @@ export async function serviceSnapshot(
     };
 
     // ------------------------------------------------------------------ salle et catalogue
-    const areas = await c.query<{ id: string; name: string; sort: number; active: boolean }>(
-      'SELECT id, name, sort, active FROM club.area WHERE club_id = $1 ORDER BY sort, name',
+    const areas = await c.query<{
+      id: string;
+      name: string;
+      sort: number;
+      active: boolean;
+      defaultCounterId: string | null;
+    }>(
+      'SELECT id, name, sort, active, default_counter_id AS "defaultCounterId" FROM club.area WHERE club_id = $1 ORDER BY sort, name',
       [clubId],
     );
     const tables = await c.query<{
@@ -264,6 +270,7 @@ export async function serviceSnapshot(
         active: t.active,
       })),
       catalog,
+      favorites: await favoritesOf(c, clubId, me),
       tabs: [],
       orders: [],
       lines: [],
@@ -743,4 +750,40 @@ export async function serviceSnapshot(
     }
     return base;
   });
+}
+
+/** D60 : dernière version des favoris (comptoirs, personnels) et produits les plus remis sur 30 jours. */
+async function favoritesOf(
+  c: pg.PoolClient,
+  clubId: string,
+  memberId: string,
+): Promise<{
+  counter: Record<string, string[]>;
+  mine: string[];
+  frequent: Record<string, string[]>;
+}> {
+  const lists = await c.query<{ scope: string; counter_id: string | null; format_ids: string[] }>(
+    `SELECT DISTINCT ON (scope, counter_id, member_id) scope, counter_id, format_ids
+       FROM club.favorite_list WHERE club_id = $1 AND (scope = 'counter' OR member_id = $2)
+      ORDER BY scope, counter_id, member_id, set_at DESC, id DESC`,
+    [clubId, memberId],
+  );
+  const counter: Record<string, string[]> = {};
+  let mine: string[] = [];
+  for (const l of lists.rows)
+    if (l.scope === 'counter' && l.counter_id) counter[l.counter_id] = l.format_ids;
+    else mine = l.format_ids;
+  const sold = await c.query<{ counter_id: string; sale_format_id: string }>(
+    `SELECT l.counter_id, l.sale_format_id FROM club.line_delivery d
+       JOIN club.order_line l ON l.club_id = d.club_id AND l.id = d.line_id
+      WHERE d.club_id = $1 AND d.delivered_at > now() - interval '30 days'
+      GROUP BY l.counter_id, l.sale_format_id ORDER BY l.counter_id, sum(d.qty) DESC`,
+    [clubId],
+  );
+  const frequent: Record<string, string[]> = {};
+  for (const r of sold.rows) {
+    const list = (frequent[r.counter_id] ??= []);
+    if (list.length < 8) list.push(r.sale_format_id);
+  }
+  return { counter, mine, frequent };
 }

@@ -723,6 +723,7 @@ function FloorConfig() {
     name: string;
     sort: number;
     active: boolean;
+    defaultCounterId: string | null;
     isNew: boolean;
   } | null>(null);
   const [table, setTable] = useState<{
@@ -745,6 +746,7 @@ function FloorConfig() {
         name: area.name.trim(),
         sort: area.sort,
         active: area.active,
+        defaultCounterId: area.defaultCounterId,
       });
       toast('pending', `Espace « ${area.name.trim()} » envoyé`);
       setArea(null);
@@ -799,6 +801,12 @@ function FloorConfig() {
             >
               <div className="nx-stack">
                 {!a.active && <Badge tone="neutral">Désactivé</Badge>}
+                {a.defaultCounterId && (
+                  <p className="nx-subtle">
+                    Comptoir par défaut :{' '}
+                    {snap.counters.find((c) => c.id === a.defaultCounterId)?.name ?? '—'}
+                  </p>
+                )}
                 <div className="nx-tables">
                   {tables.map((t) => (
                     <button
@@ -863,7 +871,14 @@ function FloorConfig() {
         size="lg"
         icon="plus"
         onClick={() =>
-          setArea({ id: uuidv7(), name: '', sort: snap.areas.length, active: true, isNew: true })
+          setArea({
+            id: uuidv7(),
+            name: '',
+            sort: snap.areas.length,
+            active: true,
+            defaultCounterId: null,
+            isNew: true,
+          })
         }
       >
         Ajouter un espace
@@ -892,6 +907,19 @@ function FloorConfig() {
               label="Espace actif"
               description="Désactivé, il n’apparaît plus à la prise de commande."
             />
+            <Chips
+              label="Comptoir proposé par défaut"
+              value={area.defaultCounterId ?? 'none'}
+              onChange={(v) => setArea({ ...area, defaultCounterId: v === 'none' ? null : v })}
+              items={[
+                { value: 'none', label: 'Aucun' },
+                ...snap.counters.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+            <p className="nx-subtle">
+              Le serveur peut toujours choisir un autre comptoir ouvert ; celui qui sert reste
+              responsable de ses mouvements.
+            </p>
           </div>
         )}
       </ConfirmDialog>

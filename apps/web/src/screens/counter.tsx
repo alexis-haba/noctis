@@ -29,6 +29,7 @@ import { uuidv7 } from '../lib/device.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
 import { lineAmount, lineState, linesOf, orderState, shownQty, tabPlace } from '../lib/view.ts';
+import { CounterFavoritesEditor, categoriesOf, FAV, itemsOf, useFavorites } from './favorites.tsx';
 import { AgePill, OrderActions, RushBoard, useNow, useRush } from './counter-actions.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
@@ -650,6 +651,8 @@ function DirectSale() {
   const [given, setGiven] = useState(0);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [catPick, setCategory] = useState<string | null>(null);
+  const favs = useFavorites();
   if (!snap.night) return <NoNight />;
   if (!snap.myShift)
     return (
@@ -660,6 +663,12 @@ function DirectSale() {
   const night = snap.night;
   const shift = snap.myShift;
   const items = snap.catalog;
+  // D60 : favoris du comptoir (ordre choisi) et produits fréquents, ruptures visibles.
+  const { favIds, freqIds, counterFavs } = favs.lists(shift.counterId);
+  const categories = categoriesOf(items, favIds, freqIds);
+  const category = catPick && categories.includes(catPick) ? catPick : favIds.length ? FAV : 'Tout';
+  const shown = itemsOf(items, category, favIds, freqIds);
+  const canArrange = ['owner', 'partner', 'head_manager'].includes(snap.me.role ?? '');
   const picked = Object.entries(cart).filter(([, q]) => q > 0);
   const total = picked.reduce((s, [fid, q]) => {
     const it = items.find((i) => i.formatId === fid);
@@ -689,20 +698,47 @@ function DirectSale() {
   }
   return (
     <div className="nx-stack">
-      <PageHead eyebrow="Client debout · servi et encaissé au comptoir" title="Vente directe" />
+      <PageHead
+        eyebrow="Client debout · servi et encaissé au comptoir"
+        title="Vente directe"
+        action={
+          canArrange ? (
+            <CounterFavoritesEditor
+              items={items}
+              current={counterFavs}
+              onSave={(ids) => favs.saveCounter(shift.counterId, ids)}
+            />
+          ) : undefined
+        }
+      />
+      <Chips
+        label="Catégories"
+        value={category}
+        onChange={setCategory}
+        items={categories.map((c) => ({ value: c, label: c }))}
+      />
       <div className="nx-products">
-        {items.map((it) => {
+        {shown.map((it) => {
           const q = cart[it.formatId] ?? 0;
           const out = it.freeUnits !== null && it.freeUnits <= 0;
           return (
-            <div key={it.formatId} className="nx-product" data-picked={q > 0 || undefined}>
+            <div
+              key={it.formatId}
+              className="nx-product"
+              data-picked={q > 0 || undefined}
+              data-out={out || undefined}
+            >
               <span>
                 <span className="nx-product__name" style={{ display: 'block' }}>
                   {it.name}
                 </span>
                 <span className="nx-product__price">
                   {fgText(displayPrice(it, null) ?? 0)}
-                  {it.freeUnits !== null ? ` · ${String(it.freeUnits)} en stock` : ''}
+                  {out
+                    ? ' · rupture'
+                    : it.freeUnits !== null
+                      ? ` · ${String(it.freeUnits)} en stock`
+                      : ''}
                 </span>
               </span>
               <Stepper

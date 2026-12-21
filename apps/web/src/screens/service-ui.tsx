@@ -25,6 +25,7 @@ const OP_TITLE: Record<string, string> = {
   'money.transfer.confirm': 'Réception d’argent',
   'mission.assign': 'Désignation',
   'area.save': 'Espace',
+  'favorite.set': 'Favoris',
   'table.save': 'Table',
   'memo.create': 'Consigne',
 };

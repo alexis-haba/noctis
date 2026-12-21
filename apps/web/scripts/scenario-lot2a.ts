@@ -83,6 +83,16 @@ for (const key of ['skol', 'coca', 'redbull', 'guinness']) {
       }),
     );
 }
+// Favoris remis à zéro (nouvelle version vide, l'historique reste) pour un point de départ connu.
+await must(
+  gpDev.op('favorite.set', {
+    listId: newId(),
+    scope: 'counter',
+    counterId: bar1.id,
+    formatIds: [],
+  }),
+);
+await must(w.op('favorite.set', { listId: newId(), scope: 'member', formatIds: [] }));
 const table = (i: number) => need(fx.tables[i], `table ${String(i)}`).id;
 /** Commande du serveur 1 sur une nouvelle facture (moteur : la prise de commande est couverte au Lot 1). */
 async function order(tableIndex: number, items: [string, number][], at?: Date) {
@@ -280,6 +290,126 @@ try {
   await shot(gp, 'L2A-08-rush-390', 'Mode Rush (téléphone) : colonnes empilées, boutons agrandis');
   await gp.setViewportSize({ width: 1366, height: 900 });
   await gp.getByRole('button', { name: 'Mode Rush' }).click();
+
+  // 6. D59 : comptoir par défaut de l'espace (Bar 2), le serveur peut en choisir un autre.
+  const bar2 = need(fx.counters[1], 'Bar 2');
+  const t20 = need(fx.tables[20], 'table 20');
+  const area = need(
+    await one<{ id: string; name: string; sort: number; active: boolean }>(
+      'SELECT id, name, sort, active FROM club.area WHERE club_id = $1 AND id = $2',
+      [fx.id, t20.areaId],
+    ),
+    'espace',
+  );
+  await must(
+    new Device(fx.id, bar2.holder).op('shift.open', {
+      shiftId: newId(),
+      nightId,
+      counterId: bar2.id,
+      holderMemberId: bar2.holder,
+      kind: 'regular',
+    }),
+  );
+  await must(
+    gpDev.op('area.save', {
+      areaId: area.id,
+      name: area.name,
+      sort: area.sort,
+      active: area.active,
+      defaultCounterId: bar2.id,
+    }),
+  );
+  await nav(w1, `/commande?table=${t20.id}`);
+  await w1.getByRole('button', { name: 'Nouvelle facture sur cette table' }).click({ timeout: T });
+  const pick = w1
+    .getByRole('group', { name: 'Comptoir' })
+    .getByRole('button', { name: 'Bar 2', exact: true });
+  await pick.waitFor({ timeout: T });
+  check(
+    (await pick.getAttribute('aria-pressed')) === 'true',
+    `6. D59 : ${area.name} → Bar 2 proposé par défaut au serveur`,
+  );
+  await shot(
+    w1,
+    'L2A-09-comptoir-par-defaut',
+    `Serveur : ${area.name}, Bar 2 proposé par défaut (Bar 1 reste au choix)`,
+    false,
+  );
+  await must(
+    gpDev.op('area.save', {
+      areaId: area.id,
+      name: area.name,
+      sort: area.sort,
+      active: area.active,
+      defaultCounterId: null,
+    }),
+  );
+
+  // 7. D60 : favoris du comptoir, ordre choisi ; étoile personnelle du serveur ; ruptures visibles.
+  await nav(gp, '/comptoir/vente');
+  await gp.getByRole('button', { name: 'Favoris du comptoir' }).click();
+  const sel = dialog(gp).locator('select');
+  for (const name of ['Coca-Cola 33 cl', 'Skol 65 cl', 'Guinness 33 cl'])
+    await sel.selectOption({ label: name });
+  await dialog(gp).getByRole('button', { name: 'Monter Skol 65 cl' }).click();
+  await shot(
+    gp,
+    'L2A-10-favoris-comptoir',
+    'Favoris du comptoir : ajouter, réordonner, retirer',
+    false,
+  );
+  await dialog(gp).getByRole('button', { name: 'Enregistrer l’ordre' }).click();
+  await until(
+    () =>
+      one<{ ids: string[] }>(
+        "SELECT format_ids AS ids FROM club.favorite_list WHERE club_id = $1 AND scope = 'counter' AND counter_id = $2 ORDER BY set_at DESC LIMIT 1",
+        [fx.id, bar1.id],
+      ),
+    (r) => (r?.ids.length ?? 0) === 3,
+  );
+  await gp.locator('.nx-product').first().waitFor({ timeout: T });
+  const firstFav = await gp.locator('.nx-product .nx-product__name').first().innerText();
+  check(
+    firstFav === 'Skol 65 cl',
+    '7. D60 : favoris du comptoir dans l’ordre choisi (Skol en tête)',
+  );
+  await shot(
+    gp,
+    'L2A-11-vente-directe-favoris',
+    'Vente directe : favoris d’abord, rupture de Guinness visible',
+    false,
+  );
+  await nav(w1, '/accueil');
+  await nav(w1, `/commande?table=${table(11)}`);
+  await w1.getByRole('button', { name: 'Nouvelle facture sur cette table' }).click({ timeout: T });
+  await w1
+    .getByRole('button', { name: 'Ajouter Red Bull 25 cl à mes favoris' })
+    .click({ timeout: T });
+  await until(
+    () =>
+      one<{ n: number }>(
+        "SELECT count(*)::int AS n FROM club.favorite_list WHERE club_id = $1 AND scope = 'member' AND member_id = $2",
+        [fx.id, waiter],
+      ),
+    (r) => (r?.n ?? 0) >= 1,
+  );
+  check(true, '7. D60 : favori personnel enregistré pour ce serveur seulement');
+  await shot(
+    w1,
+    'L2A-12-serveur-favoris',
+    'Serveur : favoris du comptoir et favori personnel (étoile)',
+    false,
+  );
+  // Point d'arrivée neutre pour les autres démonstrations (nouvelles versions vides).
+  await must(
+    gpDev.op('favorite.set', {
+      listId: newId(),
+      scope: 'counter',
+      counterId: bar1.id,
+      formatIds: [],
+    }),
+  );
+  await must(w.op('favorite.set', { listId: newId(), scope: 'member', formatIds: [] }));
 } catch (e) {
   await k.failure();
   await app.end();

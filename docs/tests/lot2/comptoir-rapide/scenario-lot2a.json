@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-21T15:06:27.583Z",
+  "when": "2026-12-21T15:29:39.342Z",
   "ok": true,
   "steps": [
     "Point de départ : soirée ouverte, Bar 1 ; 24 Guinness disponibles pour 28 commandées",
@@ -12,6 +12,9 @@
     "✔ 5. Rush : la plus ancienne commande en tête",
     "✔ 5. Rush : préférence retenue sur cet appareil, pour cet utilisateur seulement",
     "✔ 5. Rush : commande servie depuis sa carte, en un geste",
+    "✔ 6. D59 : Espace VIP → Bar 2 proposé par défaut au serveur",
+    "✔ 7. D60 : favoris du comptoir dans l’ordre choisi (Skol en tête)",
+    "✔ 7. D60 : favori personnel enregistré pour ce serveur seulement",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -46,6 +49,22 @@
     {
       "file": "L2A-08-rush-390.png",
       "title": "Mode Rush (téléphone) : colonnes empilées, boutons agrandis"
+    },
+    {
+      "file": "L2A-09-comptoir-par-defaut.png",
+      "title": "Serveur : Espace VIP, Bar 2 proposé par défaut (Bar 1 reste au choix)"
+    },
+    {
+      "file": "L2A-10-favoris-comptoir.png",
+      "title": "Favoris du comptoir : ajouter, réordonner, retirer"
+    },
+    {
+      "file": "L2A-11-vente-directe-favoris.png",
+      "title": "Vente directe : favoris d’abord, rupture de Guinness visible"
+    },
+    {
+      "file": "L2A-12-serveur-favoris.png",
+      "title": "Serveur : favoris du comptoir et favori personnel (étoile)"
     }
   ]
 }

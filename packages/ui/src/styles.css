@@ -3061,3 +3061,53 @@ button.nx-item:hover {
 [data-rush] .nx-qactions .nx-btn--lg {
   min-height: 64px;
 }
+
+/* D60 : favoris (étoile personnelle, éditeur du comptoir) et ruptures visibles */
+.nx-product:has(> .nx-favstar) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.nx-product[data-out] {
+  border-style: dashed;
+}
+.nx-product[data-out] .nx-product__price {
+  color: var(--nx-coral);
+}
+.nx-favstar {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid transparent;
+  border-radius: var(--nx-r-sm);
+  background: none;
+  color: var(--nx-text-muted);
+  cursor: pointer;
+}
+.nx-favstar[aria-pressed='true'] {
+  border-color: rgb(255 211 107 / 0.5);
+  color: #ffd36b;
+}
+.nx-favlist {
+  display: grid;
+  gap: var(--nx-s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-favlist li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-s2);
+  padding: var(--nx-s2) var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  font-weight: 700;
+}
+select.nx-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--nx-s3);
+  color: inherit;
+  font: inherit;
+}

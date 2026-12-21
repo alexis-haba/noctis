@@ -27,11 +27,29 @@ export async function areaSave(ctx: OpContext, p: Payload<'area.save'>): Promise
   if (same.length > 0) fail('VALIDATION', 'Un espace porte déjà ce nom');
   if (!p.active && (await openTabsOn(ctx, 'v.area_id', p.areaId)) > 0)
     fail('LINE_STATE', 'Des factures sont ouvertes dans cet espace : il reste actif');
+  if (p.defaultCounterId) {
+    const ct = await ctx.one<{ active: boolean }>(
+      'SELECT active FROM club.counter WHERE club_id = $1 AND id = $2',
+      [ctx.clubId, p.defaultCounterId],
+      'Comptoir',
+    );
+    if (!ct.active)
+      fail('VALIDATION', 'Comptoir désactivé : il ne peut pas être proposé par défaut');
+  }
   const r = await ctx.c.query<{ created: boolean }>(
-    `INSERT INTO club.area (club_id, id, name, sort, active) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (club_id, id) DO UPDATE SET name = EXCLUDED.name, sort = EXCLUDED.sort, active = EXCLUDED.active
+    `INSERT INTO club.area (club_id, id, name, sort, active, default_counter_id) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (club_id, id) DO UPDATE SET name = EXCLUDED.name, sort = EXCLUDED.sort, active = EXCLUDED.active,
+       default_counter_id = CASE WHEN $7 THEN EXCLUDED.default_counter_id ELSE club.area.default_counter_id END
      RETURNING (xmax = 0) AS created`,
-    [ctx.clubId, p.areaId, p.name, p.sort, p.active],
+    [
+      ctx.clubId,
+      p.areaId,
+      p.name,
+      p.sort,
+      p.active,
+      p.defaultCounterId ?? null,
+      p.defaultCounterId !== undefined,
+    ],
   );
   return { nightId: null, result: { areaId: p.areaId, created: r.rows[0]?.created ?? false } };
 }
@@ -98,6 +116,43 @@ export async function tableSave(ctx: OpContext, p: Payload<'table.save'>): Promi
 
 const PLACES = 's10.creer_les_magasins_et_les_frigos';
 const PRODUCTS = 's21.definir_les_doses_par_produit';
+
+/** D60 : favoris versionnés (append-only) ; la dernière version d'une portée fait foi. */
+export async function favoriteSet(
+  ctx: OpContext,
+  p: Payload<'favorite.set'>,
+): Promise<HandlerResult> {
+  if (p.scope === 'counter') {
+    // Disposition de la salle et des comptoirs (D46) : gérant principal et patron.
+    await ctx.require(KEY, {});
+    await ctx.one(
+      'SELECT 1 FROM club.counter WHERE club_id = $1 AND id = $2',
+      [ctx.clubId, p.counterId],
+      'Comptoir',
+    );
+  }
+  const known = await ctx.q(
+    'SELECT 1 FROM club.sale_format WHERE club_id = $1 AND id = ANY($2::uuid[])',
+    [ctx.clubId, p.formatIds],
+  );
+  if (known.length !== p.formatIds.length) fail('VALIDATION', 'Produit inconnu dans les favoris');
+  await ctx.c.query(
+    `INSERT INTO club.favorite_list (club_id, id, scope, counter_id, member_id, format_ids, set_by, set_at, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      ctx.clubId,
+      p.listId,
+      p.scope,
+      p.scope === 'counter' ? p.counterId : null,
+      p.scope === 'member' ? ctx.actor : null,
+      p.formatIds,
+      ctx.actor,
+      ctx.at,
+      ctx.env.id,
+    ],
+  );
+  return { nightId: null, result: { listId: p.listId, count: p.formatIds.length } };
+}
 
 async function nameTaken(
   ctx: OpContext,

@@ -59,6 +59,7 @@ import {
   formatSave,
   locationSave,
   productSave,
+  favoriteSet,
   tableSave,
 } from './handlers/config.ts';
 import { approvalGrant } from './handlers/authorization.ts';
@@ -103,6 +104,7 @@ const HANDLERS: Record<OperationType, Handler> = {
   'counter.save': counterSave,
   'location.save': locationSave,
   'product.save': productSave,
+  'favorite.set': favoriteSet,
   'format.save': formatSave,
   'sale.direct': saleDirect,
   'payment.record': paymentRecord,

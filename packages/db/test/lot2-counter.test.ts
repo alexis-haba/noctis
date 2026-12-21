@@ -326,3 +326,107 @@ describe('D56 · accepter et remettre', () => {
     expect(await lineOf(o.lineId)).toMatchObject({ status: 'refused', refused_qty: 2 });
   });
 });
+
+describe('D59 · comptoir par défaut d’un espace', () => {
+  it('le gérant principal le fixe, le garde si l’opération ne le mentionne pas, le retire avec null', async () => {
+    const areaId = newId();
+    const read = async () =>
+      (
+        await sql<{ d: string | null }>(
+          admin,
+          'SELECT default_counter_id AS d FROM club.area WHERE id = $1',
+          [areaId],
+        )
+      )[0]?.d;
+    const base = { areaId, name: 'Terrasse haute', sort: 20, active: true };
+    const bar2 = club.counters[1]!.id;
+    await ok(app, n.gp.op('area.save', { ...base, defaultCounterId: bar2 }));
+    expect(await read()).toBe(bar2);
+    await ok(app, n.gp.op('area.save', { ...base, name: 'Terrasse haute bis' }));
+    expect(await read()).toBe(bar2);
+    await ok(app, n.gp.op('area.save', { ...base, defaultCounterId: null }));
+    expect(await read()).toBeNull();
+    // Un serveur ne configure pas les espaces (droit vérifié côté serveur).
+    const w = new Device(club.id, club.waiters[10]!);
+    const r = await apply(app, w.op('area.save', { ...base, defaultCounterId: bar2 }));
+    expect(r.errorCode).toBe('RIGHT_DENIED');
+    expect(await read()).toBeNull();
+  });
+
+  it('le serveur peut commander à un autre comptoir ouvert : ce comptoir répond de ses mouvements', async () => {
+    const w = new Device(club.id, club.waiters[11]!);
+    const o = await quickOrder(app, n, w, { qty: 1, counterIndex: 2 });
+    const m2 = n.managerDevices.get(club.counters[2]!.id)!;
+    await ok(
+      app,
+      m2.op('line.serve', {
+        items: [{ lineId: o.lineId, acceptQty: 1, deliverQty: 1, deliveryId: newId() }],
+      }),
+    );
+    const [d] = await sql<{ location_id: string }>(
+      admin,
+      'SELECT location_id FROM club.line_delivery WHERE line_id = $1',
+      [o.lineId],
+    );
+    expect(d?.location_id).toBe(club.counters[2]!.shelfId);
+  });
+});
+
+describe('D60 · favoris', () => {
+  it('favoris du comptoir versionnés (réordonner = nouvelle version), réservés à qui configure la salle', async () => {
+    const counterId = club.counters[0]!.id;
+    const [a, b] = [product(club, 'skol').formatId, product(club, 'coca').formatId];
+    const w = new Device(club.id, club.waiters[12]!);
+    const denied = await apply(
+      app,
+      w.op('favorite.set', { listId: newId(), scope: 'counter', counterId, formatIds: [a] }),
+    );
+    expect(denied.errorCode).toBe('RIGHT_DENIED');
+    await ok(
+      app,
+      n.gp.op('favorite.set', { listId: newId(), scope: 'counter', counterId, formatIds: [a, b] }),
+    );
+    await ok(
+      app,
+      n.gp.op('favorite.set', { listId: newId(), scope: 'counter', counterId, formatIds: [b, a] }),
+    );
+    const rows = await sql<{ format_ids: string[] }>(
+      admin,
+      `SELECT format_ids FROM club.favorite_list WHERE club_id = $1 AND scope = 'counter' AND counter_id = $2
+        ORDER BY set_at DESC, id DESC`,
+      [club.id, counterId],
+    );
+    expect(rows[0]?.format_ids).toEqual([b, a]);
+    expect(rows.length).toBeGreaterThanOrEqual(2); // l'historique reste lisible
+    // Append-only : une version ne se modifie pas.
+    await expect(
+      admin.query('UPDATE club.favorite_list SET format_ids = $2 WHERE club_id = $1', [
+        club.id,
+        [a],
+      ]),
+    ).rejects.toThrow();
+  });
+
+  it('favoris personnels : chaque serveur n’écrit que sa propre liste ; double et format inconnu refusés', async () => {
+    const waiterId = club.waiters[12]!;
+    const w = new Device(club.id, waiterId);
+    const a = product(club, 'guinness').formatId;
+    await ok(app, w.op('favorite.set', { listId: newId(), scope: 'member', formatIds: [a] }));
+    const [row] = await sql<{ member_id: string }>(
+      admin,
+      "SELECT member_id FROM club.favorite_list WHERE club_id = $1 AND scope = 'member' AND set_by = $2",
+      [club.id, waiterId],
+    );
+    expect(row?.member_id).toBe(waiterId);
+    const dup = await apply(
+      app,
+      w.op('favorite.set', { listId: newId(), scope: 'member', formatIds: [a, a] }),
+    );
+    expect(dup.errorCode).toBe('VALIDATION');
+    const unknown = await apply(
+      app,
+      w.op('favorite.set', { listId: newId(), scope: 'member', formatIds: [newId()] }),
+    );
+    expect(unknown.errorCode).toBe('VALIDATION');
+  });
+});

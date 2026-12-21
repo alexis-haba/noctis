@@ -26,6 +26,7 @@ const PATHS = {
   arrowRight: 'M4 12h15.5 M13.5 6l6 6-6 6',
   arrowLeft: 'M20 12H4.5 M10.5 6l-6 6 6 6',
   chevronDown: 'M6 9.5l6 6 6-6',
+  chevronUp: 'M6 14.5l6-6 6 6',
   chevronRight: 'M9.5 6l6 6-6 6',
   headset:
     'M4 14v-2a8 8 0 0 1 16 0v2 M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.5Z M20 14h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5Z',
