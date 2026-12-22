@@ -240,7 +240,7 @@ try {
     (r) => r?.delivered_qty === 8,
   );
   check(
-    l2?.refused_qty === 4 && (l2.refuse_reason ?? '').includes('Rupture'),
+    l2?.refused_qty === 4 && (l2.refuse_reason ?? '').startsWith('Stock insuffisant au'),
     `2. 8 remises, 4 refusées avec motif (« ${l2?.refuse_reason ?? ''} »)`,
   );
 

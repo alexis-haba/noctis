@@ -40,6 +40,11 @@ export function QtyFacts({ line }: { line: ServiceLine }) {
 }
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n > 1 ? many : one}`;
+/** Motif du manque : « rupture » seulement s'il ne reste rien ; sinon « stock insuffisant » et le disponible. */
+const shortReason = (counter: string, free: number) =>
+  free <= 0
+    ? `Rupture au ${counter}`
+    : `Stock insuffisant au ${counter} : ${plural(free, 'disponible', 'disponibles')}`;
 
 // ------------------------------------------------------------------ mode Rush (D57)
 
@@ -223,11 +228,7 @@ export function OrderActions({ order, lines, compact }: Props) {
     setQtys(init);
     setNow(init);
     const s = short[0];
-    setReason(
-      s
-        ? `Rupture au ${counterName} : ${plural(avail.get(s.lineId) ?? 0, 'disponible', 'disponibles')}`
-        : '',
-    );
+    setReason(s ? shortReason(counterName, avail.get(s.lineId) ?? 0) : '');
     setDialog('serve');
   }
   /** Quantité servable par ligne : le disponible (en ligne), sinon tout le reste ouvert. */
@@ -255,7 +256,7 @@ export function OrderActions({ order, lines, compact }: Props) {
             ...(q > 0 ? { deliveryId: uuidv7() } : {}),
             ...(q < openQty(l)
               ? {
-                  restReason: `Rupture au ${counterName} : ${plural(q, 'disponible', 'disponibles')}`,
+                  restReason: shortReason(counterName, q),
                 }
               : {}),
           };
@@ -620,7 +621,11 @@ export function AgePill({ at, now }: { at: string; now: number }) {
   return (
     <span className="nx-age" data-late={m >= 10 || undefined}>
       <Icon name="clock" size={14} />
-      {m < 1 ? 'à l’instant' : `${String(m)} min`}
+      {m < 1
+        ? 'à l’instant'
+        : m < 60
+          ? `${String(m)} min`
+          : `${String(Math.floor(m / 60))} h ${String(m % 60).padStart(2, '0')}`}
     </span>
   );
 }
@@ -718,6 +723,7 @@ export function RushBoard({
   onCancel,
   watch,
   collapse = false,
+  more = [],
 }: {
   newOrders: { o: ServiceOrder; lines: ServiceLine[] }[];
   toDeliver: { o: ServiceOrder; lines: ServiceLine[] }[];
@@ -727,6 +733,8 @@ export function RushBoard({
   watch?: ReactNode;
   /** Hors Rush (planche 01) : seule la plus ancienne nouvelle est dépliée. En Rush, tout reste à un geste. */
   collapse?: boolean;
+  /** Téléphone : autres vues du comptoir dans la même rangée d'onglets (aucune double rangée). */
+  more?: { value: string; label: string; count?: number; alert?: boolean; onSelect: () => void }[];
 }) {
   const now = useNow();
   const narrow = useMedia('(max-width: 1099px)');
@@ -822,7 +830,11 @@ export function RushBoard({
         <Chips
           label="Files du mode Rush"
           value={tab}
-          onChange={setTab}
+          onChange={(v) => {
+            const extra = more.find((m) => m.value === v);
+            if (extra) extra.onSelect();
+            else setTab(v as typeof tab);
+          }}
           items={[
             { value: 'new', label: 'Nouvelles', count: newOrders.length, alert: flash },
             { value: 'deliver', label: 'À remettre', count: toDeliver.length },
@@ -833,6 +845,12 @@ export function RushBoard({
               alert: cancels.length > 0,
             },
             ...(watch ? [{ value: 'watch' as const, label: 'À surveiller' }] : []),
+            ...more.map((m) => ({
+              value: m.value,
+              label: m.label,
+              count: m.count ?? 0,
+              alert: m.alert ?? false,
+            })),
           ]}
         />
         {tab === 'watch' ? watchCol : cols[tab]()}

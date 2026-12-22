@@ -187,6 +187,28 @@ describe('vue de service', () => {
     expect(ws).toMatchObject({ orders: 1, billedFg: 40_000 });
     expect(o.supervision?.transfersPending).toBe(0);
   });
+
+  it('accepté non remis : prévisionnel, jamais compté dans les ventes ni le reste à encaisser servi', async () => {
+    const g = await snap(gp);
+    const cocaLine = g.lines.find((l) => l.tabId === tab2)!;
+    await send(
+      gp,
+      gpDev.op('line.decide', { decisions: [{ lineId: cocaLine.lineId, accept: true }] }),
+    );
+    const o = await snap(owner);
+    const sup = o.supervision!;
+    // Recoupement indépendant : ventes du registre = boissons remises recalculées depuis les lignes.
+    expect(sup.servedFg).toBe(sup.salesFg);
+    expect(sup.salesFg).toBe(40_000);
+    expect(sup.servedDueFg).toBe(0);
+    expect(sup.reservedFg).toBe(cocaLine.unitPriceFg * cocaLine.qty);
+    const c = sup.counters.find((x) => x.counterId === counter.id)!;
+    expect(c).toMatchObject({ salesFg: 40_000, servedDueFg: 0, reservedFg: sup.reservedFg });
+    // Le reste dû total garde l'ancienne définition (servi + réservé) : jamais affiché comme « à encaisser ».
+    expect(c.dueFg).toBe(c.servedDueFg + c.reservedFg);
+    const gp2 = await snap(gp);
+    expect(gp2.myCounter).toMatchObject({ toCollectFg: 0, reservedFg: sup.reservedFg });
+  });
 });
 
 describe('réveil des appareils', () => {

@@ -20,6 +20,7 @@ import {
   newId,
   type ApplyResult,
 } from '@noctis/db';
+import { setStockLevels } from './stock-levels.ts';
 
 const fx = buildFixtures();
 const c = fx.clubs.prestige;
@@ -103,29 +104,22 @@ const [bar1, bar2, bar3] = c.counters as [
   (typeof c.counters)[0],
 ];
 
-// Réassort de chaque comptoir (réception de stock par le titulaire) : les démonstrations répétées sur la base
-// de développement ne doivent pas laisser les étagères vides. Niveau visé : 40 unités par produit.
-for (const counter of c.counters) {
-  const lines: { productId: string; qty: number; unitCostFg: number }[] = [];
-  for (const p of c.products) {
-    const r = await admin.query<{ free: number }>(
-      `SELECT coalesce(sum(b.balance), 0)::int AS free FROM club.ledger_balance b
-         JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
-        WHERE b.club_id = $1 AND a.kind = 'stock_free' AND a.location_id = $2 AND a.product_id = $3`,
-      [c.id, counter.shelfId, p.id],
-    );
-    const missing = 40 - (r.rows[0]?.free ?? 0);
-    if (missing > 0) lines.push({ productId: p.id, qty: missing, unitCostFg: p.unitCostFg });
-  }
-  if (lines.length)
-    await must(
-      dev(counter.holder).op(
-        'stock.receive',
-        { receiptId: newId(), locationId: counter.shelfId, lines },
-        { at: at(3) },
-      ),
-    );
-}
+// Stock de départ EXACT de chaque comptoir (isolation des démonstrations) : 24 unités disponibles par
+// produit, 3 Moët au Bar 3 (les dernières, réservées à l'étape 8). Rejouer la vitrine donne toujours les
+// mêmes chiffres, et les autres scénarios fixent eux-mêmes leur propre stock (stock-levels.ts).
+for (const counter of c.counters)
+  await setStockLevels(
+    admin,
+    must,
+    c.id,
+    counter.shelfId,
+    counter.holder,
+    c.products.map((p) => ({
+      productId: p.id,
+      qty: counter === c.counters[2] && p.id === product('moet').id ? 3 : 24,
+      unitCostFg: p.unitCostFg,
+    })),
+  );
 
 // Chaque espace a ses tables ordinaires et VIP (D46) : une table VIP en terrasse, créée une fois.
 const terrasse = c.areas.find((x) => x.name === 'Terrasse');

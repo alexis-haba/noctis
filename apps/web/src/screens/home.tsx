@@ -108,6 +108,7 @@ export function AppShell({
   title,
   hero,
   rush = false,
+  heroPhone = true,
 }: {
   children: ReactNode;
   title: string;
@@ -115,6 +116,8 @@ export function AppShell({
   hero?: ReactNode;
   /** Interrupteur du mode Rush dans la barre supérieure (comptoir). */
   rush?: boolean;
+  /** Bandeau masqué sur téléphone : les commandes d'abord (comptoir). */
+  heroPhone?: boolean;
 }) {
   const s = useSession();
   const online = useOnline();
@@ -146,7 +149,11 @@ export function AppShell({
   const groups = s.platform
     ? [{ title: 'Plateforme', items: platform }]
     : plan.groups.map((g) => ({ ...g, items: g.items.map(counted) }));
-  const nav = s.platform ? platform : plan.phone.map(counted);
+  // Téléphone : libellés courts dans la barre du bas (cinq entrées sur 320 px).
+  const SHORT: Record<string, string> = { '#/plateforme': 'Clubs' };
+  const nav = s.platform
+    ? platform.map((e) => ({ ...e, label: SHORT[e.href] ?? e.label }))
+    : plan.phone.map(counted);
   return (
     <div className="nx-shell">
       <Sidebar
@@ -168,7 +175,9 @@ export function AppShell({
       <div className="nx-main">
         <TopBar title={s.platform ? 'Plateforme NOCTIS' : title} rush={rush} />
         <main className="nx-page nx-page--wide nx-screen" data-dir={dir} key={path}>
-          {hero && !s.platform && <HeroBanner action={hero === true ? undefined : hero} />}
+          {hero && !s.platform && (
+            <HeroBanner action={hero === true ? undefined : hero} phone={heroPhone} />
+          )}
           {hero && s.platform && (
             <HeroBanner
               eyebrow="Plateforme NOCTIS"
@@ -679,7 +688,7 @@ export function PlatformScreen() {
     securite: 'Sécurité',
   }[section];
   return (
-    <AppShell title={title} hero>
+    <AppShell title={title} hero={section === 'clubs'}>
       {!policy && !error && (
         <div className="nx-stack">
           <Skeleton />

@@ -93,3 +93,61 @@ export function changeDue(dueFg: Fg, receivedFg: Fg): Fg {
   if (receivedFg < dueFg) throw new MoneyError('Montant reçu insuffisant');
   return fg(receivedFg - dueFg);
 }
+
+/** Ligne avec la quantité déjà remise (sortie de stock, D16). */
+export type ServedLine = BillLine & { deliveredQty: number };
+
+/**
+ * Position d'argent d'un ensemble de lignes (comptoir, établissement), sans jamais mélanger :
+ * - servedFg : boissons remises (doit égaler les ventes du registre) ;
+ * - servedDueFg : reste à encaisser sur ce qui est servi (les règlements s'imputent d'abord sur le servi) ;
+ * - reservedFg : accepté, pas encore remis (prévisionnel ; stock réservé, aucune vente) ;
+ * - pendingFg : en attente de décision du comptoir (prévisionnel) ;
+ * - paidFg / creditedFg : réglé et porté en crédit sur les lignes facturables.
+ * Identité : servedDueFg + reservedDueFg = dueFg de tabTotals.
+ */
+export interface MoneyPosition {
+  servedFg: Fg;
+  servedDueFg: Fg;
+  reservedFg: Fg;
+  reservedDueFg: Fg;
+  pendingFg: Fg;
+  paidFg: Fg;
+  creditedFg: Fg;
+}
+
+export function moneyPosition(lines: readonly ServedLine[]): MoneyPosition {
+  let served = 0;
+  let servedDue = 0;
+  let reserved = 0;
+  let reservedDue = 0;
+  let pending = 0;
+  let paid = 0;
+  let credited = 0;
+  for (const l of lines) {
+    if (l.status === 'pending') {
+      pending += lineNet(l);
+      continue;
+    }
+    if (!billable(l)) continue;
+    const unit = l.unitPriceFg - l.unitDiscountFg;
+    const net = lineNet(l);
+    const s = Math.min(net, l.deliveredQty * unit);
+    const settled = l.paidFg + l.creditedFg;
+    served += s;
+    reserved += net - s;
+    servedDue += Math.max(0, s - settled);
+    reservedDue += lineDue(l) - Math.max(0, s - settled);
+    paid += l.paidFg;
+    credited += l.creditedFg;
+  }
+  return {
+    servedFg: fg(served),
+    servedDueFg: fg(servedDue),
+    reservedFg: fg(reserved),
+    reservedDueFg: fg(reservedDue),
+    pendingFg: fg(pending),
+    paidFg: fg(paid),
+    creditedFg: fg(credited),
+  };
+}

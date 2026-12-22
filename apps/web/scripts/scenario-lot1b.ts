@@ -20,7 +20,15 @@
 //
 // Prérequis : pnpm demo:setup, pnpm api:start, pnpm demo:web.
 // Usage : node apps/web/scripts/scenario-lot1b.ts [dossier de sortie]
-import { applyOperation, appUrl, buildFixtures, createPool, Device, newId } from '@noctis/db';
+import {
+  applyOperation,
+  appUrl,
+  buildFixtures,
+  createPool,
+  Device,
+  type ApplyResult,
+} from '@noctis/db';
+import { setStockLevels, stockOf } from './stock-levels.ts';
 import type { OperationEnvelope } from '@noctis/domain';
 import { join, resolve } from 'node:path';
 import { ROOT, startKit, T } from './demo-kit.ts';
@@ -61,40 +69,33 @@ const product = (key: string) =>
     [fx.id],
   );
   for (const n of running.rows) await must(gp.op('night.end_service', { nightId: n.id }));
-  const free = async (shelf: string, productId: string) =>
-    Number(
-      (
-        await one<{ s: string }>(
-          `SELECT coalesce(sum(b.balance), 0)::bigint AS s FROM club.ledger_account a
-             JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
-            WHERE a.club_id = $1 AND a.kind = 'stock_free' AND a.location_id = $2 AND a.product_id = $3`,
-          [fx.id, shelf, productId],
-        )
-      )?.s ?? 0,
-    );
-  // Entrée simple (S57) par le gérant affecté au comptoir.
-  const topUp = async (shelf: string, key: string, want: number) => {
-    const holder = need(
-      fx.counters.find((c) => c.shelfId === shelf),
-      shelf,
-    ).holder;
-    const p = product(key);
-    const have = await free(shelf, p.id);
-    if (have < want)
-      await must(
-        new Device(fx.id, holder).op('stock.receive', {
-          receiptId: newId(),
-          locationId: shelf,
-          lines: [{ productId: p.id, qty: want - have, unitCostFg: p.unitCostFg }],
-        }),
-      );
-    return Math.max(have, want);
+  // Stock DISPONIBLE exact (isolation : la vitrine ou un autre scénario ne change rien au déroulé) ;
+  // complément par entrée (S57) ou inventaire ponctuel tracé (S59), par le gérant affecté au comptoir.
+  const apply = async (op: OperationEnvelope) => {
+    await must(op);
+    return { status: 'applied' } as ApplyResult;
   };
-  const h1 = await topUp(bar1.shelfId, 'hennessy', 2);
-  await topUp(bar2.shelfId, 'hennessy', 4);
-  await topUp(bar2.shelfId, 'moet', 1);
-  for (const c of fx.counters)
-    for (const key of ['skol', 'guinness', 'redbull', 'coca']) await topUp(c.shelfId, key, 24);
+  const exact = (shelf: string, levels: [string, number][]) =>
+    setStockLevels(
+      k.db,
+      apply,
+      fx.id,
+      shelf,
+      need(
+        fx.counters.find((c) => c.shelfId === shelf),
+        shelf,
+      ).holder,
+      levels.map(([key, qty]) => ({
+        productId: product(key).id,
+        qty,
+        unitCostFg: product(key).unitCostFg,
+      })),
+    );
+  const common: [string, number][] = ['skol', 'guinness', 'redbull', 'coca'].map((x) => [x, 24]);
+  await exact(bar1.shelfId, [['hennessy', 2], ...common]);
+  await exact(bar2.shelfId, [['hennessy', 4], ['moet', 2], ...common]);
+  await exact(need(fx.counters[2], 'Bar 3').shelfId, common);
+  const h1 = (await stockOf(k.db, fx.id, bar1.shelfId, product('hennessy').id)).free;
   await app.end();
   log(
     `Point de départ : soirée précédente terminée, stock vérifié (Hennessy au Bar 1 : ${String(h1)})`,

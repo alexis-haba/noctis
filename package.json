@@ -65,7 +65,8 @@
     "demo:indigo": "node apps/web/scripts/capture-indigo.ts",
     "demo:team": "node apps/web/scripts/demo-team.ts",
     "demo:lists": "node apps/web/scripts/capture-lists.ts",
-    "demo:indigo:galerie": "node apps/web/scripts/gallery-indigo.ts"
+    "demo:indigo:galerie": "node apps/web/scripts/gallery-indigo.ts",
+    "demo:rapprochement": "node apps/web/scripts/reconcile.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

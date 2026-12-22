@@ -13,11 +13,76 @@ const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= join(ROOT, '.local/playwright');
 const { chromium } = await import('playwright-core');
 // « essai [rôle] » : contrôle pendant le développement, hors docs (ex. essai 2 pour le gérant de comptoir).
-const PHASE =
-  process.argv[2] === 'avant' ? 'avant' : process.argv[2] === 'essai' ? 'essai' : 'apres';
-const ONLY = PHASE === 'essai' ? (process.argv[3] ?? '') : '';
+// « audit [rôle] » : huit largeurs, montants portés à plusieurs milliards, défauts relevés automatiquement.
+// « apres2 » : galerie des corrections (deuxième passe).
+const ARG = process.argv[2] ?? 'apres';
+const PHASE = ['avant', 'essai', 'audit', 'apres2'].includes(ARG) ? ARG : 'apres';
+const ONLY = PHASE === 'essai' || PHASE === 'audit' ? (process.argv[3] ?? '') : '';
 const OUT =
-  PHASE === 'essai' ? join(ROOT, '.local/indigo-essai') : join(ROOT, 'docs/tests/indigo', PHASE);
+  PHASE === 'essai'
+    ? join(ROOT, '.local/indigo-essai')
+    : PHASE === 'audit'
+      ? join(ROOT, 'docs/tests/indigo/audit')
+      : join(ROOT, 'docs/tests/indigo', PHASE);
+const AUDIT_WIDTHS = [320, 390, 430, 768, 1024, 1366, 1440, 1920];
+const problems: { screen: string; width: number; issues: string[] }[] = [];
+
+/** Montants gonflés (9 876 543 210 FG) puis relevé : débordement de page, texte tronqué, action hors écran. */
+async function audit(page: Page, screen: string, width: number) {
+  await settle(page);
+  const issues = await page.evaluate(() => {
+    const big = '9\u202f876\u202f543\u202f210\u00a0FG'; // format réel : espaces insécables
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const nodes: Text[] = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+    for (const t of nodes)
+      if (/\d[\d\s\u202f\u00a0]*\s?FG/.test(t.data))
+        t.data = t.data.replace(/-?\d[\d\s\u202f\u00a0]*\s?FG/g, big);
+    const out: string[] = [];
+    const vw = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > vw + 1)
+      out.push(
+        `page plus large que l'écran (${String(document.documentElement.scrollWidth)} > ${String(vw)})`,
+      );
+    const label = (e: Element) =>
+      `${e.tagName.toLowerCase()}.${[...e.classList].slice(0, 2).join('.')} « ${e.textContent.trim().slice(0, 40)} » dans ${e.parentElement?.className.split(' ')[0] ?? ''}`;
+    const seen = new Set<string>();
+    for (const e of document.querySelectorAll<HTMLElement>(
+      'button, a, .nx-num, .nx-stat__value, .nx-badge, .nx-chips button, h1, h2, h3, th, td',
+    )) {
+      const r = e.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const st = getComputedStyle(e);
+      if (st.visibility === 'hidden') continue;
+      // Débordement horizontal d'un défileur volontaire (rangées d'onglets) : toléré.
+      const scroller = e.closest('.nx-chips, .nx-table-wrap, [data-scroll]');
+      let msg = '';
+      if (!scroller && (r.right > vw + 1 || r.left < -1)) msg = 'hors écran';
+      else if (
+        e.scrollWidth > e.clientWidth + 1 &&
+        st.overflow !== 'visible' &&
+        st.textOverflow === 'ellipsis'
+      )
+        msg = 'texte coupé (points de suspension)';
+      else if (e.scrollWidth > e.clientWidth + 2 && !scroller && st.overflowX === 'hidden')
+        msg = 'texte rogné';
+      if (msg) {
+        const k = `${msg} ${label(e)}`;
+        if (!seen.has(k)) {
+          seen.add(k);
+          out.push(k);
+        }
+      }
+    }
+    return out.slice(0, 12);
+  });
+  if (issues.length) {
+    problems.push({ screen, width, issues });
+    mkdirSync(join(OUT, currentRole), { recursive: true });
+    await page.screenshot({ path: join(OUT, currentRole, `${screen}-${String(width)}.png`) });
+    console.info(`  ⚠ ${currentRole}/${screen} @${String(width)} : ${issues.join(' | ')}`);
+  }
+}
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const BASE = 'https://127.0.0.1:5180';
@@ -167,6 +232,23 @@ async function role(
   currentRole = folder;
   if (key === 'superAdmin') await signInStaff(page, acc(key));
   else await signIn(page, acc(key), club);
+  if (PHASE === 'audit') {
+    for (const s of screens)
+      for (const w of AUDIT_WIDTHS) {
+        try {
+          await page.setViewportSize({ width: w, height: w < 800 ? 844 : 900 });
+          await s.go(page);
+          await audit(page, s.id, w);
+        } catch (e) {
+          console.info(
+            `  ✘ ${folder}/${s.id}@${String(w)} : ${(e as Error).message.split('\n')[0] ?? ''}`,
+          );
+          await page.keyboard.press('Escape').catch(() => undefined);
+        }
+      }
+    await ctx.close();
+    return;
+  }
   for (const s of screens) {
     for (const format of Object.keys(FORMATS) as Format[]) {
       try {
@@ -256,6 +338,10 @@ await role('5-super-admin', 'superAdmin', '', [
 ]);
 
 await browser.close();
+if (PHASE === 'audit') {
+  writeFileSync(join(OUT, 'audit.json'), `${JSON.stringify(problems, null, 2)}\n`);
+  console.info(`\nAudit : ${String(problems.length)} écran(s) × largeur avec défaut.`);
+}
 writeFileSync(
   join(OUT, 'captures.json'),
   JSON.stringify({ phase: PHASE, when: new Date().toISOString(), shots }, null, 2),

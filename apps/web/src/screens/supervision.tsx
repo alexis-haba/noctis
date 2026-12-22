@@ -62,7 +62,6 @@ function Supervision() {
   // arrivent en tête de la première page.
   const shown = pageOf(orders, page, size);
   const current = orders.find((o) => o.id === sel) ?? shown[0] ?? null;
-  const reviews = snap.transfers.filter((t) => t.status === 'to_review');
   return (
     <div className="nx-stack nx-stack--lg">
       {/* Planche 11 : titre, état provisoire et heure de lecture du serveur sur une ligne. */}
@@ -92,20 +91,35 @@ function Supervision() {
           value={fgText(sup?.heldByWaitersFg ?? 0)}
           icon="coins"
           tone="pending"
-          hint={sup?.inTransitFg ? `${fgText(sup.inTransitFg)} en transit` : undefined}
-        />
-        <Stat
-          label="Reste client"
-          value={fgText((sup?.counters ?? []).reduce((a, c) => a + c.dueFg, 0))}
-          icon="receipt"
-          tone="pending"
           hint={
-            sup?.cashVarianceFg
-              ? `Écarts de caisse ${fgText(sup.cashVarianceFg)} · ${count(reviews.length, 'remise à examiner', 'remises à examiner')}`
+            sup?.inTransitFg
+              ? `Sans le transit : ${fgText(sup.inTransitFg)} remis, pas encore compté`
               : undefined
           }
         />
+        <Stat
+          label="Reste à encaisser"
+          value={fgText(sup?.servedDueFg ?? 0)}
+          icon="receipt"
+          tone="pending"
+          hint="Sur les boissons servies"
+        />
       </div>
+      {/* Prévisionnel : jamais additionné aux ventes ni au reste à encaisser. */}
+      {sup && (sup.reservedFg > 0 || sup.pendingFg > 0 || sup.creditedFg > 0) && (
+        <p className="nx-forecast" data-summary="forecast">
+          <span>Prévisionnel :</span>
+          {sup.reservedFg > 0 && <span>accepté non remis {fgText(sup.reservedFg)}</span>}
+          {sup.pendingFg > 0 && <span>en attente du comptoir {fgText(sup.pendingFg)}</span>}
+          {sup.creditedFg > 0 && <span>crédits clients {fgText(sup.creditedFg)}</span>}
+        </p>
+      )}
+      {sup && sup.servedFg !== sup.salesFg && (
+        <Banner tone="error" title="Contrôle des ventes en écart">
+          Registre : {fgText(sup.salesFg)} · boissons remises : {fgText(sup.servedFg)}. Signalez-le
+          au support.
+        </Banner>
+      )}
       <div className="nx-row nx-row--wrap" style={{ gap: 10 }}>
         <Badge tone="pending" icon="clock">
           {count(
@@ -526,7 +540,7 @@ function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab)
                   <Icon name="coins" />
                   <span>
                     <strong>En transit</strong>
-                    <span className="nx-subtle">Inclus dans le montant détenu</span>
+                    <span className="nx-subtle">Remis par les serveurs, pas encore compté</span>
                   </span>
                   <strong className="nx-num">{fgText(sup.inTransitFg)}</strong>
                   <Icon name="chevronRight" />
@@ -592,7 +606,11 @@ function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab)
                   subtitle={[
                     `Ventes ${fgText(c.salesFg)}`,
                     `en caisse ${fgText(c.drawerFg)}`,
-                    c.dueFg > 0 ? `reste dû ${fgText(c.dueFg)}` : 'rien à encaisser',
+                    c.servedDueFg > 0
+                      ? `à encaisser ${fgText(c.servedDueFg)}`
+                      : 'rien à encaisser sur le servi',
+                    c.reservedFg > 0 ? `réservé ${fgText(c.reservedFg)} (non remis)` : '',
+                    c.pendingFg > 0 ? `en attente ${fgText(c.pendingFg)}` : '',
                     c.pendingLines
                       ? count(c.pendingLines, 'ligne en attente', 'lignes en attente')
                       : '',

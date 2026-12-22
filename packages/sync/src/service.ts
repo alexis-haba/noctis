@@ -213,15 +213,30 @@ export interface CounterSummary {
   salesFg: number;
   /** Espèces dans la caisse du poste en cours. */
   drawerFg: number;
-  /** Reste dû sur les boissons de ce comptoir. */
+  /** Reste dû total sur les boissons de ce comptoir (servi + réservé). */
   dueFg: number;
+  /** Reste à encaisser sur les boissons déjà remises. */
+  servedDueFg: number;
+  /** Accepté, pas encore remis : prévisionnel (stock réservé, aucune vente). */
+  reservedFg: number;
+  /** En attente de décision du comptoir : prévisionnel. */
+  pendingFg: number;
   pendingLines: number;
   refusedLines: number;
   cancelledUnits: number;
 }
 
 export interface Supervision {
+  /** Ventes du registre (boissons remises). */
   salesFg: number;
+  /** Contrôle indépendant : boissons remises recalculées depuis les lignes (doit égaler salesFg). */
+  servedFg: number;
+  /** Reste à encaisser sur le servi ; réservé et en attente restent prévisionnels. */
+  servedDueFg: number;
+  reservedFg: number;
+  pendingFg: number;
+  /** Crédits clients accordés sur la soirée (dettes). */
+  creditedFg: number;
   drawersFg: number;
   heldByWaitersFg: number;
   inTransitFg: number;
@@ -282,7 +297,8 @@ export interface ServiceSnapshot {
   position: { heldFg: number; inTransitFg: number } | null;
   supervision: Supervision | null;
   /** Gérant à son comptoir : ventes du comptoir, espèces de sa caisse, reste à encaisser (maquette 091). */
-  myCounter: { salesFg: number; drawerFg: number; toCollectFg: number } | null;
+  /** toCollectFg : reste à encaisser sur le servi ; reservedFg : accepté non remis (prévisionnel). */
+  myCounter: { salesFg: number; drawerFg: number; toCollectFg: number; reservedFg: number } | null;
   /** Équipe active (nom et rôle) : supervision et comptoir seulement. */
   staff: { memberId: string; name: string; role: Role }[];
   /** D34 : demandes d'accord reçues ou envoyées (24 h), et responsables habilités par droit. */

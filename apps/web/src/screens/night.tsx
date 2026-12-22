@@ -26,7 +26,7 @@ import { useSync } from '../lib/sync.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
 import { ColleagueTab, ShareRequests } from './share.tsx';
-import type { ServiceSnapshot } from '@noctis/sync/service';
+import type { ServiceSnapshot, Supervision } from '@noctis/sync/service';
 import { useOnline } from '../lib/online.ts';
 import { NightInstructions } from './instructions.tsx';
 import { count, firstName, greeting } from '../lib/text.ts';
@@ -163,24 +163,7 @@ function HomeBody() {
 
       {n && (role === 'manager' || role === 'head_manager') && <CounterEntry />}
 
-      {n && snap.caps.supervise && (
-        <Card title="Supervision">
-          <div className="nx-stats">
-            <Stat label="Ventes" value={fgText(snap.supervision?.salesFg ?? 0)} icon="cart" />
-            <Stat
-              label="Encaissé en caisse"
-              value={fgText(snap.supervision?.drawersFg ?? 0)}
-              icon="register"
-              tone="positive"
-            />
-          </div>
-          <div className="nx-actions" style={{ marginTop: 16 }}>
-            <Button variant="secondary" block icon="grid" onClick={() => go('/supervision')}>
-              Suivi de la soirée
-            </Button>
-          </div>
-        </Card>
-      )}
+      {n && snap.caps.supervise && snap.supervision && <Essentials sup={snap.supervision} />}
 
       <nav className="nx-quicklinks nx-home__wide" aria-label="Envois et QR">
         <Button variant="ghost" icon="clipboard" onClick={() => go('/memo')}>
@@ -629,6 +612,63 @@ function PlannedEnd({ canEdit }: { canEdit: boolean }) {
           placeholder="06:00"
         />
       </ConfirmDialog>
+    </Card>
+  );
+}
+
+/**
+ * Accueil du patron et du gérant principal : l'essentiel de la soirée en un regard, puis ce qui demande
+ * une décision. Mêmes montants que la synthèse (registre et position des lignes), jamais recalculés ici.
+ */
+function Essentials({ sup }: { sup: Supervision }) {
+  const toReview = sup.transfersToReview + (sup.cashVarianceFg !== 0 ? 1 : 0);
+  return (
+    <Card className="nx-home__wide" title="L’essentiel de la soirée">
+      <div className="nx-stats nx-stats--4">
+        <Stat label="Ventes servies" value={fgText(sup.salesFg)} icon="cart" />
+        <Stat
+          label="Encaissé en caisse"
+          value={fgText(sup.drawersFg)}
+          icon="register"
+          tone="positive"
+        />
+        <Stat
+          label="Reste à encaisser"
+          value={fgText(sup.servedDueFg)}
+          icon="clock"
+          tone={sup.servedDueFg > 0 ? 'pending' : undefined}
+          hint="Sur les boissons servies"
+        />
+        <Stat
+          label="Écart de remise"
+          value={fgText(sup.cashVarianceFg)}
+          icon="alert"
+          tone={sup.cashVarianceFg !== 0 ? 'negative' : undefined}
+          hint={sup.inTransitFg > 0 ? `${fgText(sup.inTransitFg)} pas encore compté` : undefined}
+        />
+      </div>
+      <p className="nx-subtle" style={{ marginTop: 12 }}>
+        {count(sup.occupiedTables, 'table occupée', 'tables occupées')} ·{' '}
+        {count(sup.openTabs, 'facture ouverte', 'factures ouvertes')} ·{' '}
+        {count(sup.pendingLines, 'article en attente', 'articles en attente')} du comptoir
+      </p>
+      {toReview > 0 && (
+        <Banner tone="pending" title="À examiner" icon="alert">
+          {count(
+            sup.transfersToReview,
+            'remise d’argent avec écart',
+            'remises d’argent avec écart',
+          )}
+          {sup.transfersPending > 0
+            ? ` · ${count(sup.transfersPending, 'remise à compter', 'remises à compter')}`
+            : ''}
+        </Banner>
+      )}
+      <div className="nx-actions" style={{ marginTop: 16 }}>
+        <Button block icon="grid" onClick={() => go('/supervision')}>
+          Synthèse de la soirée
+        </Button>
+      </div>
     </Card>
   );
 }

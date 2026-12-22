@@ -638,6 +638,7 @@ button.nx-item:hover {
   font-size: var(--nx-fs-lg);
   line-height: 1.25;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 .nx-item__sub {
   color: var(--nx-text-muted);
@@ -2422,6 +2423,7 @@ button.nx-item:hover {
 .nx-sidebar__who strong,
 .nx-sidebar__who span {
   overflow-wrap: anywhere;
+  white-space: normal;
   line-height: 1.25;
 }
 
@@ -4378,4 +4380,212 @@ button.nx-place {
   font: inherit;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.nx-forecast {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-s2) var(--nx-s4);
+  margin: 0;
+  color: var(--nx-text-muted);
+  font-size: var(--nx-fs-sm);
+}
+.nx-forecast > span:first-child {
+  font-weight: 700;
+}
+/* Comptoir sur téléphone : indicateurs repliés derrière une ligne de synthèse. */
+.nx-statsfold {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nx-s3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--nx-s2) var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-850);
+  color: inherit;
+  font: inherit;
+  font-size: var(--nx-fs-sm);
+  cursor: pointer;
+}
+@media (max-width: 899px) {
+  .nx-statsfold.nx-show-phone {
+    display: flex;
+  }
+  .nx-stats--4[data-folded] {
+    display: none;
+  }
+  .nx-counter-head .nx-eyebrow {
+    font-size: 0.7rem;
+  }
+}
+@media (max-width: 899px) {
+  .nx-counter-head {
+    gap: var(--nx-s2);
+  }
+  .nx-counter-head .nx-eyebrow {
+    white-space: nowrap;
+  }
+  .nx-counter-head .nx-topbar__rush {
+    padding-inline: 4px;
+    border: 0;
+  }
+  .nx-counter-head .nx-btn {
+    white-space: nowrap;
+  }
+  /* Rush sur téléphone : aucun cadre décoratif autour des files. */
+  [data-rush] [data-rush-tabs] > .nx-qcol {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
+
+/* Responsive (audit 320 → 1920 px, montants jusqu'à plusieurs milliards) */
+.nx-home {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Indicateurs : la taille du montant suit la largeur de la carte ; jamais tronqué, jamais hors écran. */
+.nx-stat {
+  container-type: inline-size;
+  min-width: 0;
+}
+.nx-stat > :not(.nx-stat__icon) {
+  min-width: 0;
+}
+.nx-stats--4 .nx-stat {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--nx-s2);
+}
+.nx-stats--4 .nx-stat__icon {
+  width: 40px;
+  height: 40px;
+}
+.nx-stats--4 .nx-stat__value {
+  font-size: clamp(0.9rem, 8.2cqi, var(--nx-fs-xl));
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  .nx-stats--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* En-têtes de cartes : les actions passent à la ligne plutôt que de sortir de l'écran. */
+.nx-card__head {
+  flex-wrap: wrap;
+}
+/* Onglets : sur petit écran, tous visibles (retour à la ligne) au lieu d'être cachés hors écran. */
+@media (max-width: 599px) {
+  .nx-tabs {
+    flex-wrap: wrap;
+    row-gap: var(--nx-s2);
+    column-gap: var(--nx-s4);
+  }
+}
+@media (max-width: 899px) {
+  .nx-counter-head {
+    flex-wrap: wrap;
+  }
+  .nx-counter-head > .nx-row {
+    margin-left: auto;
+  }
+  .nx-topbar__ctx > .nx-icon:first-child {
+    display: none;
+  }
+  .nx-topbar__ctx-text {
+    font-size: 0.85rem;
+    overflow-wrap: normal;
+    word-break: keep-all;
+  }
+  .nx-tablecard__tab {
+    flex-wrap: wrap;
+  }
+}
+.nx-pcard {
+  container-type: inline-size;
+}
+.nx-pcard__price {
+  font-size: clamp(0.72rem, 8.5cqi, 1rem);
+  white-space: nowrap;
+}
+/* La page est une grille : chaque bloc est borné à sa largeur (aucun contenu ne l'élargit). */
+.nx-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nx-card {
+  min-width: 0;
+}
+@media (max-width: 899px) {
+  .nx-hero.nx-hide-phone {
+    display: none;
+  }
+  .nx-counter-head > .nx-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* Audit responsive (320–1920 px, montants jusqu'au milliard) : aucun montant ni bouton hors écran. */
+.nx-dsale {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nx-pgrid > *,
+.nx-dsale > * {
+  min-width: 0;
+}
+.nx-dsale__summary .nx-num {
+  display: block;
+}
+.nx-badge {
+  white-space: normal;
+  max-width: 100%;
+}
+.nx-lines {
+  container-type: inline-size;
+}
+@container (max-width: 360px) {
+  .nx-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.nx-bars {
+  container-type: inline-size;
+}
+@container (max-width: 380px) {
+  .nx-bars li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--nx-s2);
+    padding-block: var(--nx-s2);
+  }
+  .nx-bars__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+.nx-watch__item {
+  flex-wrap: wrap;
+}
+.nx-watch__item > .nx-num {
+  margin-left: auto;
+}
+.nx-topbar .nx-num,
+.nx-topbar__clock {
+  white-space: nowrap;
+}
+.nx-card__head .nx-row {
+  flex-wrap: wrap;
+}
+.nx-total {
+  flex-wrap: wrap;
+  gap: 0 var(--nx-s3);
+}
+.nx-total > .nx-num {
+  margin-left: auto;
+}
+.nx-pcard__price {
+  padding-right: 0;
+  margin-right: 52px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

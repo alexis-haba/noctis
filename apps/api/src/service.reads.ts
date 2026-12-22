@@ -4,7 +4,7 @@
 // supervision) et masquer les actions qu'elle ne peut pas faire.
 import { photoRef } from './library.ts';
 import { decideFor, roleAt, withClub } from '@noctis/db';
-import { tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
+import { moneyPosition, tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
 import { APPROVAL_KEYS } from '@noctis/sync/service';
 import type {
   ApprovalStatus,
@@ -725,9 +725,7 @@ export async function serviceSnapshot(
     base.position = { heldFg: total('waiter_cash', me), inTransitFg: total('transit', me) };
     if (mine?.shift_id) {
       // Comptoir du gérant (maquette 091) : ventes du comptoir, espèces de sa caisse, reste à encaisser.
-      const counterTabs = new Set(
-        allLines.filter((l) => l.counterId === mine.id).map((l) => l.tabId),
-      );
+      const minePos = moneyPosition(allLines.filter((l) => l.counterId === mine.id));
       base.myCounter = {
         salesFg: -bal
           .filter((b) => b.kind === 'sales' && b.counter_id === mine.id)
@@ -735,9 +733,9 @@ export async function serviceSnapshot(
         drawerFg: bal
           .filter((b) => b.kind === 'drawer' && b.shift_id === mine.shift_id)
           .reduce((a, b) => a + b.s, 0),
-        toCollectFg: base.tabs
-          .filter((t) => t.status === 'open' && counterTabs.has(t.id))
-          .reduce((a, t) => a + t.dueFg, 0),
+        // Reste à encaisser sur le servi de ce comptoir ; l'accepté non remis reste prévisionnel.
+        toCollectFg: minePos.servedDueFg,
+        reservedFg: minePos.reservedFg,
       };
     }
     if (supervise) {
@@ -761,8 +759,14 @@ export async function serviceSnapshot(
       const linesOf = (pred: (l: ServiceLine) => boolean) => allLines.filter(pred);
       const openTabs = base.tabs.filter((t) => t.status === 'open');
       const units = (ls: ServiceLine[]) => ls.reduce((a, l) => a + l.cancelledQty, 0);
+      const pos = moneyPosition(allLines);
       const sup: Supervision = {
         salesFg: -total('sales'),
+        servedFg: pos.servedFg,
+        servedDueFg: pos.servedDueFg,
+        reservedFg: pos.reservedFg,
+        pendingFg: pos.pendingFg,
+        creditedFg: pos.creditedFg,
         drawersFg: total('drawer'),
         heldByWaitersFg: total('waiter_cash'),
         inTransitFg: total('transit'),
@@ -786,6 +790,7 @@ export async function serviceSnapshot(
           .sort((x, y) => y.billedFg - x.billedFg || x.name.localeCompare(y.name)),
         counters: counters.rows.map((ct) => {
           const ls = linesOf((l) => l.counterId === ct.id);
+          const p = moneyPosition(ls);
           return {
             counterId: ct.id,
             name: ct.name,
@@ -800,6 +805,9 @@ export async function serviceSnapshot(
               )
               .reduce((a, b) => a + b.s, 0),
             dueFg: tabTotals(ls).dueFg,
+            servedDueFg: p.servedDueFg,
+            reservedFg: p.reservedFg,
+            pendingFg: p.pendingFg,
             pendingLines: ls.filter((l) => l.status === 'pending').length,
             refusedLines: ls.filter((l) => l.status === 'refused').length,
             cancelledUnits: units(ls),

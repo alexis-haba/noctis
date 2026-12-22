@@ -4,7 +4,7 @@
 // Tout passe par la boîte d'envoi : la commande est « Sur ce téléphone » puis « Envoyée » tant que le
 // serveur ne l'a pas reçue ; les prix affichés sont indicatifs, le prix est figé par le serveur (D17).
 import { ProductThumb } from './product-thumb.tsx';
-import { allocatePayment, changeDue, fg } from '@noctis/domain';
+import { allocatePayment, changeDue, fg, moneyPosition } from '@noctis/domain';
 import { displayPrice, type ServiceSnapshot, type ServiceTab } from '@noctis/sync/service';
 import {
   Badge,
@@ -692,6 +692,7 @@ function TabDetail() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const lines = useMemo(() => tabLines(snap, id), [snap, id]);
+  const pos = useMemo(() => moneyPosition(lines), [lines]);
   const pendingPay = svc.pending.filter(
     (o) => o.type === 'payment.record' && (o.env.payload as { tabId?: string }).tabId === id,
   );
@@ -862,29 +863,47 @@ function TabDetail() {
           })}
         </div>
         {tab && (
-          <dl className="nx-kv" style={{ marginTop: 16 }}>
-            {tab.pendingFg > 0 && (
+          <dl className="nx-kv" style={{ marginTop: 16 }} data-tab-money>
+            <dt>Servi</dt>
+            <dd className="nx-num">{fgText(pos.servedFg)}</dd>
+            {pos.reservedFg > 0 && (
               <>
-                <dt>En attente du comptoir</dt>
-                <dd className="nx-num">{fgText(tab.pendingFg)}</dd>
+                <dt>Accepté, pas encore remis</dt>
+                <dd className="nx-num">{fgText(pos.reservedFg)}</dd>
               </>
             )}
-            <dt>Facturé</dt>
-            <dd className="nx-num">{fgText(tab.billedFg)}</dd>
+            {pos.pendingFg > 0 && (
+              <>
+                <dt>En attente du comptoir</dt>
+                <dd className="nx-num">{fgText(pos.pendingFg)}</dd>
+              </>
+            )}
+            {(pos.reservedFg > 0 || pos.pendingFg > 0) && (
+              <>
+                <dt>Total prévisionnel</dt>
+                <dd className="nx-num">{fgText(pos.servedFg + pos.reservedFg + pos.pendingFg)}</dd>
+              </>
+            )}
             <dt>Payé</dt>
             <dd className="nx-num">{fgText(tab.paidFg)}</dd>
           </dl>
         )}
         {tab && (
           <div className="nx-total">
-            <span>Reste dû</span>
+            <span>Reste à payer sur le servi</span>
             <span
               className="nx-num"
-              style={{ color: tab.dueFg ? 'var(--nx-amber)' : 'var(--nx-mint)' }}
+              style={{ color: pos.servedDueFg ? 'var(--nx-amber)' : 'var(--nx-mint)' }}
             >
-              {fgText(tab.dueFg)}
+              {fgText(pos.servedDueFg)}
             </span>
           </div>
+        )}
+        {tab && pos.reservedDueFg > 0 && (
+          <p className="nx-subtle" data-tab-forecast>
+            Reste dû total, boissons acceptées comprises :{' '}
+            <span className="nx-num">{fgText(tab.dueFg)}</span>
+          </p>
         )}
       </Card>
       {pendingPay.length > 0 && (

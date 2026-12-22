@@ -1,0 +1,474 @@
+{
+  "phase": "apres2",
+  "when": "2026-12-22T15:12:09.921Z",
+  "shots": [
+    {
+      "file": "1-serveur/01-accueil-ordinateur.png",
+      "title": "Serveur · accueil",
+      "role": "1-serveur",
+      "format": "ordinateur"
+    },
+    {
+      "file": "1-serveur/01-accueil-tablette.png",
+      "title": "Serveur · accueil",
+      "role": "1-serveur",
+      "format": "tablette"
+    },
+    {
+      "file": "1-serveur/01-accueil-telephone.png",
+      "title": "Serveur · accueil",
+      "role": "1-serveur",
+      "format": "telephone"
+    },
+    {
+      "file": "1-serveur/02-factures-ordinateur.png",
+      "title": "Serveur · mes factures",
+      "role": "1-serveur",
+      "format": "ordinateur"
+    },
+    {
+      "file": "1-serveur/02-factures-tablette.png",
+      "title": "Serveur · mes factures",
+      "role": "1-serveur",
+      "format": "tablette"
+    },
+    {
+      "file": "1-serveur/02-factures-telephone.png",
+      "title": "Serveur · mes factures",
+      "role": "1-serveur",
+      "format": "telephone"
+    },
+    {
+      "file": "1-serveur/03-facture-ordinateur.png",
+      "title": "Serveur · détail d’une facture",
+      "role": "1-serveur",
+      "format": "ordinateur"
+    },
+    {
+      "file": "1-serveur/03-facture-tablette.png",
+      "title": "Serveur · détail d’une facture",
+      "role": "1-serveur",
+      "format": "tablette"
+    },
+    {
+      "file": "1-serveur/03-facture-telephone.png",
+      "title": "Serveur · détail d’une facture",
+      "role": "1-serveur",
+      "format": "telephone"
+    },
+    {
+      "file": "1-serveur/04-choix-table-ordinateur.png",
+      "title": "Serveur · choix de la table",
+      "role": "1-serveur",
+      "format": "ordinateur"
+    },
+    {
+      "file": "1-serveur/04-choix-table-tablette.png",
+      "title": "Serveur · choix de la table",
+      "role": "1-serveur",
+      "format": "tablette"
+    },
+    {
+      "file": "1-serveur/04-choix-table-telephone.png",
+      "title": "Serveur · choix de la table",
+      "role": "1-serveur",
+      "format": "telephone"
+    },
+    {
+      "file": "1-serveur/04b-commande-ordinateur.png",
+      "title": "Serveur · nouvelle commande (panier)",
+      "role": "1-serveur",
+      "format": "ordinateur"
+    },
+    {
+      "file": "1-serveur/04b-commande-tablette.png",
+      "title": "Serveur · nouvelle commande (panier)",
+      "role": "1-serveur",
+      "format": "tablette"
+    },
+    {
+      "file": "1-serveur/04b-commande-telephone.png",
+      "title": "Serveur · nouvelle commande (panier)",
+      "role": "1-serveur",
+      "format": "telephone"
+    },
+    {
+      "file": "1-serveur/05-argent-ordinateur.png",
+      "title": "Serveur · argent détenu",
+      "role": "1-serveur",
+      "format": "ordinateur"
+    },
+    {
+      "file": "1-serveur/05-argent-tablette.png",
+      "title": "Serveur · argent détenu",
+      "role": "1-serveur",
+      "format": "tablette"
+    },
+    {
+      "file": "1-serveur/05-argent-telephone.png",
+      "title": "Serveur · argent détenu",
+      "role": "1-serveur",
+      "format": "telephone"
+    },
+    {
+      "file": "1-serveur/06-envois-ordinateur.png",
+      "title": "Serveur · envois",
+      "role": "1-serveur",
+      "format": "ordinateur"
+    },
+    {
+      "file": "1-serveur/06-envois-tablette.png",
+      "title": "Serveur · envois",
+      "role": "1-serveur",
+      "format": "tablette"
+    },
+    {
+      "file": "1-serveur/06-envois-telephone.png",
+      "title": "Serveur · envois",
+      "role": "1-serveur",
+      "format": "telephone"
+    },
+    {
+      "file": "2-gerant-comptoir/01-comptoir-ordinateur.png",
+      "title": "Gérant · mon comptoir",
+      "role": "2-gerant-comptoir",
+      "format": "ordinateur"
+    },
+    {
+      "file": "2-gerant-comptoir/01-comptoir-tablette.png",
+      "title": "Gérant · mon comptoir",
+      "role": "2-gerant-comptoir",
+      "format": "tablette"
+    },
+    {
+      "file": "2-gerant-comptoir/01-comptoir-telephone.png",
+      "title": "Gérant · mon comptoir",
+      "role": "2-gerant-comptoir",
+      "format": "telephone"
+    },
+    {
+      "file": "2-gerant-comptoir/02-a-remettre-ordinateur.png",
+      "title": "Gérant · à remettre",
+      "role": "2-gerant-comptoir",
+      "format": "ordinateur"
+    },
+    {
+      "file": "2-gerant-comptoir/02-a-remettre-tablette.png",
+      "title": "Gérant · à remettre",
+      "role": "2-gerant-comptoir",
+      "format": "tablette"
+    },
+    {
+      "file": "2-gerant-comptoir/02-a-remettre-telephone.png",
+      "title": "Gérant · à remettre",
+      "role": "2-gerant-comptoir",
+      "format": "telephone"
+    },
+    {
+      "file": "2-gerant-comptoir/03-remises-argent-ordinateur.png",
+      "title": "Gérant · remises d’argent",
+      "role": "2-gerant-comptoir",
+      "format": "ordinateur"
+    },
+    {
+      "file": "2-gerant-comptoir/03-remises-argent-tablette.png",
+      "title": "Gérant · remises d’argent",
+      "role": "2-gerant-comptoir",
+      "format": "tablette"
+    },
+    {
+      "file": "2-gerant-comptoir/03-remises-argent-telephone.png",
+      "title": "Gérant · remises d’argent",
+      "role": "2-gerant-comptoir",
+      "format": "telephone"
+    },
+    {
+      "file": "2-gerant-comptoir/04-vente-directe-ordinateur.png",
+      "title": "Gérant · vente directe",
+      "role": "2-gerant-comptoir",
+      "format": "ordinateur"
+    },
+    {
+      "file": "2-gerant-comptoir/04-vente-directe-tablette.png",
+      "title": "Gérant · vente directe",
+      "role": "2-gerant-comptoir",
+      "format": "tablette"
+    },
+    {
+      "file": "2-gerant-comptoir/04-vente-directe-telephone.png",
+      "title": "Gérant · vente directe",
+      "role": "2-gerant-comptoir",
+      "format": "telephone"
+    },
+    {
+      "file": "2-gerant-comptoir/05-accords-ordinateur.png",
+      "title": "Gérant · accords",
+      "role": "2-gerant-comptoir",
+      "format": "ordinateur"
+    },
+    {
+      "file": "2-gerant-comptoir/05-accords-tablette.png",
+      "title": "Gérant · accords",
+      "role": "2-gerant-comptoir",
+      "format": "tablette"
+    },
+    {
+      "file": "2-gerant-comptoir/05-accords-telephone.png",
+      "title": "Gérant · accords",
+      "role": "2-gerant-comptoir",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/01-comptoir-ordinateur.png",
+      "title": "Gérant principal · mon comptoir",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/01-comptoir-tablette.png",
+      "title": "Gérant principal · mon comptoir",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/01-comptoir-telephone.png",
+      "title": "Gérant principal · mon comptoir",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/02-supervision-ordinateur.png",
+      "title": "Gérant principal · supervision",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/02-supervision-tablette.png",
+      "title": "Gérant principal · supervision",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/02-supervision-telephone.png",
+      "title": "Gérant principal · supervision",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/03-salle-ordinateur.png",
+      "title": "Gérant principal · espaces et tables",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/03-salle-tablette.png",
+      "title": "Gérant principal · espaces et tables",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/03-salle-telephone.png",
+      "title": "Gérant principal · espaces et tables",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/04-equipe-ordinateur.png",
+      "title": "Gérant principal · équipe",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/04-equipe-tablette.png",
+      "title": "Gérant principal · équipe",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/04-equipe-telephone.png",
+      "title": "Gérant principal · équipe",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/05-catalogue-ordinateur.png",
+      "title": "Gérant principal · catalogue",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/05-catalogue-tablette.png",
+      "title": "Gérant principal · catalogue",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/05-catalogue-telephone.png",
+      "title": "Gérant principal · catalogue",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "4-patron/01-accueil-ordinateur.png",
+      "title": "Patron · accueil",
+      "role": "4-patron",
+      "format": "ordinateur"
+    },
+    {
+      "file": "4-patron/01-accueil-tablette.png",
+      "title": "Patron · accueil",
+      "role": "4-patron",
+      "format": "tablette"
+    },
+    {
+      "file": "4-patron/01-accueil-telephone.png",
+      "title": "Patron · accueil",
+      "role": "4-patron",
+      "format": "telephone"
+    },
+    {
+      "file": "4-patron/02-supervision-ordinateur.png",
+      "title": "Patron · synthèse de soirée",
+      "role": "4-patron",
+      "format": "ordinateur"
+    },
+    {
+      "file": "4-patron/02-supervision-tablette.png",
+      "title": "Patron · synthèse de soirée",
+      "role": "4-patron",
+      "format": "tablette"
+    },
+    {
+      "file": "4-patron/02-supervision-telephone.png",
+      "title": "Patron · synthèse de soirée",
+      "role": "4-patron",
+      "format": "telephone"
+    },
+    {
+      "file": "4-patron/03-salle-ordinateur.png",
+      "title": "Patron · salle",
+      "role": "4-patron",
+      "format": "ordinateur"
+    },
+    {
+      "file": "4-patron/03-salle-tablette.png",
+      "title": "Patron · salle",
+      "role": "4-patron",
+      "format": "tablette"
+    },
+    {
+      "file": "4-patron/03-salle-telephone.png",
+      "title": "Patron · salle",
+      "role": "4-patron",
+      "format": "telephone"
+    },
+    {
+      "file": "4-patron/04-equipe-ordinateur.png",
+      "title": "Patron · équipe",
+      "role": "4-patron",
+      "format": "ordinateur"
+    },
+    {
+      "file": "4-patron/04-equipe-tablette.png",
+      "title": "Patron · équipe",
+      "role": "4-patron",
+      "format": "tablette"
+    },
+    {
+      "file": "4-patron/04-equipe-telephone.png",
+      "title": "Patron · équipe",
+      "role": "4-patron",
+      "format": "telephone"
+    },
+    {
+      "file": "4-patron/05-accords-ordinateur.png",
+      "title": "Patron · accords",
+      "role": "4-patron",
+      "format": "ordinateur"
+    },
+    {
+      "file": "4-patron/05-accords-tablette.png",
+      "title": "Patron · accords",
+      "role": "4-patron",
+      "format": "tablette"
+    },
+    {
+      "file": "4-patron/05-accords-telephone.png",
+      "title": "Patron · accords",
+      "role": "4-patron",
+      "format": "telephone"
+    },
+    {
+      "file": "5-super-admin/01-plateforme-ordinateur.png",
+      "title": "Super Admin · clubs et abonnements",
+      "role": "5-super-admin",
+      "format": "ordinateur"
+    },
+    {
+      "file": "5-super-admin/01-plateforme-tablette.png",
+      "title": "Super Admin · clubs et abonnements",
+      "role": "5-super-admin",
+      "format": "tablette"
+    },
+    {
+      "file": "5-super-admin/01-plateforme-telephone.png",
+      "title": "Super Admin · clubs et abonnements",
+      "role": "5-super-admin",
+      "format": "telephone"
+    },
+    {
+      "file": "5-super-admin/02-catalogue-ordinateur.png",
+      "title": "Super Admin · catalogue central",
+      "role": "5-super-admin",
+      "format": "ordinateur"
+    },
+    {
+      "file": "5-super-admin/02-catalogue-tablette.png",
+      "title": "Super Admin · catalogue central",
+      "role": "5-super-admin",
+      "format": "tablette"
+    },
+    {
+      "file": "5-super-admin/02-catalogue-telephone.png",
+      "title": "Super Admin · catalogue central",
+      "role": "5-super-admin",
+      "format": "telephone"
+    },
+    {
+      "file": "5-super-admin/04-pays-ordinateur.png",
+      "title": "Super Admin · configuration par pays",
+      "role": "5-super-admin",
+      "format": "ordinateur"
+    },
+    {
+      "file": "5-super-admin/04-pays-tablette.png",
+      "title": "Super Admin · configuration par pays",
+      "role": "5-super-admin",
+      "format": "tablette"
+    },
+    {
+      "file": "5-super-admin/04-pays-telephone.png",
+      "title": "Super Admin · configuration par pays",
+      "role": "5-super-admin",
+      "format": "telephone"
+    },
+    {
+      "file": "5-super-admin/03-securite-ordinateur.png",
+      "title": "Super Admin · sécurité",
+      "role": "5-super-admin",
+      "format": "ordinateur"
+    },
+    {
+      "file": "5-super-admin/03-securite-tablette.png",
+      "title": "Super Admin · sécurité",
+      "role": "5-super-admin",
+      "format": "tablette"
+    },
+    {
+      "file": "5-super-admin/03-securite-telephone.png",
+      "title": "Super Admin · sécurité",
+      "role": "5-super-admin",
+      "format": "telephone"
+    }
+  ]
+}

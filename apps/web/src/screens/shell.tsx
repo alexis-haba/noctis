@@ -36,9 +36,13 @@ function NightClock() {
   }, []);
   if (!night || night.status !== 'operating') return null;
   const min = Math.max(0, Math.floor((now - new Date(night.openedAt).getTime()) / 60_000));
-  const label = `${String(Math.floor(min / 60)).padStart(2, '0')} h ${String(min % 60).padStart(2, '0')}`;
+  const label = `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
   return (
-    <span className="nx-topbar__clock" title="Durée de la soirée">
+    <span
+      className="nx-topbar__clock"
+      title="Soirée ouverte depuis"
+      aria-label={`Soirée ouverte depuis ${label}`}
+    >
       <Icon name="clock" />
       {label}
     </span>
@@ -80,10 +84,11 @@ export function RushToggle({ memberId }: { memberId: string }) {
       className="nx-topbar__rush"
       role="switch"
       aria-checked={rush}
+      aria-label="Mode Rush"
       onClick={() => setRush(!rush)}
     >
       <Icon name="bolt" />
-      Mode Rush
+      <span className="nx-hide-phone">Mode&nbsp;</span>Rush
       <span className="nx-switch" aria-hidden />
     </button>
   );
@@ -192,12 +197,14 @@ export function HeroBanner({
   eyebrow,
   title,
   state: fixedState,
+  phone = true,
 }: {
   action?: ReactNode;
   eyebrow?: string;
   /** Hors établissement (plateforme) : titre et sous-titre de la section, sans soirée. */
   title?: string;
   state?: string;
+  phone?: boolean;
 }) {
   const sync = useSync();
   const night = useService().snap?.night ?? null;
@@ -209,7 +216,7 @@ export function HeroBanner({
         ? 'Service terminé'
         : 'Soirée clôturée';
   return (
-    <section className="nx-hero" aria-label="Soirée">
+    <section className={phone ? 'nx-hero' : 'nx-hero nx-hide-phone'} aria-label="Soirée">
       <div className="nx-hero__text">
         <span className="nx-hero__club">{eyebrow ?? sync.scope?.clubName ?? ''}</span>
         <strong className="nx-hero__title">{title ?? night?.label ?? 'NOCTIS'}</strong>

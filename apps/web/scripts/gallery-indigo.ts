@@ -2,6 +2,8 @@
 // ligne) et archive ZIP des captures réelles, par rôle et par format (ordinateur, tablette, téléphone).
 // Rien n'est publié (D26) : les fichiers restent sur ce poste (ignorés par git).
 // Usage : node apps/web/scripts/gallery-indigo.ts   (après pnpm demo:indigo avant / apres)
+//         node apps/web/scripts/gallery-indigo.ts corrections   (après apres2 et demo:rapprochement :
+//         avant/après les corrections, avec les résultats du rapprochement financier)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -9,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 const DIR = join(ROOT, 'docs/tests/indigo');
-const NAME = 'NOCTIS_Indigo_captures_avant_apres';
+const FIX = process.argv[2] === 'corrections';
+const NAME = FIX ? 'NOCTIS_Indigo_corrections' : 'NOCTIS_Indigo_captures_avant_apres';
+const [PB, PA] = FIX ? ['apres', 'apres2'] : ['avant', 'apres'];
+const [LB, LA] = FIX ? ['Avant correction', 'Après correction'] : ['Avant', 'Après'];
 
 interface Shot {
   file: string;
@@ -22,8 +27,8 @@ const read = (phase: string) =>
     shots: Shot[];
     when: string;
   };
-const before = read('avant');
-const after = read('apres');
+const before = read(PB);
+const after = read(PA);
 
 const ROLES: Record<string, string> = {
   '1-serveur': 'Serveur',
@@ -43,7 +48,7 @@ const esc = (s: string) =>
 const img = (phase: string, file: string | undefined, alt: string) =>
   file && existsSync(join(DIR, phase, file))
     ? `<img loading="lazy" alt="${esc(alt)}" src="data:image/png;base64,${readFileSync(join(DIR, phase, file)).toString('base64')}">`
-    : `<div class="none">${phase === 'avant' ? 'Nouvel écran (absent avant la refonte)' : 'Écran retiré'}</div>`;
+    : `<div class="none">${phase === PB ? 'Nouvel écran' : 'Écran retiré'}</div>`;
 
 /** Écrans : identifiant sans le format (« 01-accueil »), dans l'ordre des captures « après ». */
 const screenOf = (s: Shot) =>
@@ -66,17 +71,51 @@ for (const [role, label] of Object.entries(ROLES)) {
       const a = after.shots.find((s) => s.file === file)?.file;
       if (!a && !b) continue;
       body += `<div class="pair" data-format="${f}"><p class="fmt">${FORMAT_LABEL[f] ?? f}</p><div class="cols">
-        <figure><figcaption>Avant</figcaption>${img('avant', b, `${title} · avant · ${f}`)}</figure>
-        <figure><figcaption>Après</figcaption>${img('apres', a, `${title} · après · ${f}`)}</figure></div></div>`;
+        <figure><figcaption>${LB}</figcaption>${img(PB, b, `${title} · ${LB} · ${f}`)}</figure>
+        <figure><figcaption>${LA}</figcaption>${img(PA, a, `${title} · ${LA} · ${f}`)}</figure></div></div>`;
     }
     body += '</article>';
   }
   body += '</section>';
 }
 
+/** Rapprochement financier (pnpm demo:rapprochement) : rendu du rapport Markdown, tableaux compris. */
+const finance = (() => {
+  const md = join(ROOT, 'docs/tests/lot2/rapprochement/rapprochement.md');
+  if (!FIX || !existsSync(md)) return '';
+  const inline = (t: string) => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  let out = '';
+  let table = false;
+  for (const line of readFileSync(md, 'utf8').split('\n')) {
+    if (line.startsWith('|')) {
+      if (/^\|[-:|]+\|$/.test(line)) continue;
+      const cells = line
+        .slice(1, -1)
+        .split('|')
+        .map((c) => inline(c.trim()));
+      out += table ? '' : '<div class="tw"><table>';
+      out += `<tr>${cells.map((c) => (table ? `<td>${c}</td>` : `<th>${c}</th>`)).join('')}</tr>`;
+      table = true;
+      continue;
+    }
+    if (table) out += '</table></div>';
+    table = false;
+    if (line.startsWith('# ')) continue;
+    else if (line.startsWith('## ')) out += `<h3>${inline(line.slice(3))}</h3>`;
+    else if (line.startsWith('- ')) out += `<p class="chk">${inline(line.slice(2))}</p>`;
+    else if (line.trim()) out += `<p>${inline(line)}</p>`;
+  }
+  return `<section class="role" data-role="finance"><h2>Vérifications financières</h2><article>
+<h3>Diagnostic des 75 275 000 FG</h3>
+<p>Le « reste client » de la synthèse additionnait les boissons <strong>acceptées mais pas encore remises</strong> (réservées) aux créances réelles. La vitrine faisait commander au Bar 3 « toutes les bouteilles de Moët restantes » après un réassort à 40 : 40 Moët acceptées (≈ 72 M FG), aucune remise. D'où 73 730 000 FG de « reste dû » pour 90 000 FG de ventes. Le registre était juste ; l'affichage mélangeait servi et prévisionnel.</p>
+<p>Le « transit inclus dans un détenu de 0 FG » était un libellé faux : l'argent en transit est un compte distinct de l'argent détenu par les serveurs. Il est désormais affiché « remis par les serveurs, pas encore compté ».</p>
+<p>Corrections : position calculée dans <code>packages/domain</code> (<code>moneyPosition</code>, test par propriétés), synthèse, comptoir et facture distinguant servi, réservé, en attente et total prévisionnel ; niveaux de stock exacts et reproductibles dans chaque démonstration (D72).</p>
+</article><article><h3>Rapprochement indépendant (SQL brut, depuis les écritures)</h3>${out}</article></section>`;
+})();
+
 const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NOCTIS · Refonte Nuit Indigo · avant / après</title>
+<title>NOCTIS · ${FIX ? 'Corrections Nuit Indigo' : 'Refonte Nuit Indigo · avant / après'}</title>
 <style>
 :root{color-scheme:dark;--bg:#080610;--s:#151123;--l:#393249;--t:#f8f7fc;--m:#b9b3c9;--v:#b07cff;--g:#f4c45a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 Manrope,system-ui,sans-serif}
@@ -90,10 +129,10 @@ article{margin:0 0 24px;padding:16px;border:1px solid var(--l);border-radius:16p
 figure{margin:0}figcaption{margin-bottom:4px;font-weight:700;color:var(--v)}img{display:block;width:100%;height:auto;border:1px solid var(--l);border-radius:10px}
 .pair[data-format=telephone] .cols{grid-template-columns:repeat(2,minmax(0,390px))}
 .none{display:grid;place-items:center;min-height:160px;border:1px dashed var(--l);border-radius:10px;color:var(--m)}
-.hide{display:none}
+.hide{display:none}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:8px 0 12px;font-size:.9rem}th,td{padding:6px 10px;border-bottom:1px solid var(--l);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}.chk{margin:2px 0}code{color:var(--g)}
 </style></head><body>
-<header><h1>NOCTIS · Refonte <span>Nuit Indigo</span> · avant / après</h1>
-<p class="meta">Captures réelles de l’application (Prestige Club en pleine activité : commandes nombreuses, ruptures, trois comptoirs, tables VIP, encaissements, écarts). Avant : ${esc(before.when.slice(0, 16).replace('T', ' '))} UTC · après : ${esc(after.when.slice(0, 16).replace('T', ' '))} UTC. Aucun mot de passe ni secret visible. Document local, non publié.</p>
+<header><h1>NOCTIS · ${FIX ? 'Corrections' : 'Refonte'} <span>Nuit Indigo</span> · ${FIX ? 'chiffres, comptoir, responsive' : 'avant / après'}</h1>
+<p class="meta">Captures réelles de l’application (Prestige Club en pleine activité : commandes nombreuses, ruptures, trois comptoirs, tables VIP, encaissements, écarts). ${LB} : ${esc(before.when.slice(0, 16).replace('T', ' '))} UTC · ${LA.toLowerCase()} : ${esc(after.when.slice(0, 16).replace('T', ' '))} UTC. Aucun mot de passe ni secret visible. Document local, non publié.</p>
 <nav aria-label="Filtres"><span>Rôle :</span>
 <button data-r="" aria-pressed="true">Tous</button>${Object.entries(ROLES)
   .map(([r, l]) => `<button data-r="${r}" aria-pressed="false">${esc(l)}</button>`)
@@ -101,7 +140,7 @@ figure{margin:0}figcaption{margin-bottom:4px;font-weight:700;color:var(--v)}img{
 <span style="margin-left:12px">Format :</span><button data-f="" aria-pressed="true">Tous</button>${FORMATS.map(
   (f) => `<button data-f="${f}" aria-pressed="false">${esc(FORMAT_LABEL[f] ?? f)}</button>`,
 ).join('')}</nav></header>
-<main>${body}</main>
+<main>${finance}${body}</main>
 <script>
 let r='',f='';const apply=()=>{document.querySelectorAll('.role').forEach(s=>s.classList.toggle('hide',!!r&&s.dataset.role!==r));
 document.querySelectorAll('.pair').forEach(p=>p.classList.toggle('hide',!!f&&p.dataset.format!==f));
@@ -123,8 +162,9 @@ execFileSync(process.platform === 'win32' ? 'C:\\Windows\\System32\\tar.exe' : '
   zipPath,
   '-C',
   DIR,
-  'avant',
-  'apres',
+  PB,
+  PA,
   `${NAME}.html`,
+  ...(FIX ? ['audit', '-C', join(ROOT, 'docs/tests/lot2'), 'rapprochement'] : []),
 ]);
 console.info(`Galerie : ${htmlPath}\nArchive : ${zipPath}`);

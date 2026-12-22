@@ -83,6 +83,8 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D69 | Catalogues par pays (fiches proposées par pays ; devise et fuseau à décider avant un deuxième pays) | ✅ (base provisoire, produits à vérifier sur le terrain) | 2026-12-22 |
 | D70 | Catégories officielles du catalogue central, personnalisables par le Super Admin | ✅ | 2026-12-22 |
 | D71 | Configuration par pays versionnée (devise, fuseau, formats monétaires, tarifs, catalogue) ; Guinée seule ouverte | ✅ (préparation) | 2026-12-22 |
+| D72 | Indicateurs d'argent : servi, accepté non remis, en attente et encaissé jamais mélangés ; rapprochement indépendant | ✅ | 2026-12-22 |
+| D73 | Martini classé selon le produit exact (vermouth, vin mousseux) | 🟡 (à confirmer) | 2026-12-22 |
 
 ---
 
@@ -716,7 +718,7 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 ### D70 · Catégories officielles du catalogue ✅
 *Demandée par le fondateur le 22/12/2026, avec la validation provisoire de D69 et du catalogue de départ (produits à vérifier sur le terrain).*
 - Catégories officielles, dans cet ordre : **Eaux, Softs, Jus, Énergisants, Bières, Vins, Champagnes, Spiritueux, Liqueurs**. Les 42 fiches de départ sont reclassées (migration 0033 ; version de chaque fiche augmentée, les personnalisations locales restent prioritaires).
-- Choix de classement à confirmer sur le terrain : Malta Guinness en **Softs** (boisson maltée sans alcool), Martini Bianco en **Vins** (vin aromatisé), Baileys en **Liqueurs**, Ricard en **Spiritueux**.
+- Classement : Malta Guinness en **Softs** et Baileys en **Liqueurs** (confirmés par le fondateur le 22/12/2026) ; Martini selon le produit exact (D73) ; Ricard en **Spiritueux**.
 - Le Super Admin ajoute, ordonne et met en sommeil des catégories (jamais supprimées, chaque changement journalisé). La catégorie d'une fiche reste un texte libre suggéré par cette liste : un établissement garde ses catégories personnalisées.
 
 ### D71 · Configuration par pays ✅ (préparation)
@@ -726,3 +728,22 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - Chaque établissement **garde sa configuration** (devise et fuseau portés par l'établissement, encore contraints au GNF et à Africa/Conakry) et son historique : une nouvelle version d'un pays ne modifie aucun établissement existant.
 - Hors périmètre, décisions du fondateur avant l'ouverture d'un deuxième pays : ouverture effective (aucune route ne l'active), facturation selon la grille, migration d'un établissement d'une devise à une autre, langue et moyens de paiement locaux.
 
+
+### D72 · Indicateurs d'argent distincts et rapprochement indépendant ✅
+*Correction P0 demandée par le fondateur le 22/12/2026 (75 275 000 FG de « reste client » pour 3 894 000 FG de ventes).*
+- Cause : le « reste client » comptait les lignes **acceptées non remises** (réservées) comme des créances. Une commande de 40 Moët acceptée au Bar 3 (72 M FG) apparaissait comme un reste dû alors qu'aucune bouteille n'était servie. Le registre, lui, était juste.
+- Désormais, partout (synthèse, comptoir, facture), on distingue :
+  - **Ventes servies** (registre, boissons remises) ;
+  - **Reste à encaisser** (sur le servi seulement) ;
+  - **Accepté, pas encore remis** (réservé, prévisionnel) ;
+  - **En attente du comptoir** ;
+  - **Total prévisionnel** ;
+  - **Encaissé**, **argent détenu par les serveurs**, **en transit** (remis, pas encore compté, jamais inclus dans le détenu) et **écarts**.
+- Le calcul se fait dans `packages/domain` (`moneyPosition`). Le paiement est imputé d'abord au servi. On contrôle aussi « ventes du registre = servi recalculé depuis les lignes » : un écart s'affiche en erreur.
+- `pnpm demo:rapprochement` refait un rapprochement indépendant en SQL brut, par comptoir et par établissement, à partir des écritures sources. Il vérifie les ventes contre le servi, les paiements contre les lignes, les espèces contre caisse + serveurs + transit + écarts, et l'équilibre de chaque écriture. Il échoue au premier écart.
+
+### D73 · Martini selon le produit exact 🟡
+*Demandée par le fondateur le 22/12/2026.*
+- Un **vermouth** (Martini Bianco, Rosso, Extra Dry, Rosato) est un vin aromatisé : il va en **Vins**. La fiche de départ Martini Bianco 1 l y reste.
+- Un **vin mousseux** Martini (Asti, Prosecco, Brut) va en **Vins**, avec « mousseux » dans le nom de la fiche. Il ne va **jamais en Champagnes**, catégorie réservée à l'appellation.
+- À confirmer par le fondateur : faut-il une catégorie officielle « Vins mousseux » distincte ? Le Super Admin peut déjà la créer (D70) sans changer le code.

@@ -31,3 +31,5 @@ Thumbs.db
 # Galeries autonomes et archives de captures (locales, volumineuses)
 docs/tests/**/NOCTIS_*_captures*.html
 docs/tests/**/NOCTIS_*_captures*.zip
+docs/tests/**/NOCTIS_Indigo_corrections.html
+docs/tests/**/NOCTIS_Indigo_corrections.zip

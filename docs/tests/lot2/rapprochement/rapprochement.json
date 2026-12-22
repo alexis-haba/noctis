@@ -1,0 +1,148 @@
+[
+  {
+    "club": "Prestige Club",
+    "night": "Soirée vitrine",
+    "status": "operating",
+    "counters": [
+      {
+        "counter": "Bar 1",
+        "salesLedger": 3415000,
+        "served": 3415000,
+        "reserved": 0,
+        "pending": 60000,
+        "paid": 1970000,
+        "credited": 0,
+        "toCollectServed": 1445000
+      },
+      {
+        "counter": "Bar 2",
+        "salesLedger": 389000,
+        "served": 389000,
+        "reserved": 0,
+        "pending": 40000,
+        "paid": 289000,
+        "credited": 0,
+        "toCollectServed": 100000
+      },
+      {
+        "counter": "Bar 3",
+        "salesLedger": 90000,
+        "served": 90000,
+        "reserved": 7065000,
+        "pending": 60000,
+        "paid": 25000,
+        "credited": 0,
+        "toCollectServed": 65000
+      }
+    ],
+    "payments": [
+      {
+        "method": "cash",
+        "s": 2284000
+      }
+    ],
+    "money": {
+      "drawers": 2189000,
+      "waiterCash": 0,
+      "transit": 85000,
+      "cashVariance": 10000,
+      "receivable": 1610000,
+      "offered": 0
+    },
+    "checks": [
+      {
+        "label": "Bar 1 : ventes du registre = boissons remises (lignes)",
+        "left": 3415000,
+        "right": 3415000,
+        "ok": true
+      },
+      {
+        "label": "Bar 2 : ventes du registre = boissons remises (lignes)",
+        "left": 389000,
+        "right": 389000,
+        "ok": true
+      },
+      {
+        "label": "Bar 3 : ventes du registre = boissons remises (lignes)",
+        "left": 90000,
+        "right": 90000,
+        "ok": true
+      },
+      {
+        "label": "Règlements confirmés = réglé sur les lignes",
+        "left": 2284000,
+        "right": 2284000,
+        "ok": true
+      },
+      {
+        "label": "Espèces réglées = caisses + détenu serveurs + transit + écarts",
+        "left": 2284000,
+        "right": 2284000,
+        "ok": true
+      },
+      {
+        "label": "Transactions du registre non équilibrées",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      }
+    ]
+  },
+  {
+    "club": "Le Baobab",
+    "night": "Nuit du 22 au 23 décembre 2026",
+    "status": "service_ended",
+    "counters": [
+      {
+        "counter": "Bar 1",
+        "salesLedger": 160000,
+        "served": 160000,
+        "reserved": 0,
+        "pending": 60000,
+        "paid": 160000,
+        "credited": 0,
+        "toCollectServed": 0
+      }
+    ],
+    "payments": [
+      {
+        "method": "cash",
+        "s": 160000
+      }
+    ],
+    "money": {
+      "drawers": 155000,
+      "waiterCash": 0,
+      "transit": 0,
+      "cashVariance": 5000,
+      "receivable": 0,
+      "offered": 0
+    },
+    "checks": [
+      {
+        "label": "Bar 1 : ventes du registre = boissons remises (lignes)",
+        "left": 160000,
+        "right": 160000,
+        "ok": true
+      },
+      {
+        "label": "Règlements confirmés = réglé sur les lignes",
+        "left": 160000,
+        "right": 160000,
+        "ok": true
+      },
+      {
+        "label": "Espèces réglées = caisses + détenu serveurs + transit + écarts",
+        "left": 160000,
+        "right": 160000,
+        "ok": true
+      },
+      {
+        "label": "Transactions du registre non équilibrées",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      }
+    ]
+  }
+]
