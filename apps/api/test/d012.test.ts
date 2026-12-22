@@ -412,3 +412,30 @@ describe('clé de l’appareil', () => {
     expect(r.body.error?.code).toBe('DEVICE_KEY_MISMATCH');
   });
 });
+
+describe('envois volumineux (D66, photos)', () => {
+  it('douze photos saisies hors ligne partent en plusieurs lots sous la limite du serveur, sans perte', async () => {
+    const s = await loginToClub(t, 'horizon', horizon.owner);
+    const phone = await new Phone().init();
+    const key = await aesKey();
+    const tr = new SimTransport(s.accessToken);
+    const e = phone.engine(s, key, tr);
+    e.setOnline(false);
+    const webp = () => {
+      const b = Buffer.alloc(60_000, 5);
+      b.write('RIFF', 0, 'ascii');
+      b.writeUInt32LE(60_000 - 8, 4);
+      b.write('WEBPVP8 ', 8, 'ascii');
+      return b.toString('base64');
+    };
+    for (let i = 0; i < 12; i++)
+      await e.capture('product.photo', {
+        productId: horizon.products[1]!.id,
+        photo: { photoId: newId(), mime: 'image/webp', data: webp() },
+      });
+    e.setOnline(true);
+    await e.flush();
+    expect((await e.state()).received).toBe(12);
+    expect(tr.calls).toBeGreaterThanOrEqual(2);
+  });
+});

@@ -19,6 +19,7 @@ import {
 } from 'react';
 import { ApiFailure, errorText } from './api.ts';
 import { useOnline } from './online.ts';
+import { prefetchPhotos } from './photo.ts';
 import { useSession } from './session.tsx';
 import { useSync } from './sync.tsx';
 
@@ -145,6 +146,14 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
     window.addEventListener('noctis-flushed', on);
     return () => window.removeEventListener('noctis-flushed', on);
   }, [refresh]);
+
+  // D66 : photos et illustrations du catalogue gardées sur l'appareil pour la prochaine coupure.
+  const photoKey = (snap?.catalog ?? []).map((c) => c.photo?.id ?? '').join(',');
+  useEffect(() => {
+    if (source !== 'live' || !snap) return;
+    const refs = snap.catalog.flatMap((c) => (c.photo ? [c.photo] : []));
+    if (refs.length > 0) void prefetchPhotos(refs, s.tokens?.accessToken ?? null);
+  }, [photoKey, source]);
 
   // D34 : l'opération préparée part dès l'accord ; refus, retrait ou expiration l'abandonnent.
   // Seul le serveur décide : rien ne part sans un accord enregistré (aucune autorisation implicite).

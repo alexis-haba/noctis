@@ -1,0 +1,42 @@
+{
+  "when": "2026-12-22T11:33:48.679Z",
+  "ok": true,
+  "steps": [
+    "✔ 1. Fiche créée, illustration WebP de 4 Ko (≤ 60 Ko)",
+    "✔ 2. Produit lié à la fiche centrale, format proposé créé",
+    "✔ 2. Aucun prix hérité : à fixer par l’établissement",
+    "✔ 3. Photo de l’établissement enregistrée (4 Ko)",
+    "✔ 3. Photo du club affichée dans le catalogue",
+    "✔ 4. Photo affichée à la prise de commande (image décodée)",
+    "✔ 4. Hors ligne, après rechargement : photo servie par le cache de l’appareil",
+    "✔ 4. Commande au prix du club, figé sur la ligne (10 000 FG)",
+    "✔ 4. Remise : 2 bouteilles sorties du stock du comptoir (12 → 10)",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "L1-01-fiche-super-admin.png",
+      "title": "Super Admin : fiche et illustration compressée"
+    },
+    {
+      "file": "L1-02-bibliotheque.png",
+      "title": "Bibliothèque centrale de produits"
+    },
+    {
+      "file": "L2-01-adoption.png",
+      "title": "Patronne : adoption depuis la bibliothèque NOCTIS"
+    },
+    {
+      "file": "L3-01-produit-photo.png",
+      "title": "Catalogue : photo du club, fiche de la bibliothèque"
+    },
+    {
+      "file": "L4-01-commande-photo.png",
+      "title": "Prise de commande : photo du produit"
+    },
+    {
+      "file": "L4-02-commande-hors-ligne.png",
+      "title": "Hors ligne : photo gardée sur le téléphone"
+    }
+  ]
+}

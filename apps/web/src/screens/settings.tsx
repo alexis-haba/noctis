@@ -42,9 +42,12 @@ import { useListState } from '../lib/list-state.ts';
 import { go } from '../lib/router.tsx';
 import { count } from '../lib/text.ts';
 import { fgText, useService } from '../lib/service.tsx';
+import type { PhotoRef } from '@noctis/sync/service';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
+import { LibraryDialog, ProductPhotoField } from './catalog-library.tsx';
 import { AppShell, useGuard } from './home.tsx';
+import { ProductThumb } from './product-thumb.tsx';
 import { PageHead, PendingStrip } from './service-ui.tsx';
 
 interface Config {
@@ -64,6 +67,8 @@ interface Config {
     stockUnit: 'bottle' | 'can' | 'unit';
     volumeMl: number | null;
     active: boolean;
+    catalogItemId: string | null;
+    photo: PhotoRef | null;
   }[];
   formats: {
     id: string;
@@ -87,6 +92,8 @@ const CONFIG_OPS = [
   'product.save',
   'format.save',
   'price.set',
+  'catalog.adopt',
+  'product.photo',
 ] as const;
 const UNIT_LABEL = { bottle: 'Bouteille', can: 'Canette', unit: 'Unité' } as const;
 
@@ -444,6 +451,7 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
   const [product, setProduct] = useState<ProductDraft | null>(null);
+  const [library, setLibrary] = useState(false);
   const [format, setFormat] = useState<FormatDraft | null>(null);
   const [price, setPrice] = useState<{ formatId: string; label: string; value: string } | null>(
     null,
@@ -548,6 +556,12 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
             Ajouter une boisson
           </Button>
         )}
+        {canEdit && (
+          <Button size="lg" variant="secondary" icon="bottle" onClick={() => setLibrary(true)}>
+            Bibliothèque NOCTIS
+          </Button>
+        )}
+        <LibraryDialog open={library} onClose={() => setLibrary(false)} />
       </div>
       <Chips
         label="Catégorie"
@@ -581,6 +595,7 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                     aria-current={current?.id === p.id || undefined}
                     onClick={() => setSel(p.id)}
                   >
+                    <ProductThumb small name={p.name} category={p.category} photo={p.photo} />
                     <span>
                       <span className="nx-orow__title">{p.name}</span>
                       <span className="nx-orow__sub" style={{ display: 'block' }}>
@@ -624,8 +639,12 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
               action={current.active ? undefined : <Badge tone="neutral">Désactivé</Badge>}
             >
               <div className="nx-stack">
+                <ProductPhotoField product={current} canEdit={canEdit} />
                 <p className="nx-muted">
                   {current.category} · stock en {UNIT_LABEL[current.stockUnit].toLowerCase()}s
+                  {current.catalogItemId
+                    ? ' · fiche de la bibliothèque NOCTIS'
+                    : ' · produit local'}
                 </p>
                 <ul className="nx-list" data-catalog="formats">
                   {formatsOf(current.id).map((f) => (

@@ -12,7 +12,7 @@ process.env['PLAYWRIGHT_BROWSERS_PATH'] ??= join(ROOT, '.local/playwright');
 const { chromium, devices } = await import('playwright-core');
 export const BASE = 'https://127.0.0.1:5180';
 export const T = 25_000;
-const PIN = '582914';
+export const PIN = '582914';
 
 export interface Account {
   accountId: string;

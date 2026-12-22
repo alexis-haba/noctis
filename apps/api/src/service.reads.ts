@@ -2,6 +2,7 @@
 // transaction sous RLS. Le club vient de la session. Les droits sont revérifiés à chaque écriture par le moteur :
 // ces lectures ne font que montrer ce que la personne peut voir (détail des factures : titulaire, comptoir,
 // supervision) et masquer les actions qu'elle ne peut pas faire.
+import { photoRef } from './library.ts';
 import { decideFor, roleAt, withClub } from '@noctis/db';
 import { tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
 import { APPROVAL_KEYS } from '@noctis/sync/service';
@@ -185,9 +186,13 @@ export async function serviceSnapshot(
       category: string;
       format: string;
       units_out: number | null;
+      photo_id: string | null;
+      image_id: string | null;
     }>(
-      `SELECT f.id AS format_id, p.id AS product_id, p.name, p.category, f.label AS format, f.units_out
+      `SELECT f.id AS format_id, p.id AS product_id, p.name, p.category, f.label AS format, f.units_out,
+              p.photo_id, ci.image_id
          FROM club.sale_format f JOIN club.product p ON p.club_id = f.club_id AND p.id = f.product_id
+         LEFT JOIN platform.catalog_item ci ON ci.id = p.catalog_item_id
         WHERE f.club_id = $1 AND f.active AND p.active AND f.units_out IS NOT NULL
         ORDER BY p.category, p.name`,
       [clubId],
@@ -233,6 +238,7 @@ export async function serviceSnapshot(
       name: f.name,
       category: f.category,
       format: f.format,
+      photo: photoRef(f.photo_id, f.image_id),
       prices: byFormat.get(f.format_id) ?? [],
       freeUnits: counterId
         ? Math.floor(freeAt(counterId, f.product_id) / (f.units_out ?? 1))

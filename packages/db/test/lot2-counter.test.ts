@@ -347,7 +347,7 @@ describe('D59 · comptoir par défaut d’un espace', () => {
     await ok(app, n.gp.op('area.save', { ...base, defaultCounterId: null }));
     expect(await read()).toBeNull();
     // Un serveur ne configure pas les espaces (droit vérifié côté serveur).
-    const w = new Device(club.id, club.waiters[10]!);
+    const w = new Device(club.id, club.waiters[15]!);
     const r = await apply(app, w.op('area.save', { ...base, defaultCounterId: bar2 }));
     expect(r.errorCode).toBe('RIGHT_DENIED');
     expect(await read()).toBeNull();

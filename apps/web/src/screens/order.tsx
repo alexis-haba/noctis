@@ -3,6 +3,7 @@
 // facture (la sienne sur la table, ou une nouvelle par client), catalogue lu en base, panier, envoi.
 // Tout passe par la boîte d'envoi : la commande est « Sur ce téléphone » puis « Envoyée » tant que le
 // serveur ne l'a pas reçue ; les prix affichés sont indicatifs, le prix est figé par le serveur (D17).
+import { ProductThumb } from './product-thumb.tsx';
 import { allocatePayment, changeDue, fg } from '@noctis/domain';
 import { displayPrice, type ServiceSnapshot, type ServiceTab } from '@noctis/sync/service';
 import {
@@ -387,13 +388,16 @@ function OrderFlow() {
               data-picked={q > 0 || undefined}
               data-out={out || undefined}
             >
-              <span>
-                <span className="nx-product__name" style={{ display: 'block' }}>
-                  {it.name}
-                </span>
-                <span className="nx-product__price">
-                  {price === null ? 'Sans tarif' : fgText(price)}
-                  {out ? ' · rupture au comptoir' : ''}
+              <span className="nx-product__id">
+                <ProductThumb small name={it.name} category={it.category} photo={it.photo} />
+                <span style={{ minWidth: 0 }}>
+                  <span className="nx-product__name" style={{ display: 'block' }}>
+                    {it.name}
+                  </span>
+                  <span className="nx-product__price">
+                    {price === null ? 'Sans tarif' : fgText(price)}
+                    {out ? ' · rupture au comptoir' : ''}
+                  </span>
                 </span>
               </span>
               <FavStar

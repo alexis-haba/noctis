@@ -111,7 +111,9 @@ export async function createApp(o: AppOptions): Promise<NestFastifyApplication> 
     done();
   });
   fastify.addHook('onSend', (_req, reply, payload, done) => {
-    void reply.header('Cache-Control', 'no-store');
+    // D66 : seules les images immuables (photos, illustrations) gardent leur cache privé longue durée.
+    if (!String(reply.getHeader('Cache-Control') ?? '').includes('immutable'))
+      void reply.header('Cache-Control', 'no-store');
     void reply.header('X-Content-Type-Options', 'nosniff');
     done(null, payload);
   });

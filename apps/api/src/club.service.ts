@@ -1,5 +1,6 @@
 // Accès aux données d'un établissement. Le club vient TOUJOURS de la session (jamais de la requête) ;
 // chaque transaction pose app.club_id, la RLS fait le reste : un identifiant d'un autre club est « introuvable ».
+import { photoRef } from './library.ts';
 import {
   applyOperation,
   decideFor,
@@ -92,6 +93,15 @@ export class ClubService {
    * Étape 1.7 : configuration de l'établissement (patron, associé, gérant principal en lecture).
    * Les éléments désactivés restent visibles : rien n'est supprimé.
    */
+  /** Configuration réservée au patron, à l'associé et au gérant principal. */
+  async requireConfig(ctx: ClubContext): Promise<void> {
+    await withClub(this.pool, ctx.clubId, async (c) => {
+      const role = await roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() });
+      if (role !== 'owner' && role !== 'partner' && role !== 'head_manager')
+        throw forbidden('RIGHT_DENIED', 'Configuration réservée au patron et au gérant principal');
+    });
+  }
+
   async config(ctx: ClubContext) {
     return withClub(this.pool, ctx.clubId, async (c) => {
       const at = this.at();
@@ -125,8 +135,13 @@ export class ClubService {
         stock_unit: string;
         volume_ml: number | null;
         active: boolean;
+        catalog_item_id: string | null;
+        photo_id: string | null;
+        image_id: string | null;
       }>(
-        'SELECT id, name, category, stock_unit, volume_ml, active FROM club.product WHERE club_id = $1 ORDER BY category, name',
+        `SELECT p.id, p.name, p.category, p.stock_unit, p.volume_ml, p.active, p.catalog_item_id, p.photo_id, ci.image_id
+           FROM club.product p LEFT JOIN platform.catalog_item ci ON ci.id = p.catalog_item_id
+          WHERE p.club_id = $1 ORDER BY p.category, p.name`,
       );
       const formats = await q<{
         id: string;
@@ -196,6 +211,8 @@ export class ClubService {
           stockUnit: x.stock_unit,
           volumeMl: x.volume_ml,
           active: x.active,
+          catalogItemId: x.catalog_item_id,
+          photo: photoRef(x.photo_id, x.image_id),
         })),
         formats: formats.map((x) => ({
           id: x.id,

@@ -9,17 +9,26 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { securityPolicy, withClub } from '@noctis/db';
 import { securityBounds, securityPolicySchema } from '@noctis/domain';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { AllowDrain, AllowMfaSetup, Auth, Public } from './auth.guard.ts';
 import { ClubService } from './club.service.ts';
 import { ApiError, forbidden, notFound, parse } from './errors.ts';
 import { IdentityService, type AuthContext } from './identity.ts';
+import {
+  clubLibrary,
+  clubPhoto,
+  libraryImage,
+  listLibrary,
+  saveLibraryItem,
+  uploadLibraryImage,
+} from './library.ts';
 import { MaintenanceGuard, MaintenanceService } from './maintenance.ts';
 import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
@@ -37,6 +46,14 @@ import {
 } from './team.ts';
 
 export const PG_POOL = Symbol('PG_POOL');
+
+/** Image WebP immuable : cache privé longue durée (l'identifiant change avec le contenu). */
+function image(reply: FastifyReply, bytes: Buffer): Buffer {
+  void reply.header('Content-Type', 'image/webp');
+  void reply.header('Cache-Control', 'private, max-age=31536000, immutable');
+  void reply.header('X-Content-Type-Options', 'nosniff');
+  return bytes;
+}
 
 const phone = z.string().regex(/^\+[1-9][0-9]{6,14}$/);
 const uuid = z.uuid();
@@ -456,6 +473,36 @@ export class ClubController {
     return this.clubs.config(await this.clubs.context(auth));
   }
 
+  /** D66 : bibliothèque centrale proposée à l'établissement (réservée à qui configure le catalogue). */
+  @Get('library')
+  async library(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    await this.clubs.requireConfig(ctx);
+    return clubLibrary(this.clubs.pool, ctx.clubId);
+  }
+
+  /** D66 : illustration par défaut (bibliothèque) ; immuable, mise en cache hors ligne par l'appareil. */
+  @Get('library/images/:id')
+  async libraryImage(
+    @Auth() auth: AuthContext,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    await this.clubs.context(auth);
+    return image(reply, await libraryImage(this.clubs.pool, id));
+  }
+
+  /** D66 : photo propre à l'établissement, lue sous son isolation ; immuable (nouvel identifiant à chaque photo). */
+  @Get('photos/:id')
+  async photo(
+    @Auth() auth: AuthContext,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const ctx = await this.clubs.context(auth);
+    return image(reply, await clubPhoto(this.clubs.pool, ctx.clubId, id));
+  }
+
   @Get('members/:memberId')
   async member(@Auth() auth: AuthContext, @Param('memberId') memberId: string) {
     const id = uuid.safeParse(memberId);
@@ -602,6 +649,37 @@ export class PlatformController {
     this.messaging = messaging;
     this.identity = identity;
     this.maintenance = maintenance;
+  }
+
+  /** D66 : bibliothèque centrale de produits (lecture : équipe ; écriture : Super Admin). */
+  @Get('catalog')
+  async catalogList(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner', 'support']);
+    return { items: await listLibrary(this.pool, false) };
+  }
+
+  @Post('catalog')
+  @HttpCode(200)
+  async catalogSave(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    return saveLibraryItem(this.pool, auth.accountId, body);
+  }
+
+  @Post('catalog/images')
+  @HttpCode(201)
+  async catalogImage(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    return uploadLibraryImage(this.pool, auth.accountId, body);
+  }
+
+  @Get('catalog/images/:id')
+  async catalogImageRead(
+    @Auth() auth: AuthContext,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    await this.staff(auth, ['owner', 'support']);
+    return image(reply, await libraryImage(this.pool, id));
   }
 
   /** D64 : fenêtres de maintenance (en cours, à venir, puis les 20 dernières), avec leur clôture. */

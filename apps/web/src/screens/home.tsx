@@ -35,6 +35,7 @@ import { useMaintenance } from '../lib/maintenance.ts';
 import { MaintenanceBanner, SubscriptionBanner } from './access.tsx';
 import { ApprovalsBanner } from './approvals.tsx';
 import { MaintenanceCard } from './platform-maintenance.tsx';
+import { LibraryCard } from './platform-library.tsx';
 import { count, firstName, greeting, plainName } from '../lib/text.ts';
 
 /** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
@@ -672,6 +673,7 @@ export function PlatformScreen() {
       {policy && <ClubsCard />}
       {policy && <CreateClubCard />}
       {policy && <MaintenanceCard />}
+      {policy && <LibraryCard />}
     </AppShell>
   );
 }

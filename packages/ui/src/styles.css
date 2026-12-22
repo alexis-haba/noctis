@@ -2206,6 +2206,12 @@ button.nx-item:hover {
   gap: var(--nx-s2);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
 }
+.nx-product__id {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  min-width: 0;
+}
 .nx-product {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -3301,6 +3307,56 @@ select.nx-input {
   font-weight: 800;
   letter-spacing: 0.04em;
 }
+.nx-ptile {
+  overflow: hidden;
+}
+.nx-ptile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* D66 : photo du produit dans le catalogue de l'établissement. */
+.nx-photo-field {
+  flex: none;
+  width: 96px;
+}
+.nx-photo-field .nx-ptile {
+  aspect-ratio: 1;
+  margin: 0;
+}
+/* D66 : bibliothèque NOCTIS (adoption groupée). */
+.nx-library {
+  display: grid;
+  gap: var(--nx-s2);
+  max-height: min(52vh, 480px);
+  overflow-y: auto;
+}
+.nx-library__row {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  padding: var(--nx-s2);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+}
+.nx-library__row[data-adopted] {
+  opacity: 0.6;
+}
+.nx-library__row .nx-check {
+  flex: 1;
+}
+.nx-orow:has(> .nx-ptile--sm) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+/* D66 : vignette carrée des listes (prise de commande, catalogue). */
+.nx-ptile--sm {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  aspect-ratio: 1;
+  margin: 0;
+  font-size: var(--nx-fs-sm);
+}
 .nx-pcard__name {
   font-weight: 750;
   padding-right: 52px;
@@ -3494,7 +3550,7 @@ select.nx-input {
   cursor: pointer;
 }
 @media (max-width: 599px) {
-  .nx-ptile {
+  .nx-ptile:not(.nx-ptile--sm) {
     aspect-ratio: 16 / 9;
     font-size: var(--nx-fs-lg);
   }

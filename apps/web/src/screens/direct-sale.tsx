@@ -2,6 +2,7 @@
 // disponibilité ; panier permanent (colonne au grand écran, barre fixe sur téléphone) ; moyen de paiement,
 // montant reçu et monnaie à rendre ; « Encaisser et remettre » = UNE opération (vente, sortie de stock,
 // encaissement). Le serveur central refait tous les contrôles (prix, stock, caisse) et fait foi.
+import { ProductThumb } from './product-thumb.tsx';
 import { changeDue, fg } from '@noctis/domain';
 import { displayPrice, type CatalogItem, type ServiceSnapshot } from '@noctis/sync/service';
 import {
@@ -14,7 +15,7 @@ import {
   TextField,
   useToast,
 } from '@noctis/ui';
-import { useRef, useState, type CSSProperties } from 'react';
+import { useRef, useState } from 'react';
 import { uuidv7 } from '../lib/device.ts';
 import { go } from '../lib/router.tsx';
 import { fgText, useService } from '../lib/service.tsx';
@@ -28,22 +29,6 @@ const norm = (s: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
-/** Vignette typographique (initiales, teinte par catégorie) : aucune image de marque inventée. */
-function ProductTile({ item }: { item: CatalogItem }) {
-  const initials = item.name
-    .split(/\s+/)
-    .filter((w) => /^[A-Za-zÀ-ÿ]/.test(w))
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
-  let h = 0;
-  for (const c of item.category) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return (
-    <span className="nx-ptile" style={{ '--nx-hue': String(h) } as CSSProperties} aria-hidden>
-      {initials}
-    </span>
-  );
-}
 /** Montants reçus usuels : l'exact, puis les coupures rondes supérieures (billets guinéens). */
 function quickAmounts(total: number): number[] {
   const out = new Set<number>([total]);
@@ -278,7 +263,7 @@ export function DirectSale() {
                   data-picked={n > 0 || undefined}
                   data-out={out || undefined}
                 >
-                  <ProductTile item={it} />
+                  <ProductThumb name={it.name} category={it.category} photo={it.photo} />
                   <span className="nx-pcard__name">{it.name}</span>
                   <span className="nx-pcard__price nx-num">{fgText(price(it))}</span>
                   <span className="nx-pcard__stock" data-low={low || undefined}>

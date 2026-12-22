@@ -60,6 +60,9 @@ export const CANCEL_OUTCOMES = [
 ] as const;
 export type CancelOutcome = (typeof CANCEL_OUTCOMES)[number];
 
+/** D66 : photo de produit compressée sur l'appareil (WebP), 60 Ko au plus. */
+export const MAX_PHOTO_BYTES = 61_440;
+
 export const PAYLOADS = {
   'night.open': z.object({
     nightId: id,
@@ -276,6 +279,27 @@ export const PAYLOADS = {
    * Étape 1.7 (S21) : format de vente à l'unité (la vente à la dose arrive au Lot 3). Le nombre d'unités
    * sorties est figé après la création (D52) ; on désactive et on crée un nouveau format.
    */
+  /** D66/D67 : adoption d'une ou plusieurs fiches de la bibliothèque centrale (sans prix ni stock hérités). */
+  'catalog.adopt': z.object({
+    items: z
+      .array(z.object({ catalogItemId: anyId, productId: id, formatId: id }))
+      .min(1)
+      .max(100),
+  }),
+  /** D66 : photo propre à l'établissement ; absente → retour à l'illustration par défaut. */
+  'product.photo': z.object({
+    productId: anyId,
+    photo: z
+      .object({
+        photoId: id,
+        mime: z.literal('image/webp'),
+        data: z
+          .string()
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/)
+          .max(Math.ceil(MAX_PHOTO_BYTES / 3) * 4),
+      })
+      .optional(),
+  }),
   'format.save': z.object({
     formatId: anyId,
     productId: anyId,

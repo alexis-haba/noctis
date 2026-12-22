@@ -2,6 +2,7 @@
 // 1. Verrou consultatif sur l'identifiant ; 2. rejeu : même empreinte → même résultat, sinon refus ;
 // 3. traitement dans un SAVEPOINT ; 4. la ligne club.operation est écrite en dernier (FK différées).
 // Une saisie hors ligne refusée par une règle métier part en quarantaine (D21 : jamais perdue).
+import { catalogAdopt, productPhoto } from './handlers/library.ts';
 import { createHash } from 'node:crypto';
 import {
   PAYLOADS,
@@ -113,6 +114,8 @@ const HANDLERS: Record<OperationType, Handler> = {
   'counter.save': counterSave,
   'location.save': locationSave,
   'product.save': productSave,
+  'catalog.adopt': catalogAdopt,
+  'product.photo': productPhoto,
   'favorite.set': favoriteSet,
   'format.save': formatSave,
   'sale.direct': saleDirect,

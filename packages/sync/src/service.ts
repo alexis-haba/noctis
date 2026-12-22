@@ -49,12 +49,20 @@ export interface PriceRule {
   priceFg: number;
 }
 
+/** D66 : image d'un produit — photo du club, sinon illustration de la bibliothèque centrale. */
+export interface PhotoRef {
+  kind: 'club' | 'library';
+  id: string;
+}
+
 export interface CatalogItem {
   formatId: string;
   productId: string;
   name: string;
   category: string;
   format: string;
+  /** Absente : vignette typographique (initiales, teinte par catégorie). */
+  photo?: PhotoRef | null;
   prices: PriceRule[];
   /** Unités libres à l'étagère du comptoir (null : comptoir inconnu). */
   freeUnits: number | null;

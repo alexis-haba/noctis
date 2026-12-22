@@ -104,6 +104,9 @@ export interface EngineOptions {
 
 const KEYS_TTL_MS = 10 * 60_000;
 
+/** Taille d'un envoi, bien en deçà de la limite du serveur (1 Mio). */
+const MAX_BATCH_BYTES = 600_000;
+
 export class SyncEngine {
   readonly scope: string;
   private readonly o: EngineOptions;
@@ -270,10 +273,19 @@ export class SyncEngine {
         const rows = await this.o.outbox.toSend(this.scope, 100);
         const ops: SignedOp[] = [];
         const before = new Map<string, string>();
+        let bytes = 0;
+        let cut = false;
         for (const r of rows) {
           // Scellée par une autre clé : laissée intacte, elle partira avec la session qui la détient.
           const s = await this.o.outbox.tryRead(this.o.key, r);
           if (!s) continue;
+          // D66 : lot borné en taille (photos) sous la limite du serveur ; le reste part au tour suivant.
+          const size = JSON.stringify(s.op).length;
+          if (ops.length > 0 && bytes + size > MAX_BATCH_BYTES) {
+            cut = true;
+            break;
+          }
+          bytes += size;
           ops.push(s.op);
           before.set(r.id, r.status);
         }
@@ -314,7 +326,8 @@ export class SyncEngine {
         await this.o.outbox.setMeta(this.meta('clockOffset'), Date.parse(res.serverTime) - now);
         this.online = true;
         this.lastError = null;
-        if (rows.length < 100) break;
+        // Lot complet ou coupé par la taille : il en reste peut-être ; sinon tout est parti.
+        if (rows.length < 100 && !cut) break;
       }
       await this.refreshKeys().catch(() => undefined);
       return report;
