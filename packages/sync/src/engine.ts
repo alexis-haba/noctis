@@ -13,6 +13,7 @@
 import {
   envelopeSchema,
   PAYLOADS,
+  withApprovalCode,
   type OperationEnvelope,
   type OperationType,
   type Payload,
@@ -180,7 +181,51 @@ export class SyncEngine {
   }
 
   // ---------------------------------------------------------------- saisie
+  /**
+   * D34 : prépare et signe une opération SANS la mettre dans la boîte d'envoi (elle attend un accord).
+   * Elle est conservée chiffrée sur ce téléphone ; `release` la remet dans la boîte d'envoi.
+   */
+  async prepare<T extends OperationType>(type: T, payload: Payload<T>): Promise<SignedOp> {
+    const op = await this.sealed(type, payload);
+    await this.saveView(`held:${op.env.id}`, op);
+    return op;
+  }
+  /** Opération préparée remise à l'envoi (accord reçu) ; idempotent. */
+  async release(operationId: string): Promise<OperationEnvelope | null> {
+    const op = await this.loadView<SignedOp>(`held:${operationId}`);
+    if (!op) return null;
+    await this.o.outbox.put(this.scope, this.o.accountId, this.o.key, op);
+    await this.o.outbox.deleteMeta(this.meta(`view:held:${operationId}`));
+    this.changed();
+    return op.env;
+  }
+  /**
+   * D34 (code) : l'opération préparée reçoit le code dicté par le responsable, puis part. Même identifiant,
+   * même séquence, même heure : seul le champ du code change (le code ne couvre pas son propre champ).
+   */
+  async releaseWithCode(operationId: string, code: string): Promise<OperationEnvelope | null> {
+    const op = await this.loadView<SignedOp>(`held:${operationId}`);
+    if (!op) return null;
+    const env = withApprovalCode(op.env, code);
+    const sig = await signEnvelope(this.o.signing.privateKey, env);
+    await this.o.outbox.put(this.scope, this.o.accountId, this.o.key, { env, sig });
+    await this.o.outbox.deleteMeta(this.meta(`view:held:${operationId}`));
+    this.changed();
+    return env;
+  }
+  /** Opération préparée abandonnée (refus, retrait, expiration) : jamais envoyée. */
+  async discard(operationId: string): Promise<void> {
+    await this.o.outbox.deleteMeta(this.meta(`view:held:${operationId}`));
+  }
+
   async capture<T extends OperationType>(type: T, payload: Payload<T>): Promise<OperationEnvelope> {
+    const op = await this.sealed(type, payload);
+    await this.o.outbox.put(this.scope, this.o.accountId, this.o.key, op);
+    this.changed();
+    return op.env;
+  }
+
+  private async sealed<T extends OperationType>(type: T, payload: Payload<T>): Promise<SignedOp> {
     const st = await this.state();
     if (st.mode === 'drain')
       throw new CaptureRefused(
@@ -208,9 +253,7 @@ export class SyncEngine {
       payload: PAYLOADS[type].parse(payload),
     });
     const sig = await signEnvelope(this.o.signing.privateKey, env);
-    await this.o.outbox.put(this.scope, this.o.accountId, this.o.key, { env, sig });
-    this.changed();
-    return env;
+    return { env, sig };
   }
 
   // ---------------------------------------------------------------- envoi

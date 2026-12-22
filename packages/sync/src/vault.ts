@@ -31,6 +31,9 @@ export interface VaultRecord extends VaultProfile {
   lockedAt: number | null;
   refreshIv?: Uint8Array;
   refreshCipher?: Uint8Array;
+  /** D34 : clé d'accord de cet appareil (codes à usage unique, calculables hors ligne), chiffrée avec K. */
+  approvalIv?: Uint8Array;
+  approvalCipher?: Uint8Array;
   enrolledAt: number;
   lastUnlockAt: number | null;
 }
@@ -167,6 +170,25 @@ export class DeviceVault {
       { name: 'AES-GCM', iv: buf(rec.refreshIv) },
       key,
       buf(rec.refreshCipher),
+    );
+    return dec.decode(p);
+  }
+
+  /** D34 : clé d'accord reçue à la création du PIN, chiffrée avec K (jamais en clair sur l'appareil). */
+  async storeApprovalKey(accountId: string, key: WebKey, approvalKey: string): Promise<void> {
+    const iv = bytes(12);
+    const c = new Uint8Array(
+      await crypto.subtle.encrypt({ name: 'AES-GCM', iv: buf(iv) }, key, enc.encode(approvalKey)),
+    );
+    await this.db.accounts.update(accountId, { approvalIv: iv, approvalCipher: c });
+  }
+  async readApprovalKey(accountId: string, key: WebKey): Promise<string | null> {
+    const rec = await this.db.accounts.get(accountId);
+    if (!rec?.approvalIv || !rec.approvalCipher) return null;
+    const p = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: buf(rec.approvalIv) },
+      key,
+      buf(rec.approvalCipher),
     );
     return dec.decode(p);
   }

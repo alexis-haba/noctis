@@ -9,6 +9,7 @@
  * minutes (une minute de tolérance en plus pour l'écart d'horloge entre les deux téléphones).
  * Jamais de PIN permanent du responsable sur le téléphone d'un autre employé.
  */
+import { codeBoundEnvelope, contentHash, type OperationEnvelope } from './operations.ts';
 
 export const APPROVAL_STEP_MS = 60_000;
 export const APPROVAL_CODE_DEFAULT_MINUTES = 5;
@@ -19,6 +20,8 @@ export interface ApprovalCodeInput {
   readonly operationId: string;
   readonly permissionKey: string;
   readonly approverMemberId: string;
+  /** Empreinte du contenu exact (`contentHash(codeBoundEnvelope(env))`) : le code ne vaut que pour lui. */
+  readonly contentHash: string;
   readonly step: number;
 }
 
@@ -46,11 +49,12 @@ export async function approvalCode(key: Uint8Array, input: ApprovalCodeInput): P
   );
   const msg = new TextEncoder().encode(
     [
-      'noctis-approval-v1',
+      'noctis-approval-v2',
       input.clubId,
       input.operationId,
       input.permissionKey,
       input.approverMemberId,
+      input.contentHash,
       String(input.step),
     ].join('|'),
   );
@@ -58,14 +62,18 @@ export async function approvalCode(key: Uint8Array, input: ApprovalCodeInput): P
   return truncateDigits(mac, APPROVAL_DIGITS);
 }
 
-/** Tranches acceptées pour une saisie : les `windowMinutes` dernières minutes, plus une minute d'avance. */
+/**
+ * Tranches acceptées pour une saisie : `windowMinutes` avant et après l'heure de saisie. Avant : code dicté
+ * puis saisi ; après : opération préparée d'abord (contenu figé, lu par QR sur le téléphone du responsable),
+ * code calculé ensuite. Dans les deux cas, le code ne vaut que quelques minutes et pour ce contenu exact.
+ */
 export function approvalSteps(
   occurredAt: Date | string | number,
   windowMinutes = APPROVAL_CODE_DEFAULT_MINUTES,
 ): number[] {
   const step = approvalStep(occurredAt);
-  const out = [step + 1];
-  for (let i = 0; i < windowMinutes; i++) out.push(step - i);
+  const out = [step];
+  for (let i = 1; i <= windowMinutes; i++) out.push(step - i, step + i);
   return out;
 }
 
@@ -86,4 +94,40 @@ export async function verifyApprovalCode(
     ok = ok || diff === 0;
   }
   return ok;
+}
+
+/**
+ * Code d'accord pour le contenu EXACT d'une opération (téléphone du responsable). L'opération porte déjà
+ * l'accord `{ mode: 'code', by, code }` (code quelconque) : il est effacé avant le calcul de l'empreinte.
+ */
+export async function approvalCodeFor(
+  key: Uint8Array,
+  env: OperationEnvelope,
+  input: { permissionKey: string; approverMemberId: string },
+  at: Date | string | number = Date.now(),
+): Promise<string> {
+  return approvalCode(key, {
+    clubId: env.clubId,
+    operationId: env.id,
+    permissionKey: input.permissionKey,
+    approverMemberId: input.approverMemberId,
+    contentHash: await contentHash(codeBoundEnvelope(env)),
+    step: approvalStep(at),
+  });
+}
+
+/** Insère le code dans chaque accord « code » de l'opération (sans rien changer d'autre). */
+export function withApprovalCode(env: OperationEnvelope, code: string): OperationEnvelope {
+  const put = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(put);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(o))
+        out[k] = o['mode'] === 'code' && k === 'code' ? code : put(x);
+      return out;
+    }
+    return v;
+  };
+  return { ...env, payload: put(env.payload) };
 }

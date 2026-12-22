@@ -1,0 +1,56 @@
+{
+  "when": "2026-12-22T11:08:56.601Z",
+  "ok": true,
+  "steps": [
+    "✔ 1. Le gérant n’a pas le droit S22 : « Moi-même » n’est pas proposé",
+    "✔ 1. Demande enregistrée, adressée à la patronne",
+    "✔ 1. Rien n’est appliqué avant l’accord (pas d’autorisation implicite)",
+    "✔ 1. La patronne voit le contenu exact (devenir, valeur, motif, message)",
+    "✔ 1. Accord donné → l’annulation retenue part seule, « Offert » signé par la patronne",
+    "✔ 1. Stock du comptoir inchangé (jamais de seconde sortie)",
+    "✔ 1. Registre : la valeur passe en consommation offerte",
+    "✔ 1. Un seul accord, lié à l’opération exacte",
+    "✔ 2. Refus enregistré avec son motif",
+    "✔ 2. Après refus, rien n’est appliqué",
+    "✔ 3. QR de l’opération exacte affiché hors ligne",
+    "✔ 3. La patronne génère le code sans réseau",
+    "✔ 3. Hors ligne, l’opération reste sur le téléphone",
+    "✔ 3. Au retour du réseau : code accepté, « Offert » signé par la patronne",
+    "✔ 4. Historique : une décision par demande, append-only",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "A1-01-demande-a-distance.png",
+      "title": "Accord demandé à distance à la patronne"
+    },
+    {
+      "file": "A1-02-notification-patronne.png",
+      "title": "Notification de la demande sur le téléphone"
+    },
+    {
+      "file": "A1-03-a-decider.png",
+      "title": "Demande à décider : opération exacte"
+    },
+    {
+      "file": "A2-01-refus-motive.png",
+      "title": "Refus motivé (obligatoire)"
+    },
+    {
+      "file": "A2-02-demande-refusee.png",
+      "title": "Côté gérant : demande refusée, motif affiché"
+    },
+    {
+      "file": "A3-01-qr-accord.png",
+      "title": "Hors ligne : QR de l’opération à autoriser"
+    },
+    {
+      "file": "A3-02-code-patronne.png",
+      "title": "Code à dicter, valable pour ce contenu exact"
+    },
+    {
+      "file": "A4-01-historique.png",
+      "title": "Historique des demandes et décisions"
+    }
+  ]
+}

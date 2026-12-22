@@ -277,6 +277,41 @@ export interface ServiceSnapshot {
   myCounter: { salesFg: number; drawerFg: number; toCollectFg: number } | null;
   /** Équipe active (nom et rôle) : supervision et comptoir seulement. */
   staff: { memberId: string; name: string; role: Role }[];
+  /** D34 : demandes d'accord reçues ou envoyées (24 h), et responsables habilités par droit. */
+  approvals?: ApprovalView[];
+  approvers?: Record<string, { memberId: string; name: string; role: Role }[]>;
+}
+
+/** Droits soumis à l'accord d'un responsable (D34). */
+export const APPROVAL_KEYS = {
+  's22.autoriser_une_consommation_offerte': 'Consommation offerte',
+  's25.accorder_un_credit': 'Crédit client',
+  's35.accorder_une_remise': 'Remise',
+} as const;
+
+export type ApprovalStatus = 'pending' | 'granted' | 'used' | 'refused' | 'cancelled' | 'expired';
+export interface ApprovalView {
+  id: string;
+  permissionKey: string;
+  requesterId: string;
+  requesterName: string;
+  approverId: string;
+  approverName: string;
+  targetOperationId: string;
+  targetType: string;
+  /** Contenu exact de l'opération à autoriser (montré au responsable avant décision). */
+  targetPayload: Record<string, unknown>;
+  amountFg: number | null;
+  note: string | null;
+  createdAt: string;
+  expiresAt: string;
+  status: ApprovalStatus;
+  decidedAt: string | null;
+  reason: string | null;
+  /** Opération autorisée reçue par le serveur : résultat (appliquée ou refusée avec son code). */
+  targetResult: { status: string; errorCode: string | null } | null;
+  /** Ligne visée (annulation), lue côté serveur : nom et prix net figé, même hors de la soirée affichée. */
+  targetLine?: { name: string; unitFg: number };
 }
 
 /** Tarif affiché pour une table : carré VIP > espace > tarif général (même ordre que le moteur, S34). */

@@ -6,6 +6,7 @@ import { SessionProvider, useSession } from './lib/session.tsx';
 import { ServiceProvider } from './lib/service.tsx';
 import { SyncProvider } from './lib/sync.tsx';
 import { useMaintenanceWatch } from './lib/maintenance.ts';
+import { ApprovalCodeScreen, ApprovalsScreen } from './screens/approvals.tsx';
 import { AccessDeniedScreen, MaintenanceScreen, SubscriptionScreen } from './screens/access.tsx';
 import { LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
 import { AccountScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
@@ -53,6 +54,8 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/session-remplacee': ReplacedScreen,
   '/club': ClubScreen,
   '/maintenance': MaintenanceScreen,
+  '/accords': ApprovalsScreen,
+  '/accords/code': ApprovalCodeScreen,
   '/abonnement': SubscriptionScreen,
   '/acces-refuse': AccessDeniedScreen,
   '/accueil': Home,

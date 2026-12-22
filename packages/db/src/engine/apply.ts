@@ -64,7 +64,12 @@ import {
   favoriteSet,
   tableSave,
 } from './handlers/config.ts';
-import { approvalGrant } from './handlers/authorization.ts';
+import {
+  approvalCancel,
+  approvalDecide,
+  approvalGrant,
+  approvalRequest,
+} from './handlers/authorization.ts';
 import {
   deviceRevoke,
   memberRemove,
@@ -129,6 +134,9 @@ const HANDLERS: Record<OperationType, Handler> = {
   'stock.assignment_end': stockAssignmentEnd,
   'stock.assign_defaults': stockAssignDefaults,
   'approval.grant': approvalGrant,
+  'approval.request': approvalRequest,
+  'approval.decide': approvalDecide,
+  'approval.cancel': approvalCancel,
   'device.revoke': deviceRevoke,
   'memo.create': memoCreate,
 };

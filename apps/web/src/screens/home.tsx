@@ -33,6 +33,7 @@ import { useSync } from '../lib/sync.tsx';
 import { ClubsCard, CreateClubCard } from './settings.tsx';
 import { useMaintenance } from '../lib/maintenance.ts';
 import { MaintenanceBanner, SubscriptionBanner } from './access.tsx';
+import { ApprovalsBanner } from './approvals.tsx';
 import { MaintenanceCard } from './platform-maintenance.tsx';
 import { count, firstName, greeting, plainName } from '../lib/text.ts';
 
@@ -48,6 +49,7 @@ function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] }
   const team: NavEntry = { href: '#/equipe', label: 'Équipe', icon: 'users' };
   const sends: NavEntry = { href: '#/envois', label: 'Envois', icon: 'cloudUp' };
   const account: NavEntry = { href: '#/compte', label: 'Compte', icon: 'user' };
+  const accords: NavEntry = { href: '#/accords', label: 'Accords', icon: 'shieldCheck' };
   switch (role) {
     case 'waiter':
       return {
@@ -55,17 +57,20 @@ function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] }
         phone: [home, orders, money, sends, account],
       };
     case 'manager':
-      return { service: [home, counter, floor], phone: [home, counter, floor, sends, account] };
+      return {
+        service: [home, counter, floor, accords],
+        phone: [home, counter, floor, sends, account],
+      };
     case 'head_manager':
       return {
-        service: [home, counter, sup, floor, team, settings],
+        service: [home, counter, sup, floor, accords, team, settings],
         phone: [counter, sup, floor, sends, account],
       };
     case 'owner':
     case 'partner':
       return {
-        service: [home, sup, floor, team, settings],
-        phone: [home, sup, settings, sends, account],
+        service: [home, sup, floor, accords, team, settings],
+        phone: [home, sup, accords, sends, account],
       };
     default:
       return { service: [home], phone: [home, sends, account] };
@@ -83,9 +88,17 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
   const name = s.me?.displayName ?? '';
   const svc = useService();
   const role = svc.snap?.me.role ?? sync.scope?.role ?? null;
+  const deciding = (svc.snap?.approvals ?? []).filter(
+    (a) => a.approverId === svc.snap?.me.memberId && a.status === 'pending',
+  ).length;
   const counted = (e: NavEntry) =>
-    e.href === '#/envois' && waiting ? { ...e, count: waiting } : e;
+    e.href === '#/envois' && waiting
+      ? { ...e, count: waiting }
+      : e.href === '#/accords' && deciding
+        ? { ...e, count: deciding }
+        : e;
   const plan = navFor(s.platform ? null : role);
+  plan.service = plan.service.map(counted);
   const tools: NavEntry[] = (
     [
       { href: '#/envois', label: 'Envois', icon: 'cloudUp' },
@@ -146,6 +159,7 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
           )}
           <MaintenanceBanner />
           {!s.platform && <SubscriptionBanner />}
+          {!s.platform && <ApprovalsBanner />}
           {children}
         </main>
       </div>

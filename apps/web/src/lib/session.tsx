@@ -4,7 +4,7 @@
 // - Téléphone emprunté : rien n'est mémorisé (mémoire seulement), pas de PIN, fin avec la soirée.
 // - Une seule session par compte : SESSION_REPLACED mène à l'écran « Session remplacée ».
 import { DEFAULT_COUNTRY, fromE164, type PhoneValue } from '@noctis/domain';
-import { DEFAULT_SECURITY_POLICY } from '@noctis/domain';
+import { approvalCodeFor, DEFAULT_SECURITY_POLICY, type OperationEnvelope } from '@noctis/domain';
 import { DeviceVault, type VaultRecord } from '@noctis/sync';
 import {
   createContext,
@@ -93,6 +93,11 @@ interface Ctx extends SessionState {
   reloadMe(): Promise<void>;
   activate(input: { invitationToken: string; password: string; phone?: string }): Promise<void>;
   createPin(pin: string): Promise<void>;
+  /**
+   * D34 : code d'accord à usage unique pour UNE opération, calculé sur cet appareil (même hors ligne).
+   * null : appareil sans clé d'accord (PIN créé avant cette version, ou téléphone emprunté).
+   */
+  approvalCode(env: OperationEnvelope, permissionKey: string): Promise<string | null>;
   unlock(accountId: string, pin: string): Promise<{ offline: boolean }>;
   selectClub(clubId: string): Promise<void>;
   logout(): Promise<void>;
@@ -366,18 +371,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return m ? `${ROLE_LABEL[m.role ?? ''] ?? 'Membre'} · ${m.clubName}` : '';
   }, []);
 
+  /** Clé d'accord reçue en base64url → octets. */
+  const base64urlBytes = (t: string) =>
+    Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0));
+  const approvalCode: Ctx['approvalCode'] = useCallback(async (env, permissionKey) => {
+    const s = stateRef.current;
+    const me = s.me;
+    const m = me?.clubs.find((c) => c.clubId === me.activeClubId);
+    if (!me || !m || !key.current || env.clubId !== m.clubId) return null;
+    const secret = await vault.readApprovalKey(me.accountId, key.current).catch(() => null);
+    if (!secret) return null;
+    return approvalCodeFor(base64urlBytes(secret), env, {
+      permissionKey,
+      approverMemberId: m.memberId,
+    });
+  }, []);
+
   const createPin: Ctx['createPin'] = useCallback(
     async (pin) => {
       const s = stateRef.current;
       if (!s.tokens || !s.me)
         throw new ApiFailure(401, 'UNAUTHENTICATED', 'Authentification requise');
-      await call('/device/pin', { pin });
+      const r = await call<{ approvalKey?: string }>('/device/pin', { pin });
       const k = await vault.enrol(
         { accountId: s.me.accountId, displayName: s.me.displayName, subtitle: roleLine() },
         pin,
       );
       setKey(k);
       await vault.storeRefresh(s.me.accountId, k, s.tokens.refreshToken);
+      if (r.approvalKey) await vault.storeApprovalKey(s.me.accountId, k, r.approvalKey);
       sessionStorage.removeItem(PENDING);
       await refreshProfiles();
     },
@@ -511,6 +533,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reloadMe,
       activate,
       createPin,
+      approvalCode,
       unlock,
       selectClub,
       logout,
@@ -533,6 +556,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       reloadMe,
       activate,
       createPin,
+      approvalCode,
       unlock,
       selectClub,
       logout,

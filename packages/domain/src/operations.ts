@@ -399,6 +399,39 @@ export const PAYLOADS = {
     maxAmountFg: positiveFg.optional(),
     validMinutes: z.number().int().min(1).max(15).default(15),
   }),
+  /**
+   * D34 (parcours complet) : demande d'accord à distance. Le demandeur joint l'enveloppe EXACTE de
+   * l'opération à autoriser (non encore envoyée) ; le serveur en calcule l'empreinte et la montre au
+   * responsable. Rien n'est appliqué par la demande : l'opération partira seule, une fois l'accord reçu.
+   */
+  'approval.request': z.object({
+    requestId: id,
+    approverMemberId: anyId,
+    permissionKey: z.string().min(3).max(80),
+    target: z.object({
+      id,
+      clubId: anyId,
+      type: z.string().min(3).max(60),
+      schemaVersion: z.literal(1),
+      deviceId: anyId.optional(),
+      deviceSeq: z.number().int().positive().optional(),
+      memberId: anyId,
+      occurredAt: z.iso.datetime({ offset: true }),
+      clockOffsetMs: z.number().int().optional(),
+      capturedOffline: z.boolean(),
+      source: z.enum(['app', 'qr', 'paper_backup', 'server']),
+      payload: z.record(z.string(), z.unknown()),
+    }),
+    amountFg: fgAmount.nonnegative().optional(),
+    note: z.string().trim().max(280).optional(),
+  }),
+  /** D34 : décision du responsable, depuis SON appareil ; un refus est toujours motivé. */
+  'approval.decide': z.discriminatedUnion('decision', [
+    z.object({ requestId: anyId, decision: z.literal('granted'), approvalId: id }),
+    z.object({ requestId: anyId, decision: z.literal('refused'), reason }),
+  ]),
+  /** D34 : le demandeur retire sa demande tant qu'elle n'est pas décidée. */
+  'approval.cancel': z.object({ requestId: anyId, reason: reason.optional() }),
   'device.revoke': z.object({ deviceId: anyId, reason }),
   // Étape 0.12, puis 1.9 (D41) : consigne de soirée (ancien mémo), simple ou prioritaire.
   'memo.create': z.object({
@@ -481,6 +514,26 @@ export async function contentHash(env: OperationEnvelope): Promise<string> {
   return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * D34 : contenu auquel un code d'accord est lié. Le code figure lui-même dans l'opération : on l'efface
+ * (champ `code` de chaque accord « code ») avant de calculer l'empreinte, sur le téléphone du responsable
+ * comme sur le serveur. Le code ne vaut donc que pour CE contenu exact (identifiant, montant, quantités…).
+ */
+export function codeBoundEnvelope(env: OperationEnvelope): OperationEnvelope {
+  const blank = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(blank);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(o))
+        out[k] = o['mode'] === 'code' && k === 'code' ? '' : blank(x);
+      return out;
+    }
+    return v;
+  };
+  return { ...env, payload: blank(env.payload) };
+}
+
 /** Codes de résultat stables, traduits côté interface (jamais de donnée personnelle dans un message). */
 export const ERROR_CODES = [
   'VALIDATION',
@@ -509,6 +562,8 @@ export const ERROR_CODES = [
   'RIGHTS_CHANGED',
   'DEVICE_REVOKED',
   'APPROVAL_MISSING',
+  /** D34 : demande d'accord dont le délai est dépassé (le demandeur en refait une). */
+  'APPROVAL_EXPIRED',
   /** Étape 0.12 : saisie d'une autre personne restée sur cet appareil après la fin de sa session (à vérifier). */
   'CARRIED_BY_OTHER',
   /** Étape 0.12 : signature de l'appareil d'origine absente ou invalide (contenu modifié). */

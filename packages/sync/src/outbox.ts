@@ -130,6 +130,9 @@ export class Outbox {
   async setMeta(key: string, value: unknown): Promise<void> {
     await this.db.meta.put({ key, value });
   }
+  async deleteMeta(key: string): Promise<void> {
+    await this.db.meta.delete(key);
+  }
 
   /** Séquence par appareil : strictement croissante, attribuée dans une transaction (jamais réutilisée). */
   async nextSeq(): Promise<number> {

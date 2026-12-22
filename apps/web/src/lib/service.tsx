@@ -146,6 +146,18 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('noctis-flushed', on);
   }, [refresh]);
 
+  // D34 : l'opération préparée part dès l'accord ; refus, retrait ou expiration l'abandonnent.
+  // Seul le serveur décide : rien ne part sans un accord enregistré (aucune autorisation implicite).
+  useEffect(() => {
+    if (!snap?.approvals || source !== 'live') return;
+    for (const a of snap.approvals) {
+      if (a.requesterId !== snap.me.memberId || a.targetResult) continue;
+      if (a.status === 'granted') void sync.release(a.targetOperationId);
+      else if (a.status === 'refused' || a.status === 'cancelled' || a.status === 'expired')
+        void sync.discard(a.targetOperationId);
+    }
+  }, [snap, source, sync]);
+
   const pending = useMemo(
     () =>
       sync.items.filter(

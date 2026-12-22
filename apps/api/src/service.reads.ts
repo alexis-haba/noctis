@@ -4,7 +4,10 @@
 // supervision) et masquer les actions qu'elle ne peut pas faire.
 import { decideFor, roleAt, withClub } from '@noctis/db';
 import { tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
+import { APPROVAL_KEYS } from '@noctis/sync/service';
 import type {
+  ApprovalStatus,
+  ApprovalView,
   CatalogItem,
   PriceRule,
   Role,
@@ -295,6 +298,32 @@ export async function serviceSnapshot(
       base.staff = st.rows.flatMap((x) =>
         x.role ? [{ memberId: x.id, name: x.display_name, role: x.role }] : [],
       );
+    }
+    // ------------------------------------------------------------------ D34 : accords à distance
+    base.approvals = await approvalsOf(c, clubId, me, at);
+    if (role && role !== 'waiter') {
+      const cand = await c.query<{ id: string; display_name: string; role: Role | null }>(
+        `SELECT m.id, m.display_name, club.role_at(m.club_id, m.id, $2::timestamptz) AS role
+           FROM club.member m WHERE m.club_id = $1 AND m.status = 'active' AND m.id <> $3`,
+        [clubId, at, me],
+      );
+      const approvers: NonNullable<ServiceSnapshot['approvers']> = {};
+      for (const key of Object.keys(APPROVAL_KEYS)) {
+        const list: { memberId: string; name: string; role: Role }[] = [];
+        for (const m of cand.rows) {
+          if (!m.role || m.role === 'waiter') continue;
+          const d = await decideFor(
+            c,
+            { clubId, memberId: m.id, at, ...(nightId ? { nightId } : {}) },
+            key,
+            {},
+          );
+          if (d.allowed) list.push({ memberId: m.id, name: m.display_name, role: m.role });
+        }
+        const rank = { owner: 0, partner: 1, head_manager: 2, manager: 3, waiter: 4 } as const;
+        approvers[key] = list.sort((a, b) => rank[a.role] - rank[b.role]);
+      }
+      base.approvers = approvers;
     }
     if (!nr || !nightId) return base;
     base.night = {
@@ -782,6 +811,93 @@ export async function serviceSnapshot(
 }
 
 /** D60 : dernière version des favoris (comptoirs, personnels) et produits les plus remis sur 30 jours. */
+/** D34 : demandes reçues ou envoyées depuis 24 h, avec leur décision et le sort de l'opération autorisée. */
+async function approvalsOf(
+  c: Client,
+  clubId: string,
+  me: string,
+  at: string,
+): Promise<ApprovalView[]> {
+  const r = await c.query<{
+    id: string;
+    permission_key: string;
+    requester_member_id: string;
+    requester_name: string;
+    approver_member_id: string;
+    approver_name: string;
+    target_operation_id: string;
+    target_type: string;
+    target_envelope: { payload?: Record<string, unknown> };
+    amount_fg: number | null;
+    note: string | null;
+    created_at: Date;
+    expires_at: Date;
+    decision: 'granted' | 'refused' | 'cancelled' | null;
+    decided_at: Date | null;
+    reason: string | null;
+    used_at: Date | null;
+    op_status: string | null;
+    op_error: string | null;
+    line_name: string | null;
+    line_unit_fg: number | null;
+  }>(
+    `SELECT r.id, r.permission_key, r.requester_member_id, q.display_name AS requester_name,
+            r.approver_member_id, a.display_name AS approver_name, r.target_operation_id, r.target_type,
+            r.target_envelope, r.amount_fg, r.note, r.created_at, r.expires_at,
+            d.decision, d.at AS decided_at, d.reason, ap.used_at, o.status AS op_status, o.error_code AS op_error,
+            lp.name AS line_name, (ol.unit_price_fg - ol.unit_discount_fg) AS line_unit_fg
+       FROM club.approval_request r
+       JOIN club.member q ON q.club_id = r.club_id AND q.id = r.requester_member_id
+       JOIN club.member a ON a.club_id = r.club_id AND a.id = r.approver_member_id
+       LEFT JOIN club.approval_decision d ON d.club_id = r.club_id AND d.request_id = r.id
+       LEFT JOIN club.approval ap ON ap.club_id = r.club_id AND ap.id = d.approval_id
+       LEFT JOIN club.operation o ON o.club_id = r.club_id AND o.id = r.target_operation_id
+       LEFT JOIN club.order_line ol ON ol.club_id = r.club_id
+            AND ol.id::text = r.target_envelope->'payload'->>'lineId'
+       LEFT JOIN club.product lp ON lp.club_id = ol.club_id AND lp.id = ol.product_id
+      WHERE r.club_id = $1 AND (r.requester_member_id = $2 OR r.approver_member_id = $2)
+        AND r.created_at > $3::timestamptz - interval '24 hours'
+      ORDER BY r.created_at DESC LIMIT 100`,
+    [clubId, me, at],
+  );
+  const now = new Date(at).getTime();
+  return r.rows.map((x) => {
+    const status: ApprovalStatus = x.decision
+      ? x.decision === 'granted'
+        ? x.used_at
+          ? 'used'
+          : x.expires_at.getTime() < now
+            ? 'expired'
+            : 'granted'
+        : x.decision
+      : x.expires_at.getTime() < now
+        ? 'expired'
+        : 'pending';
+    return {
+      id: x.id,
+      permissionKey: x.permission_key,
+      requesterId: x.requester_member_id,
+      requesterName: x.requester_name,
+      approverId: x.approver_member_id,
+      approverName: x.approver_name,
+      targetOperationId: x.target_operation_id,
+      targetType: x.target_type,
+      targetPayload: x.target_envelope.payload ?? {},
+      amountFg: x.amount_fg,
+      note: x.note,
+      createdAt: x.created_at.toISOString(),
+      expiresAt: x.expires_at.toISOString(),
+      status,
+      decidedAt: iso(x.decided_at),
+      reason: x.reason,
+      targetResult: x.op_status ? { status: x.op_status, errorCode: x.op_error } : null,
+      ...(x.line_name !== null && x.line_unit_fg !== null
+        ? { targetLine: { name: x.line_name, unitFg: x.line_unit_fg } }
+        : {}),
+    };
+  });
+}
+
 async function favoritesOf(
   c: pg.PoolClient,
   clubId: string,

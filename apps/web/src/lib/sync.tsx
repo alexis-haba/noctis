@@ -96,6 +96,13 @@ interface Ctx {
   ): Promise<OperationEnvelope>;
   /** Saisie métier (Lot 1) : identifiant dès la saisie, signée, chiffrée, envoyée dès que possible. */
   capture<T extends OperationType>(type: T, payload: Payload<T>): Promise<OperationEnvelope>;
+  /** D34 : opération préparée (signée, gardée chiffrée ici) qui part qu'avec l'accord du responsable. */
+  prepare<T extends OperationType>(type: T, payload: Payload<T>): Promise<OperationEnvelope>;
+  /** Accord reçu : l'opération préparée part ; refus, retrait ou expiration : elle est abandonnée. */
+  release(operationId: string): Promise<boolean>;
+  discard(operationId: string): Promise<void>;
+  /** D34 (code) : opération préparée complétée par le code du responsable, puis envoyée. */
+  releaseWithCode(operationId: string, code: string): Promise<boolean>;
   /** Copie locale chiffrée d'une vue (lecture hors ligne). */
   saveView(name: string, value: unknown): Promise<void>;
   loadView<T>(name: string): Promise<T | undefined>;
@@ -333,6 +340,29 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         } catch (e) {
           throw storageError(e) ?? e;
         }
+      },
+      async prepare(type, payload) {
+        if (!engine) throw new Error('Saisie indisponible : déverrouillez votre session');
+        try {
+          return (await engine.prepare(type, payload)).env;
+        } catch (e) {
+          throw storageError(e) ?? e;
+        }
+      },
+      async release(operationId) {
+        if (!engine) return false;
+        const env = await engine.release(operationId);
+        if (env) void flush();
+        return env !== null;
+      },
+      async releaseWithCode(operationId, code) {
+        if (!engine) return false;
+        const env = await engine.releaseWithCode(operationId, code);
+        if (env) void flush();
+        return env !== null;
+      },
+      async discard(operationId) {
+        if (engine) await engine.discard(operationId);
       },
       async saveView(name, value) {
         if (engine) await engine.saveView(name, value).catch(() => undefined);

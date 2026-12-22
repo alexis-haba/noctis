@@ -6,6 +6,7 @@ import type { CancelRequestView, ServiceLine, ServiceSnapshot } from '@noctis/sy
 import { Banner, Chips, ConfirmDialog, TextField, useToast } from '@noctis/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { uuidv7 } from '../lib/device.ts';
+import { useAuthorization, type Auth } from './approvals.tsx';
 import { fgText, plainName, useService } from '../lib/service.tsx';
 
 interface OutcomeDef {
@@ -93,8 +94,6 @@ export function CancelApproveDialog({
   const [outcome, setOutcome] = useState<CancelOutcome | ''>('');
   const [ml, setMl] = useState('');
   const [split, setSplit] = useState<number[]>([]);
-  const [by, setBy] = useState('');
-  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const impact = request && line ? cancelImpact(line, request.qty) : null;
   const pays = useMemo(
@@ -119,21 +118,19 @@ export function CancelApproveDialog({
   useEffect(() => {
     setOutcome('');
     setMl('');
-    setBy('');
-    setCode('');
     setSplit(suggest(pays, impact?.refundFg ?? 0));
     // Réinitialisé à chaque demande ouverte.
   }, [request?.id]);
 
   const def = OUTCOMES.find((o) => o.value === outcome);
-  const needAuth = def?.offer === true || (impact?.creditFg ?? 0) > 0;
-  const authorizers = snap.staff.filter((s) => s.role === 'owner' || s.role === 'partner');
-  const self = authorizers.some((a) => a.memberId === snap.me.memberId);
-  const authBy = by || (self ? snap.me.memberId : (authorizers[0]?.memberId ?? ''));
-  const authorization =
-    authBy === snap.me.memberId
-      ? { mode: 'own' as const, by: authBy }
-      : { mode: 'code' as const, by: authBy, code };
+  const offer = def?.offer === true;
+  const credit = (impact?.creditFg ?? 0) > 0;
+  // D34 : un accord nominatif par opération ; offert + créance réunis → validation par le responsable lui-même.
+  const auth = useAuthorization(
+    offer ? 's22.autoriser_une_consommation_offerte' : credit ? 's25.accorder_un_credit' : null,
+    impact?.saleFg ?? 0,
+    offer && credit,
+  );
   const refundSum = split.reduce((a, b) => a + b, 0);
   const refundHere = line !== undefined && snap.myShift?.counterId === line.counterId;
   const cashInSplit = pays.some((r, i) => r.p.method === 'cash' && (split[i] ?? 0) > 0);
@@ -146,34 +143,57 @@ export function CancelApproveDialog({
     problems.push(`Répartir exactement ${fgText(impact.refundFg)} entre les paiements.`);
   if (cashInSplit && !refundHere)
     problems.push('Ouvrir sa caisse sur ce comptoir pour rendre des espèces.');
-  if (needAuth && authorization.mode === 'code' && !/^[0-9]{6}$/.test(code))
-    problems.push('Saisir le code d’accord à 6 chiffres.');
-  if (needAuth && !authBy) problems.push('Aucun responsable habilité à autoriser.');
+  if (auth.problem) problems.push(auth.problem);
   if (pendingPay) problems.push('Un paiement est en attente de vérification sur cette facture.');
+
+  // Le contenu change : l'opération préparée pour le QR n'est plus celle à autoriser.
+  useEffect(() => {
+    void auth.abandon();
+  }, [outcome, ml, split.join(',')]);
+
+  const build = (a: Auth) => {
+    if (!request || !impact) throw new Error('Demande introuvable');
+    return {
+      cancellationId: uuidv7(),
+      lineId: request.lineId,
+      qty: request.qty,
+      reason: request.reason,
+      requestId: request.id,
+      ...(impact.fromDelivered > 0 && outcome !== '' ? { outcome } : {}),
+      ...(outcome === 'opened_kept' ? { remainingMl: mlValue } : {}),
+      ...(impact.refundFg > 0
+        ? {
+            refunds: pays
+              .map((r, i) => ({ paymentId: r.p.id, amountFg: split[i] ?? 0 }))
+              .filter((r) => r.amountFg > 0),
+          }
+        : {}),
+      ...(offer ? { offerAuthorization: a } : {}),
+      ...(credit ? { creditAuthorization: a } : {}),
+    };
+  };
+
+  function close() {
+    void auth.abandon();
+    onClose();
+  }
 
   async function confirm() {
     if (!request || !impact || problems.length > 0) return;
     setBusy(true);
     try {
-      await svc.capture('line.cancel', {
-        cancellationId: uuidv7(),
-        lineId: request.lineId,
-        qty: request.qty,
-        reason: request.reason,
-        requestId: request.id,
-        ...(impact.fromDelivered > 0 && outcome !== '' ? { outcome } : {}),
-        ...(outcome === 'opened_kept' ? { remainingMl: mlValue } : {}),
-        ...(impact.refundFg > 0
-          ? {
-              refunds: pays
-                .map((r, i) => ({ paymentId: r.p.id, amountFg: split[i] ?? 0 }))
-                .filter((r) => r.amountFg > 0),
-            }
-          : {}),
-        ...(def?.offer ? { offerAuthorization: authorization } : {}),
-        ...(impact.creditFg > 0 ? { creditAuthorization: authorization } : {}),
-      });
-      toast('pending', 'Annulation envoyée · en attente de confirmation du serveur');
+      if (offer || credit) {
+        const r = await auth.run('line.cancel', build);
+        toast(
+          'pending',
+          r === 'requested'
+            ? `Demande envoyée à ${auth.approverName} · l’annulation partira après son accord`
+            : 'Annulation envoyée · en attente de confirmation du serveur',
+        );
+      } else {
+        await svc.capture('line.cancel', build({ mode: 'own', by: snap.me.memberId }));
+        toast('pending', 'Annulation envoyée · en attente de confirmation du serveur');
+      }
       onClose();
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Saisie impossible');
@@ -195,7 +215,7 @@ export function CancelApproveDialog({
       }
       busy={busy}
       confirmDisabled={!impact || problems.length > 0}
-      onCancel={onClose}
+      onCancel={close}
       onConfirm={() => void confirm()}
     >
       <div className="nx-stack" style={{ textAlign: 'left' }} data-cancel-outcome>
@@ -226,30 +246,7 @@ export function CancelApproveDialog({
         ) : (
           <p className="nx-subtle">Rien n’a encore été remis : la réservation est libérée.</p>
         )}
-        {needAuth && (
-          <div className="nx-stack nx-stack--sm" data-cancel-auth>
-            <p className="nx-subtle">
-              {def?.offer ? 'Consommation offerte' : 'Annulation de la créance'} : accord nominatif
-              requis.
-            </p>
-            {authorizers.length > 1 && (
-              <Chips
-                label="Responsable qui autorise"
-                value={authBy}
-                onChange={setBy}
-                items={authorizers.map((a) => ({ value: a.memberId, label: plainName(a.name) }))}
-              />
-            )}
-            {authorization.mode === 'code' && (
-              <TextField
-                label={`Code d’accord de ${plainName(authorizers.find((a) => a.memberId === authBy)?.name ?? 'la direction')}`}
-                inputMode="numeric"
-                value={code}
-                onValue={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
-              />
-            )}
-          </div>
-        )}
+        {(offer || credit) && <div data-cancel-auth>{auth.ui('line.cancel', build)}</div>}
         {impact && impact.refundFg > 0 && (
           <div className="nx-stack nx-stack--sm" data-refund-split>
             <p>Remboursement par moyen de paiement (jamais au-delà de l’encaissé) :</p>

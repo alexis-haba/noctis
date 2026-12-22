@@ -597,6 +597,11 @@ export function QrScanScreen() {
       return;
     }
     const value = got?.done ?? piece;
+    // D34 : demande de code d’accord (hors ligne) — le responsable voit l’opération exacte.
+    if (value.startsWith('NXA:')) {
+      go(`/accords/code?d=${encodeURIComponent(value)}`);
+      return;
+    }
     const r = await sync.relay(value);
     const map = {
       stored: {

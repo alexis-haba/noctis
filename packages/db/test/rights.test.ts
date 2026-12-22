@@ -1,6 +1,6 @@
 // Étape 0.10 : droits effectifs (rôle daté + missions + ajustements + formule), D32, D34, affectations de stock.
 import { randomBytes } from 'node:crypto';
-import { approvalCode, approvalStep } from '@noctis/domain';
+import { approvalCodeFor, withApprovalCode } from '@noctis/domain';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { approvalKeyAad } from '../src/engine/handlers/authorization.ts';
 import { decideFor } from '../src/engine/rights.ts';
@@ -187,85 +187,68 @@ describe('D34 : accord nominatif (confirmation personnelle ou code à usage uniq
     authorization,
     allocations: [{ lineId: o.lineId, amountFg: o.amountFg }],
   });
-  const codeFor = (opId: string, at = new Date()) =>
-    approvalCode(key, {
-      clubId: club.id,
-      operationId: opId,
-      permissionKey: KEY,
-      approverMemberId: club.owner,
-      step: approvalStep(at),
-    });
-
-  it('code temporaire calculé sur le téléphone du patron : accepté une fois, pour cette opération', async () => {
-    const o = await deliveredOrder();
-    const opId = newId();
-    await ok(
-      app,
-      waiter.op(
-        'credit.grant',
-        credit(o, { mode: 'code', by: club.owner, code: await codeFor(opId) }),
-        { id: opId },
-      ),
+  /** Opération portant un accord « code », complété par le code calculé pour son contenu exact. */
+  const coded = async (
+    o: Awaited<ReturnType<typeof deliveredOrder>>,
+    at = new Date(),
+    k: Uint8Array = key,
+    extra: { id?: string } = {},
+  ) => {
+    const env = waiter.op(
+      'credit.grant',
+      credit(o, { mode: 'code', by: club.owner, code: '000000' }),
+      extra,
     );
+    const code = await approvalCodeFor(
+      k,
+      env,
+      { permissionKey: KEY, approverMemberId: club.owner },
+      at,
+    );
+    return { env: withApprovalCode(env, code), code };
+  };
+
+  it('code temporaire calculé sur le téléphone du patron : accepté une fois, pour ce contenu exact', async () => {
+    const o = await deliveredOrder();
+    const { env, code } = await coded(o);
+    await ok(app, env);
     const [c] = await sql<{ authorization_mode: string; granted_by: string }>(
       admin,
       'SELECT authorization_mode, granted_by FROM club.customer_credit WHERE operation_id = $1',
-      [opId],
+      [env.id],
     );
     expect(c).toEqual({ authorization_mode: 'code', granted_by: club.owner });
     // Le même code ne vaut pour aucune autre opération.
     const o2 = await deliveredOrder();
     const reuse = await apply(
       app,
-      waiter.op(
-        'credit.grant',
-        credit(o2, { mode: 'code', by: club.owner, code: await codeFor(opId) }),
-      ),
+      waiter.op('credit.grant', credit(o2, { mode: 'code', by: club.owner, code })),
     );
     expect(reuse.errorCode).toBe('RIGHT_DENIED');
+    // Ni pour un autre contenu présenté sous le même identifiant (montant modifié).
+    const o3 = await deliveredOrder();
+    const first = await coded(o3);
+    const changed = {
+      ...first.env,
+      payload: {
+        ...(first.env.payload as Record<string, unknown>),
+        customerName: 'Autre client',
+      },
+    };
+    expect((await apply(app, changed)).errorCode).toBe('RIGHT_DENIED');
   });
 
   it('un code faux ou trop ancien est refusé', async () => {
     const o = await deliveredOrder();
-    const opId = newId();
-    const good = await codeFor(opId);
-    const wrong = String((Number(good) + 1) % 1_000_000).padStart(6, '0');
-    const r = await apply(
-      app,
-      waiter.op('credit.grant', credit(o, { mode: 'code', by: club.owner, code: wrong }), {
-        id: opId,
-      }),
-    );
-    expect(r.errorCode).toBe('RIGHT_DENIED');
+    const { env, code } = await coded(o);
+    const wrong = String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+    expect((await apply(app, withApprovalCode(env, wrong))).errorCode).toBe('RIGHT_DENIED');
     // D35 : code valable 5 minutes. Calculé il y a 7 minutes → refusé.
-    const old = newId();
-    const r2 = await apply(
-      app,
-      waiter.op(
-        'credit.grant',
-        credit(o, {
-          mode: 'code',
-          by: club.owner,
-          code: await codeFor(old, new Date(Date.now() - 7 * 60_000)),
-        }),
-        { id: old },
-      ),
-    );
-    expect(r2.errorCode).toBe('RIGHT_DENIED');
+    const old = await coded(o, new Date(Date.now() - 7 * 60_000));
+    expect((await apply(app, old.env)).errorCode).toBe('RIGHT_DENIED');
     // Calculé il y a 3 minutes → encore valable.
-    const recent = newId();
-    await ok(
-      app,
-      waiter.op(
-        'credit.grant',
-        credit(o, {
-          mode: 'code',
-          by: club.owner,
-          code: await codeFor(recent, new Date(Date.now() - 3 * 60_000)),
-        }),
-        { id: recent },
-      ),
-    );
+    const recent = await coded(o, new Date(Date.now() - 3 * 60_000));
+    await ok(app, recent.env);
   });
 
   it('une clé d’accord présente sur le téléphone du serveur n’est jamais utilisée (pas de PIN d’autrui)', async () => {
@@ -276,19 +259,8 @@ describe('D34 : accord nominatif (confirmation personnelle ou code à usage uniq
       [ownerAccount, waiter.id, seal(borrowedKey, approvalKeyAad(ownerAccount, waiter.id))],
     );
     const o = await deliveredOrder();
-    const opId = newId();
-    const code = await approvalCode(borrowedKey, {
-      clubId: club.id,
-      operationId: opId,
-      permissionKey: KEY,
-      approverMemberId: club.owner,
-      step: approvalStep(new Date()),
-    });
-    const r = await apply(
-      app,
-      waiter.op('credit.grant', credit(o, { mode: 'code', by: club.owner, code }), { id: opId }),
-    );
-    expect(r.errorCode).toBe('RIGHT_DENIED');
+    const { env } = await coded(o, new Date(), borrowedKey);
+    expect((await apply(app, env)).errorCode).toBe('RIGHT_DENIED');
   });
 
   it('confirmation personnelle : absente → refus ; depuis le téléphone du serveur → refus ; plafond respecté', async () => {
@@ -376,18 +348,12 @@ describe('D34 : accord nominatif (confirmation personnelle ou code à usage uniq
     });
     const none = await apply(app, waiter.op('order.create', order()));
     expect(none.errorCode).toBe('RIGHT_DENIED');
-    const opId = newId();
-    const code = await approvalCode(key, {
-      clubId: club.id,
-      operationId: opId,
+    const env = waiter.op('order.create', order({ mode: 'code', by: club.owner, code: '000000' }));
+    const code = await approvalCodeFor(key, env, {
       permissionKey: 's35.accorder_une_remise',
       approverMemberId: club.owner,
-      step: approvalStep(new Date()),
     });
-    await ok(
-      app,
-      waiter.op('order.create', order({ mode: 'code', by: club.owner, code }), { id: opId }),
-    );
+    await ok(app, withApprovalCode(env, code));
   });
 });
 

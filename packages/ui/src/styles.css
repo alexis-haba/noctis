@@ -1620,6 +1620,15 @@ button.nx-item:hover {
   width: 100%;
   height: auto;
 }
+/* D34 : code d'accord dicté au demandeur — lisible à bout de bras, chiffres tabulaires. */
+.nx-approval-code {
+  margin: 0;
+  font-size: clamp(2.5rem, 12vw, 3.5rem);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  color: var(--nx-text);
+}
 .nx-video {
   width: 100%;
   border-radius: var(--nx-r-lg);

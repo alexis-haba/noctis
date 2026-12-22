@@ -1,6 +1,6 @@
 // Scénarios prioritaires du point C, de bout en bout par l'API (chemin de la future synchronisation).
 import { seal } from '@noctis/db';
-import { approvalCode, approvalStep } from '@noctis/domain';
+import { approvalCodeFor, withApprovalCode } from '@noctis/domain';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt, totpStep } from '../src/crypto.ts';
@@ -473,28 +473,19 @@ describe('D34 : code d’accord calculé sur le téléphone du patron', () => {
         deliveries: [{ deliveryId: newId(), lineId: line.lineId, qty: 1 }],
       }),
     );
-    const opId = newId();
-    const code = await approvalCode(key, {
-      clubId: horizon.id,
-      operationId: opId,
+    const draft = dev.op('credit.grant', {
+      creditId: newId(),
+      tabId: order.tab.tabId,
+      customerName: 'Client fictif',
+      authorization: { mode: 'code', by: horizon.owner, code: '000000' },
+      allocations: [{ lineId: line.lineId, amountFg: horizon.products[0]!.priceFg }],
+    });
+    // Code calculé sur le téléphone du patron pour ce contenu exact (D34).
+    const code = await approvalCodeFor(key, draft, {
       permissionKey: 's25.accorder_un_credit',
       approverMemberId: horizon.owner,
-      step: approvalStep(new Date()),
     });
-    const r = await sendOk(
-      w,
-      dev.op(
-        'credit.grant',
-        {
-          creditId: newId(),
-          tabId: order.tab.tabId,
-          customerName: 'Client fictif',
-          authorization: { mode: 'code', by: horizon.owner, code },
-          allocations: [{ lineId: line.lineId, amountFg: horizon.products[0]!.priceFg }],
-        },
-        { id: opId },
-      ),
-    );
+    const r = await sendOk(w, withApprovalCode(draft, code));
     expect(r.status).toBe('applied');
     // Aucune trace du code dans les journaux techniques.
     expect(t.logs.join('\n')).not.toContain(code);
