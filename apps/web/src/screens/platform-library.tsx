@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Chips,
   ConfirmDialog,
   EmptyState,
   Icon,
@@ -17,6 +18,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { errorText } from '../lib/api.ts';
 import { compressPhoto, fetchImage } from '../lib/photo.ts';
+import { parseCsv, parseXlsx, toRecords } from '../lib/sheet.ts';
 import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
 import type { LibraryItem } from './catalog-library.tsx';
@@ -32,6 +34,7 @@ interface Draft {
   volume: string;
   packaging: string;
   barcodes: string;
+  countries: string;
   formatLabel: string;
   units: string;
   imageId: string | null;
@@ -45,6 +48,7 @@ const blank: Draft = {
   volume: '',
   packaging: '',
   barcodes: '',
+  countries: 'GN',
   formatLabel: 'Bouteille',
   units: '1',
   imageId: null,
@@ -67,15 +71,22 @@ export function LibraryCard() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
+  const [gap, setGap] = useState<'all' | 'noImage' | 'noBarcode'>('all');
+  const [country, setCountry] = useState('all');
+  const [importing, setImporting] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const q = query.trim().toLowerCase();
+  const countries = [...new Set((items ?? []).flatMap((i) => i.countries))].sort();
+  const active = (items ?? []).filter((i) => i.active);
   const shown = (items ?? []).filter(
     (i) =>
-      !q ||
-      i.name.toLowerCase().includes(q) ||
-      (i.brand ?? '').toLowerCase().includes(q) ||
-      i.category.toLowerCase().includes(q) ||
-      i.barcodes.some((b) => b.includes(q)),
+      (gap === 'all' || (i.active && (gap === 'noImage' ? !i.imageId : i.barcodes.length === 0))) &&
+      (country === 'all' || i.countries.includes(country)) &&
+      (!q ||
+        i.name.toLowerCase().includes(q) ||
+        (i.brand ?? '').toLowerCase().includes(q) ||
+        i.category.toLowerCase().includes(q) ||
+        i.barcodes.some((b) => b.includes(q))),
   );
 
   async function load() {
@@ -125,6 +136,14 @@ export function LibraryCard() {
         stockUnit: draft.stockUnit,
         ...(vol > 0 ? { volumeMl: vol } : {}),
         packaging: draft.packaging.trim() || null,
+        countries: [
+          ...new Set(
+            draft.countries
+              .toUpperCase()
+              .split(/[\s,;]+/)
+              .filter((c) => /^[A-Z]{2}$/.test(c)),
+          ),
+        ],
         barcodes: [
           ...new Set(
             draft.barcodes
@@ -153,9 +172,14 @@ export function LibraryCard() {
     <Card
       title="Bibliothèque de produits"
       action={
-        <Button icon="plus" onClick={() => setDraft({ ...blank })}>
-          Nouvelle fiche
-        </Button>
+        <span className="nx-row" style={{ gap: 8 }}>
+          <Button variant="secondary" icon="download" onClick={() => setImporting(true)}>
+            Importer
+          </Button>
+          <Button icon="plus" onClick={() => setDraft({ ...blank })}>
+            Nouvelle fiche
+          </Button>
+        </span>
       }
     >
       <div className="nx-stack" data-platform-library>
@@ -175,6 +199,41 @@ export function LibraryCard() {
           onValue={setQuery}
           placeholder="Nom, marque, catégorie ou code-barres"
         />
+        <Chips
+          label="Fiches à compléter"
+          value={gap}
+          onChange={setGap}
+          items={[
+            { value: 'all', label: 'Toutes', count: items?.length ?? 0 },
+            {
+              value: 'noImage',
+              label: 'Sans photo',
+              count: active.filter((i) => !i.imageId).length,
+              alert: true,
+            },
+            {
+              value: 'noBarcode',
+              label: 'Sans code-barres',
+              count: active.filter((i) => i.barcodes.length === 0).length,
+              alert: true,
+            },
+          ]}
+        />
+        {countries.length > 1 && (
+          <Chips
+            label="Pays"
+            value={country}
+            onChange={setCountry}
+            items={[
+              { value: 'all', label: 'Tous les pays' },
+              ...countries.map((c) => ({
+                value: c,
+                label: c,
+                count: (items ?? []).filter((i) => i.countries.includes(c)).length,
+              })),
+            ]}
+          />
+        )}
         {items && shown.length === 0 && <EmptyState icon="bottle" title="Aucune fiche" />}
         <ul className="nx-list">
           {shown.map((i) => (
@@ -195,6 +254,7 @@ export function LibraryCard() {
                   i.packaging,
                   i.formatLabel,
                   i.barcodes.length ? count(i.barcodes.length, 'code-barres', 'codes-barres') : '',
+                  i.countries.join(' '),
                   `v${String(i.version)}`,
                 ]
                   .filter(Boolean)
@@ -216,6 +276,7 @@ export function LibraryCard() {
                           volume: i.volumeMl ? String(i.volumeMl) : '',
                           packaging: i.packaging ?? '',
                           barcodes: i.barcodes.join(' '),
+                          countries: i.countries.join(' '),
                           formatLabel: i.formatLabel,
                           units: String(i.unitsOut),
                           imageId: i.imageId,
@@ -317,6 +378,11 @@ export function LibraryCard() {
               }
             />
             <TextField
+              label="Pays (codes ISO : GN, SN, CI, ML…)"
+              value={draft.countries}
+              onValue={(v) => setDraft({ ...draft, countries: v.slice(0, 120) })}
+            />
+            <TextField
               label="Format de vente proposé"
               value={draft.formatLabel}
               onValue={(v) => setDraft({ ...draft, formatLabel: v.slice(0, 80) })}
@@ -342,6 +408,13 @@ export function LibraryCard() {
           </div>
         )}
       </ConfirmDialog>
+      <ImportDialog
+        open={importing}
+        onClose={(done) => {
+          setImporting(false);
+          if (done) void load();
+        }}
+      />
     </Card>
   );
 }
@@ -665,5 +738,183 @@ export function CatalogProposalsCard() {
         )}
       </ConfirmDialog>
     </Card>
+  );
+}
+
+const ALIASES: Record<string, string> = {
+  produit: 'nom',
+  name: 'nom',
+  category: 'categorie',
+  unite_de_stock: 'unite',
+  contenance: 'contenance_ml',
+  'contenance_(ml)': 'contenance_ml',
+  volume_ml: 'contenance_ml',
+  code_barres: 'codes_barres',
+  barcode: 'codes_barres',
+  unites: 'unites_sorties',
+  unites_sorties_par_vente: 'unites_sorties',
+  country: 'pays',
+  format_de_vente: 'format',
+};
+const TEMPLATE =
+  'nom;marque;categorie;unite;contenance_ml;conditionnement;format;unites_sorties;codes_barres;pays\n' +
+  'Exemple 33 cl;Marque;Soft;canette;330;Canette;Canette;1;;GN\n';
+
+interface ImportReport {
+  applied: boolean;
+  summary: { create: number; update: number; error: number };
+  rows: { line: number; action: 'create' | 'update' | 'error'; name: string; messages: string[] }[];
+}
+
+/** D68 : import CSV ou Excel lu sur l'appareil, prévisualisation (doublons, erreurs), puis application. */
+function ImportDialog({ open, onClose }: { open: boolean; onClose: (done: boolean) => void }) {
+  const s = useSession();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [rows, setRows] = useState<Record<string, string>[] | null>(null);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    setRows(null);
+    setReport(null);
+  }, [open]);
+
+  async function read(f: File) {
+    setBusy(true);
+    try {
+      const grid = /\.xlsx$/i.test(f.name)
+        ? await parseXlsx(await f.arrayBuffer())
+        : parseCsv(await f.text());
+      const recs = toRecords(grid).map((r) =>
+        Object.fromEntries(Object.entries(r).map(([k, v]) => [ALIASES[k] ?? k, v])),
+      );
+      if (recs.length === 0) throw new Error('Fichier vide');
+      if (recs.length > 2_000) throw new Error('2 000 lignes au plus par import');
+      setRows(recs);
+      setReport(
+        await s.call<ImportReport>('/platform/catalog/import', { dryRun: true, rows: recs }),
+      );
+    } catch (e) {
+      toast('error', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function apply() {
+    if (!rows) return;
+    setBusy(true);
+    try {
+      const r = await s.call<ImportReport>('/platform/catalog/import', { dryRun: false, rows });
+      toast(
+        'confirmed',
+        `${count(r.summary.create, 'fiche créée', 'fiches créées')} · ${count(r.summary.update, 'complétée', 'complétées')}`,
+      );
+      onClose(true);
+    } catch (e) {
+      toast('error', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const useful = report ? report.summary.create + report.summary.update : 0;
+  const sorted = report
+    ? [...report.rows].sort((a, b) => Number(b.action === 'error') - Number(a.action === 'error'))
+    : [];
+  return (
+    <ConfirmDialog
+      open={open}
+      icon="download"
+      title="Importer des fiches"
+      confirmLabel={report ? `Importer ${count(useful, 'fiche', 'fiches')}` : 'Importer'}
+      confirmDisabled={!report || useful === 0}
+      busy={busy}
+      onCancel={() => onClose(false)}
+      onConfirm={() => void apply()}
+    >
+      <div className="nx-stack" style={{ textAlign: 'left' }} data-catalog-import>
+        <p className="nx-subtle">
+          Fichier CSV ou Excel (.xlsx), première feuille. Colonnes : nom, marque, categorie, unite,
+          contenance_ml, conditionnement, format, unites_sorties, codes_barres, pays. Une fiche déjà
+          connue n’est jamais écrasée : seuls ses codes-barres et pays manquants sont ajoutés.
+        </p>
+        <div className="nx-row nx-row--wrap" style={{ gap: 8 }}>
+          <Button
+            variant="secondary"
+            icon="plus"
+            busy={busy}
+            onClick={() => input.current?.click()}
+          >
+            Choisir un fichier
+          </Button>
+          <Button
+            variant="ghost"
+            icon="download"
+            onClick={() => {
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(new Blob(['\uFEFF' + TEMPLATE], { type: 'text/csv' }));
+              a.download = 'modele-catalogue-noctis.csv';
+              a.click();
+            }}
+          >
+            Modèle CSV
+          </Button>
+          <input
+            ref={input}
+            type="file"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            hidden
+            aria-label="Fichier à importer"
+            onChange={(e) => {
+              const f = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (f) void read(f);
+            }}
+          />
+        </div>
+        {report && (
+          <>
+            <div className="nx-row nx-row--wrap" style={{ gap: 8 }} data-import-summary>
+              <Badge tone="confirmed">
+                {count(report.summary.create, 'nouvelle', 'nouvelles')}
+              </Badge>
+              <Badge tone="neutral">
+                {count(report.summary.update, 'déjà connue', 'déjà connues')}
+              </Badge>
+              <Badge tone={report.summary.error ? 'error' : 'neutral'}>
+                {count(report.summary.error, 'erreur', 'erreurs')}
+              </Badge>
+            </div>
+            <ul className="nx-list" data-import-rows>
+              {sorted.slice(0, 200).map((r) => (
+                <li key={r.line}>
+                  <ListItem
+                    icon={
+                      <Icon
+                        name={
+                          r.action === 'error'
+                            ? 'alertCircle'
+                            : r.action === 'update'
+                              ? 'refresh'
+                              : 'plus'
+                        }
+                      />
+                    }
+                    title={`Ligne ${String(r.line)} · ${r.name || 'sans nom'}`}
+                    subtitle={
+                      r.action === 'error'
+                        ? r.messages.join(' · ')
+                        : r.action === 'update'
+                          ? 'Fiche existante : codes-barres et pays complétés'
+                          : 'Nouvelle fiche'
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </ConfirmDialog>
   );
 }

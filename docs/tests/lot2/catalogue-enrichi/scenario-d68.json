@@ -1,8 +1,8 @@
 {
-  "when": "2026-12-22T12:32:59.718Z",
+  "when": "2026-12-22T13:24:30.965Z",
   "ok": true,
   "steps": [
-    "✔ 1. Bibliothèque de départ (marché guinéen) : 49 fiches",
+    "✔ 1. Bibliothèque de départ (marché guinéen) : 53 fiches",
     "✔ 1. Trois produits ajoutés en une opération",
     "✔ 1. Deux prix fixés par l’établissement ; le troisième reste « Sans prix »",
     "✔ 2. Produit local lié à la fiche commune, sans doublon",
@@ -13,7 +13,12 @@
     "✔ 5. Suggestion choisie, recompressée sur l’appareil et appliquée",
     "✔ 6. Proposition reçue par NOCTIS (aucun prix, stock ni vente)",
     "✔ 6. Acceptée : nouvelle fiche commune créée",
-    "✔ 7. Standard : saisie du code-barres, sans recherche automatique (Pro)",
+    "✔ 7. Pro : code-barres lu par la caméra, fiche commune trouvée",
+    "✔ 7. Rien n’est enregistré sans confirmation",
+    "✔ 7. Confirmé : produit ajouté avec son code-barres",
+    "✔ 8. Prévisualisation : 1 nouvelle, 1 déjà connue, 2 erreurs (doublon du fichier, ligne invalide)",
+    "✔ 8. Fiche importée, proposée en Guinée et au Sénégal",
+    "✔ 8. Fiche existante complétée (pays) sans être écrasée",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -48,6 +53,18 @@
     {
       "file": "C6-02-moderation.png",
       "title": "Super Admin : modération des propositions"
+    },
+    {
+      "file": "C7-01-scan-code-barres.png",
+      "title": "Scan du code-barres : fiche NOCTIS proposée, à confirmer"
+    },
+    {
+      "file": "C8-01-import-previsualisation.png",
+      "title": "Import Excel : prévisualisation et rapport d’erreurs"
+    },
+    {
+      "file": "C8-02-fiches-sans-photo.png",
+      "title": "Fiches à compléter : sans photo"
     }
   ]
 }

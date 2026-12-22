@@ -28,6 +28,7 @@ import {
   clubProposals,
   decideProposal,
   externalImage,
+  importLibrary,
   libraryImage,
   listLibrary,
   listProposals,
@@ -724,6 +725,14 @@ export class PlatformController {
   async catalogList(@Auth() auth: AuthContext) {
     await this.staff(auth, ['owner', 'support']);
     return { items: await listLibrary(this.pool, false) };
+  }
+
+  /** D68 : import en masse (CSV ou Excel converti sur l'appareil) ; prévisualisation puis application. */
+  @Post('catalog/import')
+  @HttpCode(200)
+  async catalogImport(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    return importLibrary(this.pool, auth.accountId, body);
   }
 
   @Post('catalog')

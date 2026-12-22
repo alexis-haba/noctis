@@ -74,6 +74,13 @@ async function horizonOwner() {
 afterAll(async () => {
   await t.close();
 });
+const devices = new Map<string, Device>();
+/** Un seul appareil par session : la numérotation des opérations de l'appareil reste continue. */
+function deviceOf(s: { clubId: string; memberId: string; deviceId: string }): Device {
+  const d = devices.get(s.deviceId) ?? new Device(s.clubId, s.memberId, s.deviceId);
+  devices.set(s.deviceId, d);
+  return d;
+}
 
 describe('bibliothèque centrale (D66)', () => {
   it('Super Admin : fiche, illustration, modification journalisée ; unité figée ; un patron n’écrit pas', async () => {
@@ -151,7 +158,7 @@ describe('bibliothèque centrale (D66)', () => {
 
   it('photo du club : servie à ses membres, introuvable depuis un autre club', async () => {
     const owner = await horizonOwner();
-    const d = new Device(owner.clubId, owner.memberId, owner.deviceId);
+    const d = deviceOf(owner);
     const productId = fx.clubs.horizon.products[0]!.id;
     const photoId = newId();
     const res = await call(t, 'POST', '/club/operations', {
@@ -299,7 +306,7 @@ describe('enrichissement du catalogue (D68)', () => {
 
   it('proposition au catalogue central : modérée par le Super Admin, une seule décision', async () => {
     const owner = await horizonOwner();
-    const d = new Device(owner.clubId, owner.memberId, owner.deviceId);
+    const d = deviceOf(owner);
     const proposalId = newId();
     const pcode = `5${Date.now().toString().slice(-12)}`;
     const res = await call(t, 'POST', '/club/operations', {
@@ -356,5 +363,102 @@ describe('enrichissement du catalogue (D68)', () => {
       (after.body['proposals'] as { id: string; status: string }[]).find((p) => p.id === proposalId)
         ?.status,
     ).toBe('accepted');
+  });
+});
+
+// D68 · D69 : import en masse (prévisualisation, doublons, rapport d'erreurs) et catalogues par pays.
+describe('import en masse et catalogues par pays', () => {
+  const code = `7${Date.now().toString().slice(-12)}`;
+  const rows = [
+    {
+      nom: `Import A ${tag}`,
+      categorie: 'Sodas',
+      unite: 'canette',
+      contenance_ml: '330',
+      codes_barres: code,
+      pays: 'GN',
+    },
+    { nom: `Import A ${tag}`, categorie: 'Sodas', unite: 'canette', contenance_ml: '330' },
+    { nom: '', categorie: 'Sodas', unite: 'fût' },
+    {
+      nom: `Import SN ${tag}`,
+      categorie: 'Bière',
+      unite: 'bouteille',
+      contenance_ml: '650',
+      pays: 'SN',
+    },
+  ];
+  it('prévisualise sans écrire, puis applique ; une fiche connue n’est jamais écrasée', async () => {
+    const owner = await horizonOwner();
+    expect(
+      (
+        await call(t, 'POST', '/platform/catalog/import', {
+          token: owner.accessToken,
+          body: { dryRun: true, rows },
+        })
+      ).status,
+    ).toBeGreaterThanOrEqual(403);
+    const dry = await call(t, 'POST', '/platform/catalog/import', {
+      token: sa,
+      body: { dryRun: true, rows },
+    });
+    expect(dry.status).toBe(200);
+    expect(dry.body['summary']).toEqual({ create: 2, update: 0, error: 2 });
+    const report = dry.body['rows'] as { line: number; action: string; messages: string[] }[];
+    expect(report[1]?.messages.join()).toContain('Doublon dans le fichier');
+    expect(report[2]?.messages.length).toBeGreaterThanOrEqual(2);
+    expect(report[2]?.line).toBe(4);
+    const none = await t.admin.query('SELECT 1 FROM platform.catalog_item WHERE name = $1', [
+      `Import A ${tag}`,
+    ]);
+    expect(none.rowCount).toBe(0);
+    const done = await call(t, 'POST', '/platform/catalog/import', {
+      token: sa,
+      body: { dryRun: false, rows },
+    });
+    expect(done.body['summary']).toEqual({ create: 2, update: 0, error: 2 });
+    const again = await call(t, 'POST', '/platform/catalog/import', {
+      token: sa,
+      body: {
+        dryRun: false,
+        rows: [{ ...rows[0], nom: `Import A ${tag}`, categorie: 'Autre', pays: 'GN SN' }],
+      },
+    });
+    expect(again.body['summary']).toEqual({ create: 0, update: 1, error: 0 });
+    const item = await t.admin.query<{ category: string; countries: string[] }>(
+      'SELECT category, countries FROM platform.catalog_item WHERE name = $1',
+      [`Import A ${tag}`],
+    );
+    expect(item.rows[0]).toEqual({ category: 'Sodas', countries: ['GN', 'SN'] });
+  });
+
+  it('un établissement guinéen ne voit ni n’adopte une fiche réservée au Sénégal', async () => {
+    const owner = await horizonOwner();
+    const lib = await call(t, 'GET', '/club/library', { token: owner.accessToken });
+    const names = (lib.body['items'] as { name: string }[]).map((i) => i.name);
+    expect(names).toContain(`Import A ${tag}`);
+    expect(names).not.toContain(`Import SN ${tag}`);
+    const sn = await t.admin.query<{ id: string }>(
+      'SELECT id FROM platform.catalog_item WHERE name = $1',
+      [`Import SN ${tag}`],
+    );
+    const d = deviceOf(owner);
+    const res = await call(t, 'POST', '/club/operations', {
+      token: owner.accessToken,
+      body: {
+        operations: [
+          d.op('catalog.adopt', {
+            items: [{ catalogItemId: sn.rows[0]?.id, productId: newId(), formatId: newId() }],
+          }),
+        ],
+      },
+    });
+    expect(
+      (res.body['results'] as { status: string; errorCode?: string }[])[0],
+      JSON.stringify(res.body),
+    ).toMatchObject({
+      status: 'rejected',
+      errorCode: 'NOT_FOUND',
+    });
   });
 });

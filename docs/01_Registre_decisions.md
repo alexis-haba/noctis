@@ -80,6 +80,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D66 | Bibliothèque centrale de produits (Super Admin), personnalisable par établissement ; produits locaux, photos | ✅ | 2026-12-22 |
 | D67 | Import groupé de boissons du catalogue central à la création d’un établissement | ✅ (fonctionnalité future) | 2026-12-22 |
 | D68 | Enrichissement du catalogue : marques, conditionnements, codes-barres, propositions, sources d’images, droits et formules | ✅ (sources réelles à fournir) | 2026-12-22 |
+| D69 | Catalogues par pays (fiches proposées par pays ; devise et fuseau à décider avant un deuxième pays) | ✅ (partiel : catalogue seulement) | 2026-12-22 |
 
 ---
 
@@ -695,3 +696,17 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - **Aucun partage automatique** d'informations commerciales entre établissements.
 - **Droits** (supplément à la matrice) : gérer le catalogue (patron, gérant principal ; gérant **sur délégation explicite**) ; proposer une photo (patron, gérant principal, gérant ; la photo d'un gérant attend la validation d'un gestionnaire du catalogue) ; proposer au catalogue central (patron, gérant principal ; gérant sur délégation). Les prix restent régis par S34.
 - **Formules** (conseil du fondateur, réglage du Super Admin via les entitlements) : bibliothèque préremplie et import multiple dans toutes les formules ; recherche par code-barres et suggestions de photos externes en **Pro**.
+- **Compléments du 22/12/2026** :
+  - Import en masse par le Super Admin (CSV ou Excel lu sur l'appareil), avec prévisualisation, détection des doublons (même code-barres, ou même nom et contenance, dans le fichier comme dans la bibliothèque) et rapport d'erreurs par ligne. Une fiche existante n'est jamais écrasée : on lui ajoute seulement les codes-barres et les pays manquants.
+  - Listes « sans photo » et « sans code-barres » pour le Super Admin.
+  - La photo propre d'un établissement est conservée lors des mises à jour centrales.
+  - Étude des sources : [docs/catalogue/D68_catalogue_et_sources.md](catalogue/D68_catalogue_et_sources.md). Open Food Facts sert seulement à préremplir, avec confirmation humaine (licences ODbL et CC BY-SA), sans importation massive.
+- **Démonstration** : Le Baobab en Standard (entrée libre), Prestige en Pro (plusieurs comptoirs, carrés VIP), Horizon en Pro (entrée payante, forte affluence).
+  - Les fixtures de test gardent Prestige en Standard, pour continuer à vérifier la règle D6.
+  - Le code-barres de démonstration (`2000000000015`) est un code à circulation restreinte : il ne désigne aucun produit réel.
+
+### D69 · Catalogues par pays ✅
+*Demandée par le fondateur le 22/12/2026.*
+- Chaque établissement porte son pays (code ISO, Guinée par défaut), et chaque fiche centrale la liste des pays où elle est proposée.
+- Un établissement ne voit, ne trouve par code-barres et n'adopte que les fiches de son pays. Le Super Admin filtre et importe par pays.
+- **Hors périmètre** (décisions à prendre avant l'ouverture d'un deuxième pays) : la devise (le franc CFA pour le Sénégal, la Côte d'Ivoire et le Mali), le fuseau horaire, les tarifs des formules par pays, ainsi que la langue et les moyens de paiement locaux. Aujourd'hui, l'établissement reste contraint au GNF et à Africa/Conakry.

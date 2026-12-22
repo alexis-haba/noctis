@@ -118,6 +118,7 @@ const waiter2 = person('baobab', b.waiters[1] ?? '');
 const owner = person('baobab', b.owner);
 const manager = person('baobab', b.headManager);
 const pr = fx.clubs.prestige;
+const hz = fx.clubs.horizon;
 const multi = person('prestige', pr.owner);
 const accounts: Record<string, Account> = {
   serveur: await withPassword('serveur', 'Serveur — Le Baobab', waiter.accountId, waiter.phone),
@@ -140,7 +141,7 @@ const accounts: Record<string, Account> = {
     multi.accountId,
     multi.phone,
   ),
-  // Prestige Club (3 comptoirs, formule Standard) : vitrine et démonstration multi-comptoirs.
+  // Prestige Club (3 comptoirs, carrés VIP ; formule Pro en démonstration) : vitrine multi-comptoirs.
   ...Object.fromEntries(
     await Promise.all(
       (
@@ -154,6 +155,21 @@ const accounts: Record<string, Account> = {
         ] as const
       ).map(async ([key, label, memberId]) => {
         const p = person('prestige', memberId);
+        return [key, await withPassword(key, label, p.accountId, p.phone)] as const;
+      }),
+    ),
+  ),
+  // Horizon (formule Pro, entrée payante, forte affluence) : associé, gérant principal et serveur.
+  ...Object.fromEntries(
+    await Promise.all(
+      (
+        [
+          ['horizonAssocie', 'Associé — Horizon', hz.partners[0] ?? ''],
+          ['horizonGerant', 'Gérant principal — Horizon', hz.headManager],
+          ['horizonServeur', 'Serveur — Horizon', hz.waiters[2] ?? ''],
+        ] as const
+      ).map(async ([key, label, memberId]) => {
+        const p = person('horizon', memberId);
         return [key, await withPassword(key, label, p.accountId, p.phone)] as const;
       }),
     ),
@@ -212,6 +228,32 @@ if (mission.rowCount === 0) {
     }),
   );
 }
+// Trois situations de démonstration : Le Baobab (Standard, entrée libre), Prestige Club (Pro, plusieurs
+// comptoirs et carrés VIP), Horizon (Pro, entrée payante, forte affluence). Les fixtures de test gardent
+// Prestige en Standard (règle D6 vérifiée) : seule la base de démonstration passe en Pro.
+await db.query(
+  "UPDATE platform.subscription SET plan = 'pro' WHERE club_id = $1 AND plan <> 'pro'",
+  [pr.id],
+);
+// Fiche de démonstration du code-barres : code à circulation restreinte (préfixe 2, usage interne GS1),
+// qui ne désigne aucun produit réel du commerce.
+const demoItem = await db.query<{ id: string }>(
+  `INSERT INTO platform.catalog_item (name, brand, category, stock_unit, volume_ml, packaging, format_label, units_out)
+   VALUES ('Bissap de démonstration 50 cl', 'Démo', 'Jus', 'bottle', 500, 'Bouteille PET', 'Bouteille', 1)
+   ON CONFLICT DO NOTHING RETURNING id`,
+);
+const demoItemId =
+  demoItem.rows[0]?.id ??
+  (
+    await db.query<{ id: string }>(
+      "SELECT id FROM platform.catalog_item WHERE name = 'Bissap de démonstration 50 cl'",
+    )
+  ).rows[0]?.id;
+if (demoItemId)
+  await db.query(
+    "INSERT INTO platform.catalog_barcode (code, item_id) VALUES ('2000000000015', $1) ON CONFLICT DO NOTHING",
+    [demoItemId],
+  );
 await app.end();
 await db.end();
 mkdirSync(join(ROOT, '.local/demo'), { recursive: true });

@@ -339,6 +339,27 @@ describe('D68 · enrichissement du catalogue', () => {
     expect(p).toMatchObject({ name: `Soda du coin ${tag}`, catalog_version: 2 });
     expect(p?.overrides).toContain('name');
     expect(p?.category).toBe('Boissons gazeuses');
+    // Photo propre au club : conservée par une nouvelle mise à jour centrale (illustration changée).
+    const photoId = newId();
+    await ok(
+      app,
+      a.op('product.photo', {
+        productId: local,
+        photo: { photoId, mime: 'image/webp', data: webp(700) },
+      }),
+    );
+    await sql(
+      admin,
+      'UPDATE platform.catalog_item SET image_id = $2, version = version + 1 WHERE id = $1',
+      [item2, imageId],
+    );
+    await ok(app, a.op('catalog.refresh', { productId: local }));
+    const [after] = await sql<{ photo_id: string | null; catalog_version: number }>(
+      admin,
+      'SELECT photo_id, catalog_version FROM club.product WHERE club_id = $1 AND id = $2',
+      [A.id, local],
+    );
+    expect(after).toEqual({ photo_id: photoId, catalog_version: 3 });
   });
 
   it('photo proposée par un gérant : en attente, acceptée ou refusée par le gérant principal', async () => {

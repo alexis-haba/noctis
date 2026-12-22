@@ -1,4 +1,4 @@
-// D68 · enrichissement du catalogue, joué dans l'application réelle (Prestige, formule Standard) :
+// D68 · enrichissement du catalogue, joué dans l'application réelle (Prestige, formule Pro en démonstration) :
 //  1. La patronne cherche dans la bibliothèque, sélectionne plusieurs fiches d'un coup, les ajoute et fixe leurs
 //     prix dans la foulée ; aucun prix ni stock hérité.
 //  2. Doublon : un produit local de même nom est lié à la fiche au lieu d'être recréé.
@@ -6,12 +6,14 @@
 //  4. Le gérant propose une photo (galerie) : elle reste en attente ; le gérant principal l'accepte.
 //  5. Suggestion de photo depuis la bibliothèque, recompressée sur l'appareil.
 //  6. Proposition volontaire au catalogue central (identité seule), modérée par le Super Admin.
-//  7. Formule Standard : saisie du code-barres possible, recherche réservée à Pro.
+//  7. Formule Pro : scan du code-barres (caméra simulée), fiche trouvée, ajout après confirmation.
+//  8. Super Admin : import Excel avec prévisualisation, doublons et erreurs ; fiches sans photo.
 // Images de démonstration générées (aucune image de marque). Prérequis : pnpm demo:setup, API et aperçu web.
 // Usage : node apps/web/scripts/scenario-d68.ts
 import { applyOperation, appUrl, buildFixtures, createPool, Device, newId } from '@noctis/db';
 import type { OperationEnvelope } from '@noctis/domain';
 import { createHash } from 'node:crypto';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { join, resolve } from 'node:path';
 import { totpAt } from '../../api/src/crypto.ts';
 import { ROOT, startKit, T, type Kit } from './demo-kit.ts';
@@ -63,6 +65,65 @@ async function demoImage(p: Page, hue: number, type: 'image/png' | 'image/webp')
     [hue, type] as const,
   );
   return Buffer.from(b64, 'base64');
+}
+
+/** Classeur Excel minimal (.xlsx, une feuille, chaînes en ligne), écrit sans bibliothèque. */
+function xlsx(rows: string[][]): Buffer {
+  const esc = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const col = (i: number) => String.fromCharCode(65 + i);
+  const sheet =
+    '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+    rows
+      .map(
+        (r, y) =>
+          `<row r="${String(y + 1)}">${r.map((v, x) => `<c r="${col(x)}${String(y + 1)}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}</row>`,
+      )
+      .join('') +
+    '</sheetData></worksheet>';
+  const files: [string, string][] = [
+    [
+      '[Content_Types].xml',
+      '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+    ],
+    ['xl/worksheets/sheet1.xml', sheet],
+  ];
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const [name, text] of files) {
+    const raw = Buffer.from(text, 'utf8');
+    const data = deflateRawSync(raw);
+    const n = Buffer.from(name, 'utf8');
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0);
+    h.writeUInt16LE(20, 4);
+    h.writeUInt16LE(8, 8);
+    h.writeUInt32LE(crc32(raw), 14);
+    h.writeUInt32LE(data.length, 18);
+    h.writeUInt32LE(raw.length, 22);
+    h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0);
+    c.writeUInt16LE(20, 4);
+    c.writeUInt16LE(20, 6);
+    c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(crc32(raw), 16);
+    c.writeUInt32LE(data.length, 20);
+    c.writeUInt32LE(raw.length, 24);
+    c.writeUInt16LE(n.length, 28);
+    c.writeUInt32LE(offset, 42);
+    locals.push(h, n, data);
+    central.push(c, n);
+    offset += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, end]);
 }
 
 const staff = await one<{ account_id: string }>(
@@ -367,17 +428,118 @@ try {
     '6. Acceptée : nouvelle fiche commune créée',
   );
 
-  // 7. Formule Standard : code-barres saisi à la main, recherche réservée à Pro.
+  // 7. Prestige en Pro (démonstration) : scan d'un code-barres, fiche commune trouvée, confirmation humaine.
+  //    Caméra et lecteur simulés dans le navigateur ; code à circulation restreinte (aucun produit réel).
+  const body = `2${String(Date.now()).slice(-11)}`;
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += Number(body[i]) * (i % 2 ? 3 : 1);
+  const code = `${body}${String((10 - (sum % 10)) % 10)}`;
+  const SCAN = `Tonic de démonstration ${tag}`;
+  const scanItem = await central(SCAN, 'Soft');
+  await k.db.query('INSERT INTO platform.catalog_barcode (code, item_id) VALUES ($1, $2)', [
+    code,
+    scanItem,
+  ]);
+  await boss.evaluate((c) => {
+    const w = window as unknown as Record<string, unknown>;
+    w['BarcodeDetector'] = class {
+      detect() {
+        return Promise.resolve([{ rawValue: c }]);
+      }
+    };
+    navigator.mediaDevices.getUserMedia = () => {
+      const cv = document.createElement('canvas');
+      cv.width = 320;
+      cv.height = 240;
+      const g = cv.getContext('2d');
+      if (g) {
+        g.fillStyle = '#222';
+        g.fillRect(0, 0, 320, 240);
+      }
+      return Promise.resolve(cv.captureStream());
+    };
+  }, code);
+  await nav(boss, '/envois');
   await nav(boss, '/reglages');
   await boss.getByRole('tab', { name: 'Catalogue' }).click();
   await boss.getByRole('button', { name: 'Ajouter une boisson' }).click();
   const nb = dialog(boss);
-  await nb.getByLabel('Code-barres (facultatif)').waitFor({ timeout: T });
+  await nb.getByRole('button', { name: 'Scanner' }).click({ timeout: T });
+  await boss.getByText('Fiche NOCTIS disponible').waitFor({ timeout: T });
   check(
-    (await nb.getByRole('button', { name: 'Rechercher' }).count()) === 0,
-    '7. Standard : saisie du code-barres, sans recherche automatique (Pro)',
+    (await boss.getByLabel('Code-barres (facultatif)').inputValue()) === code,
+    '7. Pro : code-barres lu par la caméra, fiche commune trouvée',
   );
-  await nb.getByRole('button', { name: 'Annuler' }).click();
+  await shot(
+    boss,
+    'C7-01-scan-code-barres',
+    'Scan du code-barres : fiche NOCTIS proposée, à confirmer',
+    false,
+  );
+  const none = await productOf(SCAN);
+  check(none === undefined, '7. Rien n’est enregistré sans confirmation');
+  await boss.getByRole('button', { name: 'Ajouter depuis la bibliothèque' }).click();
+  const scanned = await until(
+    () =>
+      one<{ barcode: string | null }>(
+        'SELECT barcode FROM club.product WHERE club_id = $1 AND catalog_item_id = $2',
+        [fx.id, scanItem],
+      ),
+    (r) => r !== undefined,
+  );
+  check(scanned?.barcode === code, '7. Confirmé : produit ajouté avec son code-barres');
+
+  // 8. Super Admin : import d'un classeur Excel (prévisualisation, doublon, erreur), puis fiches à compléter.
+  const sheetRows = [
+    ['nom', 'marque', 'categorie', 'unite', 'contenance (ml)', 'codes-barres', 'pays'],
+    [`Ginger import ${tag}`, 'Démo', 'Soft', 'canette', '330', '', 'GN SN'],
+    [`Ginger import ${tag}`, 'Démo', 'Soft', 'canette', '330', '', 'GN'],
+    ['', 'Démo', 'Soft', 'fût', 'abc', '123', 'GN'],
+    [LIMO, 'Démo', CAT, 'bouteille', '330', '', 'GN CI'],
+  ];
+  await nav(admin, '/plateforme');
+  await admin.getByRole('button', { name: 'Importer', exact: true }).click();
+  const imp = dialog(admin);
+  await imp.getByLabel('Fichier à importer').setInputFiles({
+    name: 'catalogue.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: xlsx(sheetRows),
+  });
+  await imp.locator('[data-import-summary]').waitFor({ timeout: T });
+  const summary = await imp.locator('[data-import-summary]').innerText();
+  check(
+    /1 nouvelle/.test(summary) && /1 déjà connue/.test(summary) && /2 erreurs/.test(summary),
+    '8. Prévisualisation : 1 nouvelle, 1 déjà connue, 2 erreurs (doublon du fichier, ligne invalide)',
+  );
+  await shot(
+    admin,
+    'C8-01-import-previsualisation',
+    'Import Excel : prévisualisation et rapport d’erreurs',
+    false,
+  );
+  await imp.getByRole('button', { name: 'Importer 2 fiches' }).click();
+  const imported = await until(
+    () =>
+      one<{ countries: string[] }>('SELECT countries FROM platform.catalog_item WHERE name = $1', [
+        `Ginger import ${tag}`,
+      ]),
+    (r) => r !== undefined,
+  );
+  check(
+    imported?.countries.join() === 'GN,SN',
+    '8. Fiche importée, proposée en Guinée et au Sénégal',
+  );
+  const limo = await one<{ countries: string[]; category: string }>(
+    'SELECT countries, category FROM platform.catalog_item WHERE id = $1',
+    [limoItem],
+  );
+  check(
+    limo?.countries.join() === 'CI,GN' && limo.category === CAT,
+    '8. Fiche existante complétée (pays) sans être écrasée',
+  );
+  await admin.getByRole('button', { name: /^Sans photo/ }).click();
+  await admin.locator('[data-platform-library] li').first().waitFor({ timeout: T });
+  await shot(admin, 'C8-02-fiches-sans-photo', 'Fiches à compléter : sans photo', false);
 } catch (e) {
   await k.failure();
   await app.end();

@@ -36,6 +36,7 @@ export interface LibraryItem {
   unitsOut: number;
   imageId: string | null;
   barcodes: string[];
+  countries: string[];
   version: number;
   active: boolean;
 }
@@ -47,6 +48,7 @@ export interface CatalogRights {
   proposeCentral: boolean;
   barcode: boolean;
   externalPhotos: boolean;
+  schedulePrices: boolean;
 }
 
 /** Droits calculés par le serveur (l'interface masque seulement) ; hors ligne, repli sur le rôle. */
@@ -61,6 +63,7 @@ export function useCatalogRights(role: string | null): CatalogRights {
     proposeCentral: lead,
     barcode: false,
     externalPhotos: false,
+    schedulePrices: false,
   };
   const [rights, setRights] = useState<CatalogRights | null>(null);
   useEffect(() => {

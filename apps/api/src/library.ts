@@ -20,12 +20,13 @@ export interface LibraryItem {
   unitsOut: number;
   imageId: string | null;
   barcodes: string[];
+  countries: string[];
   version: number;
   active: boolean;
 }
 
 const SELECT = `SELECT ci.id, ci.name, ci.brand, ci.category, ci.stock_unit, ci.volume_ml, ci.packaging, ci.format_label,
-                       ci.units_out, ci.image_id, ci.version, ci.active,
+                       ci.units_out, ci.image_id, ci.version, ci.active, ci.countries,
                        coalesce((SELECT array_agg(code ORDER BY code) FROM platform.catalog_barcode b WHERE b.item_id = ci.id), '{}') AS barcodes
                   FROM platform.catalog_item ci`;
 interface Row {
@@ -42,6 +43,7 @@ interface Row {
   version: number;
   active: boolean;
   barcodes: string[];
+  countries: string[];
 }
 const view = (x: Row): LibraryItem => ({
   id: x.id,
@@ -55,13 +57,21 @@ const view = (x: Row): LibraryItem => ({
   unitsOut: x.units_out,
   imageId: x.image_id,
   barcodes: x.barcodes,
+  countries: x.countries,
   version: x.version,
   active: x.active,
 });
 
-export async function listLibrary(pool: pg.Pool, activeOnly: boolean): Promise<LibraryItem[]> {
+/** Super Admin : toutes les fiches ; établissement : fiches actives de son pays seulement (D69). */
+export async function listLibrary(
+  pool: pg.Pool,
+  activeOnly: boolean,
+  country?: string,
+): Promise<LibraryItem[]> {
   const r = await pool.query<Row>(
-    `${SELECT} ${activeOnly ? 'WHERE ci.active' : ''} ORDER BY ci.category, lower(ci.name), ci.volume_ml`,
+    `${SELECT} ${activeOnly ? `WHERE ci.active${country ? ' AND ci.countries @> ARRAY[$1]' : ''}` : ''}
+      ORDER BY ci.category, lower(ci.name), ci.volume_ml`,
+    activeOnly && country ? [country] : [],
   );
   return r.rows.map(view);
 }
@@ -79,6 +89,11 @@ const itemSchema = z.object({
   unitsOut: z.number().int().min(1).max(48),
   imageId: z.uuid().nullable().optional(),
   barcodes: z.array(barcode).max(10).optional(),
+  countries: z
+    .array(z.string().regex(/^[A-Z]{2}$/))
+    .min(1)
+    .max(30)
+    .optional(),
   active: z.boolean(),
 });
 type ItemInput = z.infer<typeof itemSchema>;
@@ -113,7 +128,8 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
       o.image_id !== (b.imageId ?? null);
     await c.query(
       `UPDATE platform.catalog_item SET name = $2, brand = $3, category = $4, packaging = $5, format_label = $6,
-              image_id = $7, active = $8, version = version + $9, updated_at = now() WHERE id = $1`,
+              image_id = $7, active = $8, version = version + $9, countries = coalesce($10, countries),
+              updated_at = now() WHERE id = $1`,
       [
         b.id,
         b.name,
@@ -124,13 +140,14 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
         b.imageId ?? null,
         b.active,
         changed ? 1 : 0,
+        b.countries ? [...new Set(b.countries)] : null,
       ],
     );
   } else {
     const r = await c.query<{ id: string }>(
       `INSERT INTO platform.catalog_item (name, brand, category, stock_unit, volume_ml, packaging, format_label,
-                                          units_out, image_id, active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+                                          units_out, image_id, active, countries)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, ARRAY['GN'])) RETURNING id`,
       [
         b.name,
         b.brand ?? null,
@@ -142,6 +159,7 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
         b.unitsOut,
         b.imageId ?? null,
         b.active,
+        b.countries ? [...new Set(b.countries)] : null,
       ],
     );
     id = r.rows[0]?.id ?? '';
@@ -163,6 +181,20 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
       `Le code-barres ${owners.rows[0].code} désigne déjà une autre fiche`,
     );
   return id;
+}
+
+/** Pays de l'établissement (D69), lu sous son isolation. */
+export async function clubCountry(pool: pg.Pool, clubId: string): Promise<string> {
+  return withClub(
+    pool,
+    clubId,
+    async (c) =>
+      (
+        await c.query<{ country: string }>('SELECT country FROM platform.club WHERE id = $1', [
+          clubId,
+        ])
+      ).rows[0]?.country ?? 'GN',
+  );
 }
 
 async function tx<T>(pool: pg.Pool, fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -279,6 +311,7 @@ export async function rightsOf(pool: pg.Pool, clubId: string, memberId: string) 
     proposeCentral: 'd68.proposer_au_catalogue_central',
     barcode: 'd68.rechercher_par_code_barres',
     externalPhotos: 'd68.suggestions_de_photos_externes',
+    schedulePrices: 's34.programmer_des_prix_horaires',
   } as const;
   return withClub(pool, clubId, async (c) => {
     const at = new Date().toISOString();
@@ -294,7 +327,7 @@ export async function rightsOf(pool: pg.Pool, clubId: string, memberId: string) 
  * de même nom ou de même code-barres, non lié) : on lie au lieu de recréer.
  */
 export async function clubLibrary(pool: pg.Pool, clubId: string) {
-  const items = await listLibrary(pool, true);
+  const items = await listLibrary(pool, true, await clubCountry(pool, clubId));
   const local = await withClub(pool, clubId, async (c) => {
     const r = await c.query<{
       id: string;
@@ -494,8 +527,9 @@ export async function barcodeLookup(pool: pg.Pool, clubId: string, code: string)
   );
   if (local) return { match: 'local' as const, productId: local.id, name: local.name };
   const central = await pool.query<Row>(
-    `${SELECT} WHERE ci.active AND ci.id = (SELECT item_id FROM platform.catalog_barcode WHERE code = $1)`,
-    [code],
+    `${SELECT} WHERE ci.active AND ci.countries @> ARRAY[$2]
+        AND ci.id = (SELECT item_id FROM platform.catalog_barcode WHERE code = $1)`,
+    [code, await clubCountry(pool, clubId)],
   );
   if (central.rows[0]) return { match: 'central' as const, item: view(central.rows[0]) };
   for (const s of await enabledSources(pool, 'barcode')) {
@@ -723,4 +757,170 @@ export function photoRef(
   if (photoId) return { kind: 'club', id: photoId };
   if (imageId) return { kind: 'library', id: imageId };
   return null;
+}
+
+// ------------------------------------------------------------------- D68 · import en masse (CSV ou Excel)
+
+const UNIT_WORDS: Record<string, LibraryItem['stockUnit']> = {
+  bouteille: 'bottle',
+  bottle: 'bottle',
+  canette: 'can',
+  can: 'can',
+  unite: 'unit',
+  unité: 'unit',
+  unit: 'unit',
+};
+const importSchema = z.object({
+  dryRun: z.boolean(),
+  rows: z
+    .array(z.record(z.string(), z.string().max(400)))
+    .min(1)
+    .max(2_000),
+});
+type ImportAction = 'create' | 'update' | 'error';
+interface ImportLine {
+  line: number;
+  action: ImportAction;
+  name: string;
+  itemId: string | null;
+  messages: string[];
+}
+
+/**
+ * Import de fiches par le Super Admin. Prévisualisation (dryRun) puis application dans une seule transaction :
+ * une fiche nouvelle est créée ; une fiche déjà connue (même code-barres, ou même nom et contenance) n'est jamais
+ * écrasée : on lui ajoute seulement les codes-barres et pays manquants. Les lignes en erreur sont ignorées et
+ * rapportées. Colonnes : nom, marque, categorie, unite, contenance_ml, conditionnement, format, unites_sorties,
+ * codes_barres, pays.
+ */
+export async function importLibrary(pool: pg.Pool, accountId: string, body: unknown) {
+  const b = parse(importSchema, body);
+  const all = await pool.query<Row>(SELECT);
+  const byKey = new Map(all.rows.map((r) => [`${r.name.toLowerCase()}|${String(r.volume_ml)}`, r]));
+  const byCode = new Map(all.rows.flatMap((r) => r.barcodes.map((c) => [c, r] as const)));
+  const seenKeys = new Set<string>();
+  const seenCodes = new Set<string>();
+  const plan: { line: ImportLine; input?: ItemInput; existing?: Row }[] = [];
+  b.rows.forEach((raw, i) => {
+    const get = (k: string) => (raw[k] ?? '').trim();
+    const messages: string[] = [];
+    const name = get('nom');
+    const category = get('categorie');
+    if (!name || name.length > 80) messages.push('Nom obligatoire (80 caractères au plus)');
+    if (!category || category.length > 40)
+      messages.push('Catégorie obligatoire (40 caractères au plus)');
+    const unitWord = get('unite').toLowerCase() || 'bouteille';
+    const stockUnit = UNIT_WORDS[unitWord];
+    if (!stockUnit) messages.push(`Unité inconnue « ${unitWord} » (bouteille, canette ou unité)`);
+    const volText = get('contenance_ml').replace(/\s/g, '');
+    const volumeMl = volText ? Number(volText) : undefined;
+    if (
+      volumeMl !== undefined &&
+      !(Number.isInteger(volumeMl) && volumeMl >= 1 && volumeMl <= 20_000)
+    )
+      messages.push('Contenance en ml entière, entre 1 et 20 000');
+    const unitsText = get('unites_sorties');
+    const unitsOut = unitsText ? Number(unitsText) : 1;
+    if (!(Number.isInteger(unitsOut) && unitsOut >= 1 && unitsOut <= 48))
+      messages.push('Unités sorties : entier entre 1 et 48');
+    const barcodes = [
+      ...new Set(
+        get('codes_barres')
+          .split(/[\s,;]+/)
+          .filter(Boolean),
+      ),
+    ];
+    for (const c of barcodes)
+      if (!/^[0-9]{8,14}$/.test(c)) messages.push(`Code-barres invalide « ${c} »`);
+    const countries = [
+      ...new Set(
+        (get('pays') || 'GN')
+          .toUpperCase()
+          .split(/[\s,;]+/)
+          .filter(Boolean),
+      ),
+    ];
+    for (const c of countries)
+      if (!/^[A-Z]{2}$/.test(c)) messages.push(`Pays invalide « ${c} » (ex. GN, SN)`);
+    const brand = get('marque') || null;
+    const packaging = get('conditionnement') || null;
+    if ((brand?.length ?? 0) > 60) messages.push('Marque : 60 caractères au plus');
+    if ((packaging?.length ?? 0) > 60) messages.push('Conditionnement : 60 caractères au plus');
+    const key = `${name.toLowerCase()}|${String(volumeMl ?? null)}`;
+    if (name && seenKeys.has(key))
+      messages.push('Doublon dans le fichier (même nom et contenance)');
+    for (const c of barcodes)
+      if (seenCodes.has(c)) messages.push(`Code-barres ${c} répété dans le fichier`);
+    seenKeys.add(key);
+    for (const c of barcodes) seenCodes.add(c);
+    const owners = [...new Set(barcodes.flatMap((c) => byCode.get(c) ?? []))];
+    const named = byKey.get(key);
+    if (owners.length > 1) messages.push('Codes-barres appartenant à plusieurs fiches existantes');
+    const existing = owners[0] ?? named;
+    if (owners[0] && named && owners[0].id !== named.id)
+      messages.push(`Code-barres déjà attribué à « ${owners[0].name} »`);
+    if (
+      existing &&
+      stockUnit &&
+      (existing.stock_unit !== stockUnit || existing.volume_ml !== (volumeMl ?? null))
+    )
+      messages.push(`Fiche existante « ${existing.name} » : unité ou contenance différente`);
+    const line: ImportLine = {
+      line: i + 2, // ligne 1 : en-têtes
+      action: messages.length ? 'error' : existing ? 'update' : 'create',
+      name,
+      itemId: existing?.id ?? null,
+      messages,
+    };
+    if (line.action === 'error' || !stockUnit) {
+      plan.push({ line });
+      return;
+    }
+    plan.push({
+      line,
+      ...(existing ? { existing } : {}),
+      input: {
+        name,
+        brand,
+        category,
+        stockUnit,
+        ...(volumeMl !== undefined ? { volumeMl } : {}),
+        packaging,
+        formatLabel:
+          get('format') ||
+          (stockUnit === 'can' ? 'Canette' : stockUnit === 'unit' ? 'Unité' : 'Bouteille'),
+        unitsOut,
+        imageId: null,
+        barcodes,
+        countries,
+        active: true,
+      },
+    });
+  });
+  const summary = {
+    create: plan.filter((p) => p.line.action === 'create').length,
+    update: plan.filter((p) => p.line.action === 'update').length,
+    error: plan.filter((p) => p.line.action === 'error').length,
+  };
+  if (!b.dryRun)
+    await tx(pool, async (c) => {
+      for (const p of plan) {
+        if (!p.input) continue;
+        if (p.existing) {
+          await c.query(
+            `UPDATE platform.catalog_item
+                SET countries = ARRAY(SELECT DISTINCT unnest(countries || $2::text[]) ORDER BY 1), updated_at = now()
+              WHERE id = $1`,
+            [p.existing.id, p.input.countries],
+          );
+          for (const code of p.input.barcodes ?? [])
+            await c.query(
+              'INSERT INTO platform.catalog_barcode (code, item_id) VALUES ($1, $2) ON CONFLICT (code) DO NOTHING',
+              [code, p.existing.id],
+            );
+        } else p.line.itemId = await writeItem(c, p.input);
+      }
+      await audit(c, accountId, 'catalog.import', 'catalog_item', accountId, summary);
+    });
+  return { applied: !b.dryRun, summary, rows: plan.map((p) => p.line) };
 }

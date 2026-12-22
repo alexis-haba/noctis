@@ -474,9 +474,12 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
   const [product, setProduct] = useState<ProductDraft | null>(null);
   const [library, setLibrary] = useState(false);
   const [format, setFormat] = useState<FormatDraft | null>(null);
-  const [price, setPrice] = useState<{ formatId: string; label: string; value: string } | null>(
-    null,
-  );
+  const [price, setPrice] = useState<{
+    formatId: string;
+    label: string;
+    value: string;
+    from: string;
+  } | null>(null);
   const { busy, run } = useCapture();
   const categories = useMemo(
     () =>
@@ -540,8 +543,15 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
     if (!price || amountOf(price.value) <= 0) return;
     const okay = await run(
       'price.set',
-      { priceId: uuidv7(), saleFormatId: price.formatId, priceFg: amountOf(price.value) },
-      `Nouveau prix de « ${price.label} » envoyé`,
+      {
+        priceId: uuidv7(),
+        saleFormatId: price.formatId,
+        priceFg: amountOf(price.value),
+        ...(price.from ? { validFrom: new Date(price.from).toISOString() } : {}),
+      },
+      price.from
+        ? `Prix de « ${price.label} » programmé`
+        : `Nouveau prix de « ${price.label} » envoyé`,
     );
     if (okay) setPrice(null);
   }
@@ -709,6 +719,7 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
                                     formatId: f.id,
                                     label: f.label,
                                     value: f.priceFg ? String(f.priceFg) : '',
+                                    from: '',
                                   })
                                 }
                               >
@@ -930,8 +941,19 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
               onValue={(v) => setPrice({ ...price, value: v.replace(/\D/g, '') })}
               hint={amountOf(price.value) > 0 ? fgText(amountOf(price.value)) : undefined}
             />
+            {rights.schedulePrices && (
+              <TextField
+                label="À partir de (facultatif, formule Pro)"
+                type="datetime-local"
+                value={price.from}
+                onValue={(v) => setPrice({ ...price, from: v })}
+              />
+            )}
             <p className="nx-field__hint">
-              En vigueur dès l’enregistrement. Les boissons déjà commandées gardent leur prix.
+              {price.from
+                ? 'Prix programmé : l’ancien prix reste en vigueur jusqu’à cette heure.'
+                : 'En vigueur dès l’enregistrement.'}{' '}
+              Les boissons déjà commandées gardent leur prix.
             </p>
           </div>
         )}

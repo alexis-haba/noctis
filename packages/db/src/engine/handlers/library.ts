@@ -21,6 +21,8 @@ interface Central {
   version: number;
   barcode: string | null;
 }
+/** D69 : seules les fiches du pays de l'établissement sont proposées et adoptables. */
+const IN_COUNTRY = `ci.countries @> ARRAY[(SELECT k.country FROM platform.club k WHERE k.id = club.current_club_id())]`;
 const CENTRAL = `SELECT ci.id, ci.name, ci.category, ci.stock_unit, ci.volume_ml, ci.format_label, ci.units_out,
                         ci.version, (SELECT min(code) FROM platform.catalog_barcode b WHERE b.item_id = ci.id) AS barcode
                    FROM platform.catalog_item ci`;
@@ -46,9 +48,10 @@ export async function catalogAdopt(
   await ctx.require(CATALOG, {});
   const ids = p.items.map((i) => i.catalogItemId);
   if (new Set(ids).size !== ids.length) fail('VALIDATION', 'Une fiche figure deux fois');
-  const items = await ctx.q<Central>(`${CENTRAL} WHERE ci.id = ANY($1::uuid[]) AND ci.active`, [
-    ids,
-  ]);
+  const items = await ctx.q<Central>(
+    `${CENTRAL} WHERE ci.id = ANY($1::uuid[]) AND ci.active AND ${IN_COUNTRY}`,
+    [ids],
+  );
   if (items.length !== ids.length)
     fail('NOT_FOUND', 'Fiche de la bibliothèque introuvable ou retirée');
   const taken = await ctx.q<{ name: string; catalog_item_id: string | null }>(
@@ -131,8 +134,11 @@ export async function catalogLink(
   );
   if (prod.catalog_item_id) fail('VALIDATION', 'Ce produit est déjà lié à une fiche');
   const c =
-    (await ctx.q<Central>(`${CENTRAL} WHERE ci.id = $1 AND ci.active`, [p.catalogItemId]))[0] ??
-    fail('NOT_FOUND', 'Fiche de la bibliothèque introuvable ou retirée');
+    (
+      await ctx.q<Central>(`${CENTRAL} WHERE ci.id = $1 AND ci.active AND ${IN_COUNTRY}`, [
+        p.catalogItemId,
+      ])
+    )[0] ?? fail('NOT_FOUND', 'Fiche de la bibliothèque introuvable ou retirée');
   if (c.stock_unit !== prod.stock_unit || c.volume_ml !== prod.volume_ml)
     fail('VALIDATION', 'Unité ou contenance différente : ce n’est pas le même produit');
   const taken = await ctx.q(
