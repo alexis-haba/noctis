@@ -45,7 +45,15 @@ import { fgText, useService } from '../lib/service.tsx';
 import type { PhotoRef } from '@noctis/sync/service';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
-import { LibraryDialog, ProductPhotoField } from './catalog-library.tsx';
+import {
+  BarcodeField,
+  CatalogUpdate,
+  LibraryDialog,
+  ProductPhotoField,
+  ProposeCentral,
+  useCatalogRights,
+  type CatalogRights,
+} from './catalog-library.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { ProductThumb } from './product-thumb.tsx';
 import { PageHead, PendingStrip } from './service-ui.tsx';
@@ -69,6 +77,10 @@ interface Config {
     active: boolean;
     catalogItemId: string | null;
     photo: PhotoRef | null;
+    barcode: string | null;
+    overrides: string[];
+    catalogUpdate: boolean;
+    proposedPhotos: string[];
   }[];
   formats: {
     id: string;
@@ -127,6 +139,7 @@ export function SettingsScreen() {
   const { cfg, error } = useConfig();
   const [tab, setTab] = useState<Tab>('places');
   const canEdit = cfg?.role === 'owner' || cfg?.role === 'partner';
+  const rights = useCatalogRights(cfg?.role ?? null);
   return (
     <AppShell title="Réglages">
       <div className="nx-stack nx-stack--lg">
@@ -158,8 +171,12 @@ export function SettingsScreen() {
         ) : (
           <>
             {!canEdit && (
-              <Banner tone="info" title="Lecture seule">
-                Les réglages sont modifiés par le patron. L’équipe se gère dans « Équipe ».
+              <Banner tone="info" title={rights.catalog ? 'Gestion du catalogue' : 'Lecture seule'}>
+                {rights.catalog
+                  ? 'Vous gérez le catalogue ; les autres réglages sont modifiés par le patron.'
+                  : rights.proposePhoto
+                    ? 'Vous pouvez proposer des photos de produits ; le reste est modifié par le patron.'
+                    : 'Les réglages sont modifiés par le patron. L’équipe se gère dans « Équipe ».'}
               </Banner>
             )}
             <Tabs
@@ -171,7 +188,7 @@ export function SettingsScreen() {
               ]}
             />
             {tab === 'places' && <Places cfg={cfg} canEdit={canEdit} />}
-            {tab === 'catalog' && <Catalog cfg={cfg} canEdit={canEdit} />}
+            {tab === 'catalog' && <Catalog cfg={cfg} rights={rights} />}
           </>
         )}
       </div>
@@ -429,6 +446,8 @@ interface ProductDraft {
   category: string;
   stockUnit: 'bottle' | 'can' | 'unit';
   volume: string;
+  barcode: string;
+  barcode0: string;
   active: boolean;
   isNew: boolean;
 }
@@ -444,7 +463,9 @@ interface FormatDraft {
 
 const amountOf = (v: string) => Number(v.replace(/\D/g, '') || '0');
 
-function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
+function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
+  const canEdit = rights.catalog;
+  const canPrice = rights.prices;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [sel, setSel] = useState<string | null>(null);
@@ -482,6 +503,9 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
         category: product.category.trim(),
         stockUnit: product.stockUnit,
         ...(vol > 0 ? { volumeMl: vol } : {}),
+        ...(product.barcode !== product.barcode0
+          ? { barcode: product.barcode.length >= 8 ? product.barcode : null }
+          : {}),
         active: product.active,
       },
       `Produit « ${product.name.trim()} » envoyé`,
@@ -548,6 +572,8 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                 category: category === 'all' ? '' : category,
                 stockUnit: 'bottle',
                 volume: '',
+                barcode: '',
+                barcode0: '',
                 active: true,
                 isNew: true,
               })
@@ -561,7 +587,7 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
             Bibliothèque NOCTIS
           </Button>
         )}
-        <LibraryDialog open={library} onClose={() => setLibrary(false)} />
+        <LibraryDialog open={library} canPrice={canPrice} onClose={() => setLibrary(false)} />
       </div>
       <Chips
         label="Catégorie"
@@ -639,13 +665,20 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
               action={current.active ? undefined : <Badge tone="neutral">Désactivé</Badge>}
             >
               <div className="nx-stack">
-                <ProductPhotoField product={current} canEdit={canEdit} />
+                <ProductPhotoField product={current} rights={rights} />
+                {canEdit && current.catalogUpdate && (
+                  <CatalogUpdate productId={current.id} overrides={current.overrides} />
+                )}
                 <p className="nx-muted">
                   {current.category} · stock en {UNIT_LABEL[current.stockUnit].toLowerCase()}s
                   {current.catalogItemId
                     ? ' · fiche de la bibliothèque NOCTIS'
                     : ' · produit local'}
+                  {current.barcode ? ` · code-barres ${current.barcode}` : ''}
                 </p>
+                {!current.catalogItemId && rights.proposeCentral && (
+                  <ProposeCentral product={current} />
+                )}
                 <ul className="nx-list" data-catalog="formats">
                   {formatsOf(current.id).map((f) => (
                     <li key={f.id}>
@@ -664,11 +697,12 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                           .filter(Boolean)
                           .join(' · ')}
                         end={
-                          canEdit ? (
+                          canEdit || canPrice ? (
                             <span className="nx-row" style={{ gap: 8 }}>
                               <Button
                                 variant="secondary"
                                 icon="coins"
+                                disabled={!canPrice}
                                 aria-label={`Nouveau prix · ${f.label}`}
                                 onClick={() =>
                                   setPrice({
@@ -680,22 +714,24 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                               >
                                 {f.priceFg !== null ? fgText(f.priceFg) : 'Fixer le prix'}
                               </Button>
-                              <Button
-                                variant="ghost"
-                                icon="pencil"
-                                aria-label={`Modifier le format ${f.label}`}
-                                onClick={() =>
-                                  setFormat({
-                                    id: f.id,
-                                    productId: current.id,
-                                    label: f.label,
-                                    units: String(f.unitsOut ?? 1),
-                                    price: '',
-                                    active: f.active,
-                                    isNew: false,
-                                  })
-                                }
-                              />
+                              {canEdit && (
+                                <Button
+                                  variant="ghost"
+                                  icon="pencil"
+                                  aria-label={`Modifier le format ${f.label}`}
+                                  onClick={() =>
+                                    setFormat({
+                                      id: f.id,
+                                      productId: current.id,
+                                      label: f.label,
+                                      units: String(f.unitsOut ?? 1),
+                                      price: '',
+                                      active: f.active,
+                                      isNew: false,
+                                    })
+                                  }
+                                />
+                              )}
                             </span>
                           ) : (
                             <span className="nx-orow__amount">
@@ -739,6 +775,8 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                           category: current.category,
                           stockUnit: current.stockUnit,
                           volume: current.volumeMl ? String(current.volumeMl) : '',
+                          barcode: current.barcode ?? '',
+                          barcode0: current.barcode ?? '',
                           active: current.active,
                           isNew: false,
                         })
@@ -804,6 +842,19 @@ function Catalog({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                   ? 'Unité et volume sont figés après la création.'
                   : 'Figés : pour les changer, désactivez ce produit et créez-en un nouveau.'
               }
+            />
+            <BarcodeField
+              value={product.barcode}
+              onValue={(v) => setProduct({ ...product, barcode: v })}
+              lookup={rights.barcode}
+              onPrefill={(p) =>
+                setProduct({
+                  ...product,
+                  name: product.name || p.name,
+                  volume: product.isNew && p.volumeMl ? String(p.volumeMl) : product.volume,
+                })
+              }
+              onAdopted={() => setProduct(null)}
             />
             {!product.isNew && (
               <Checkbox

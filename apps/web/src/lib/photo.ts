@@ -107,3 +107,20 @@ export async function compressPhoto(file: Blob): Promise<{ data: string; bytes: 
   }
   throw new Error('Photo trop lourde, même compressée');
 }
+
+/** Image téléchargée pour être recompressée sur l'appareil (suggestion : bibliothèque ou source autorisée). */
+export async function fetchImage(path: string, token: string | null): Promise<Blob> {
+  const f = await fetch(path, token ? { headers: { authorization: `Bearer ${token}` } } : {});
+  if (!f.ok) throw new Error('Image indisponible');
+  return f.blob();
+}
+
+/** Lecture d'une photo du club en base64 (proposition au catalogue central). */
+export async function photoBase64(r: PhotoRef, token: string | null): Promise<string | null> {
+  const url = await loadPhoto(r, token);
+  if (!url) return null;
+  const b = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}

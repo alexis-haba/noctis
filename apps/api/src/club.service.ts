@@ -106,7 +106,9 @@ export class ClubService {
     return withClub(this.pool, ctx.clubId, async (c) => {
       const at = this.at();
       const role = await roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at });
-      if (role !== 'owner' && role !== 'partner' && role !== 'head_manager')
+      // D68 : le gérant consulte le catalogue (photos à proposer) ; équipe et invitations lui restent masquées.
+      const reader = role === 'manager';
+      if (role !== 'owner' && role !== 'partner' && role !== 'head_manager' && !reader)
         throw forbidden('RIGHT_DENIED', 'Configuration réservée au patron et au gérant principal');
       const q = async <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
         (await c.query<T>(sql, [ctx.clubId, ...params])).rows;
@@ -138,8 +140,19 @@ export class ClubService {
         catalog_item_id: string | null;
         photo_id: string | null;
         image_id: string | null;
+        barcode: string | null;
+        overrides: string[];
+        catalog_version: number | null;
+        central_version: number | null;
+        proposed: string[];
       }>(
-        `SELECT p.id, p.name, p.category, p.stock_unit, p.volume_ml, p.active, p.catalog_item_id, p.photo_id, ci.image_id
+        `SELECT p.id, p.name, p.category, p.stock_unit, p.volume_ml, p.active, p.catalog_item_id, p.photo_id, ci.image_id,
+                p.barcode, p.overrides, p.catalog_version, ci.version AS central_version,
+                ARRAY(SELECT f.id FROM club.product_photo f
+                       WHERE f.club_id = p.club_id AND f.product_id = p.id AND f.proposed
+                         AND NOT EXISTS (SELECT 1 FROM club.product_photo_decision d
+                                          WHERE d.club_id = f.club_id AND d.photo_id = f.id)
+                       ORDER BY f.created_at DESC) AS proposed
            FROM club.product p LEFT JOIN platform.catalog_item ci ON ci.id = p.catalog_item_id
           WHERE p.club_id = $1 ORDER BY p.category, p.name`,
       );
@@ -213,6 +226,10 @@ export class ClubService {
           active: x.active,
           catalogItemId: x.catalog_item_id,
           photo: photoRef(x.photo_id, x.image_id),
+          barcode: x.barcode,
+          overrides: x.overrides,
+          catalogUpdate: x.central_version !== null && x.central_version > (x.catalog_version ?? 0),
+          proposedPhotos: x.proposed,
         })),
         formats: formats.map((x) => ({
           id: x.id,
@@ -225,13 +242,13 @@ export class ClubService {
           priceSince: x.valid_from?.toISOString() ?? null,
           specialPrices: x.special,
         })),
-        team: team.map((x) => ({
+        team: (reader ? [] : team).map((x) => ({
           memberId: x.id,
           name: x.display_name,
           status: x.status,
           role: x.role,
         })),
-        invitations: invitations.map((x) => ({
+        invitations: (reader ? [] : invitations).map((x) => ({
           id: x.id,
           role: x.role,
           name: x.display_name,

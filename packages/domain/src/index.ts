@@ -12,6 +12,7 @@ export * from './tab.ts';
 export * from './phone.ts';
 export * as cost from './cost.ts';
 export * from './ids.ts';
+export * from './photo.ts';
 export * from './approval.ts';
 export * from './security.ts';
 export * from './rescue.ts';

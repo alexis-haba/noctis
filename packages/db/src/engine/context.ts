@@ -162,6 +162,18 @@ export class OpContext {
     }
   }
 
+  /** Droit de l'auteur, sans refus : pour choisir entre deux parcours (ex. photo mise en place ou proposée). */
+  async decide(key: string, facts: Facts & { nightId?: string; counterId?: string }) {
+    await this.role();
+    const { nightId, counterId, ...rest } = facts;
+    return decideFor(
+      this.c,
+      { clubId: this.clubId, memberId: this.actor, nightId, counterId, at: this.at },
+      key,
+      rest,
+    );
+  }
+
   /**
    * Soirée cible d'une opération. Règles D28 :
    * - « create » (nouvelle commande, vente) : en exploitation, ou saisie avant la fin de service (tardive) ;

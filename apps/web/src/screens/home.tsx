@@ -35,7 +35,7 @@ import { useMaintenance } from '../lib/maintenance.ts';
 import { MaintenanceBanner, SubscriptionBanner } from './access.tsx';
 import { ApprovalsBanner } from './approvals.tsx';
 import { MaintenanceCard } from './platform-maintenance.tsx';
-import { LibraryCard } from './platform-library.tsx';
+import { CatalogProposalsCard, CatalogSourcesCard, LibraryCard } from './platform-library.tsx';
 import { count, firstName, greeting, plainName } from '../lib/text.ts';
 
 /** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
@@ -59,7 +59,7 @@ function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] }
       };
     case 'manager':
       return {
-        service: [home, counter, floor, accords],
+        service: [home, counter, floor, accords, settings],
         phone: [home, counter, floor, sends, account],
       };
     case 'head_manager':
@@ -674,6 +674,8 @@ export function PlatformScreen() {
       {policy && <CreateClubCard />}
       {policy && <MaintenanceCard />}
       {policy && <LibraryCard />}
+      {policy && <CatalogProposalsCard />}
+      {policy && <CatalogSourcesCard />}
     </AppShell>
   );
 }

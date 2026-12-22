@@ -29,6 +29,7 @@ function webp(size = 200): string {
   b.write('RIFF', 0, 'ascii');
   b.writeUInt32LE(size - 8, 4);
   b.write('WEBPVP8 ', 8, 'ascii');
+  b.writeUInt32LE(size - 20, 16);
   return b.toString('base64');
 }
 
@@ -253,4 +254,219 @@ describe('D66 · bibliothèque centrale', () => {
       admin.query("UPDATE club.product_photo SET mime = 'image/webp' WHERE club_id = $1", [A.id]),
     ).rejects.toThrow();
   });
+});
+
+// D68 · enrichissement : droits par rôle, codes-barres, liaison, mise à jour qui conserve les personnalisations,
+// photo proposée par un gérant (acceptée ou refusée), refus des métadonnées, proposition au catalogue central.
+describe('D68 · enrichissement du catalogue', () => {
+  const P = fx.clubs.prestige;
+  let item2 = '';
+  beforeAll(async () => {
+    const [it] = await sql<{ id: string }>(
+      admin,
+      `INSERT INTO platform.catalog_item (name, brand, category, stock_unit, volume_ml, format_label, units_out, packaging)
+       VALUES ($1, 'Marque test', 'Sodas', 'bottle', 330, 'Bouteille', 1, 'Casier de 24') RETURNING id`,
+      [`Soda bibliothèque ${tag}`],
+    );
+    item2 = it?.id ?? '';
+    await sql(admin, 'INSERT INTO platform.catalog_barcode (code, item_id) VALUES ($1, $2)', [
+      `6${Date.now().toString().slice(-12)}`,
+      item2,
+    ]);
+  });
+
+  it('le gérant principal adopte ; le gérant ne gère pas le catalogue sans délégation', async () => {
+    const m = new Device(P.id, P.managers[0]!);
+    const denied = await apply(
+      app,
+      m.op('catalog.adopt', {
+        items: [{ catalogItemId: item2, productId: newId(), formatId: newId() }],
+      }),
+    );
+    expect(denied.errorCode).toBe('RIGHT_DENIED');
+    const gp = new Device(P.id, P.headManager);
+    const productId = newId();
+    await ok(
+      app,
+      gp.op('catalog.adopt', { items: [{ catalogItemId: item2, productId, formatId: newId() }] }),
+    );
+    const [p] = await sql<{ barcode: string | null; catalog_version: number }>(
+      admin,
+      'SELECT barcode, catalog_version FROM club.product WHERE club_id = $1 AND id = $2',
+      [P.id, productId],
+    );
+    expect(p?.barcode).toMatch(/^6\d{12}$/);
+    expect(p?.catalog_version).toBe(1);
+  });
+
+  it('code-barres unique par club ; liaison d’un produit local ; mise à jour conservant les personnalisations', async () => {
+    const a = new Device(A.id, A.owner);
+    const local = newId();
+    const save = (productId: string, name: string, barcode?: string) =>
+      a.op('product.save', {
+        productId,
+        name,
+        category: 'Sodas',
+        stockUnit: 'bottle',
+        volumeMl: 330,
+        active: true,
+        ...(barcode ? { barcode } : {}),
+      });
+    const code = `4${Date.now().toString().slice(-11)}`;
+    await ok(app, save(local, `Soda du coin ${tag}`, code));
+    expect((await apply(app, save(newId(), `Autre soda ${tag}`, code))).errorCode).toBe(
+      'VALIDATION',
+    );
+    await ok(app, a.op('catalog.link', { productId: local, catalogItemId: item2 }));
+    // Nom personnalisé (différent de la fiche) : il est conservé lors des mises à jour centrales.
+    await ok(app, save(local, `Soda du coin ${tag}`));
+    await sql(
+      admin,
+      "UPDATE platform.catalog_item SET category = 'Boissons gazeuses', version = version + 1 WHERE id = $1",
+      [item2],
+    );
+    await ok(app, a.op('catalog.refresh', { productId: local }));
+    const [p] = await sql<{
+      name: string;
+      category: string;
+      overrides: string[];
+      catalog_version: number;
+    }>(
+      admin,
+      'SELECT name, category, overrides, catalog_version FROM club.product WHERE club_id = $1 AND id = $2',
+      [A.id, local],
+    );
+    expect(p).toMatchObject({ name: `Soda du coin ${tag}`, catalog_version: 2 });
+    expect(p?.overrides).toContain('name');
+    expect(p?.category).toBe('Boissons gazeuses');
+  });
+
+  it('photo proposée par un gérant : en attente, acceptée ou refusée par le gérant principal', async () => {
+    const productId = newId();
+    const gp = new Device(P.id, P.headManager);
+    await ok(
+      app,
+      gp.op('product.save', {
+        productId,
+        name: `Jus photo ${tag}`,
+        category: 'Jus',
+        stockUnit: 'bottle',
+        volumeMl: 500,
+        active: true,
+      }),
+    );
+    const m = new Device(P.id, P.managers[0]!);
+    const propose = () => {
+      const photoId = newId();
+      return {
+        photoId,
+        op: m.op('product.photo', {
+          productId,
+          photo: { photoId, mime: 'image/webp', data: webp(900) },
+        }),
+      };
+    };
+    const first = propose();
+    await ok(app, first.op);
+    const cur = async () =>
+      (
+        await sql<{ photo_id: string | null }>(
+          admin,
+          'SELECT photo_id FROM club.product WHERE club_id = $1 AND id = $2',
+          [P.id, productId],
+        )
+      )[0]?.photo_id;
+    expect(await cur()).toBeNull();
+    expect(
+      (await apply(app, m.op('product.photo', { productId, photo: { photoId: first.photoId } })))
+        .errorCode,
+    ).toBe('RIGHT_DENIED');
+    await ok(app, gp.op('product.photo', { productId, photo: { photoId: first.photoId } }));
+    expect(await cur()).toBe(first.photoId);
+    const second = propose();
+    await ok(app, second.op);
+    await ok(
+      app,
+      gp.op('product.photo_refuse', { photoId: second.photoId, reason: 'Photo floue' }),
+    );
+    expect(await cur()).toBe(first.photoId);
+    expect(
+      (await apply(app, gp.op('product.photo', { productId, photo: { photoId: second.photoId } })))
+        .errorCode,
+    ).toBe('ALREADY_DONE');
+  });
+
+  it('refuse une photo porteuse de métadonnées (EXIF)', async () => {
+    const a = new Device(A.id, A.owner);
+    const body = Buffer.alloc(40, 0);
+    body.write('VP8 ', 0, 'ascii');
+    body.writeUInt32LE(12, 4);
+    body.write('EXIF', 20, 'ascii');
+    body.writeUInt32LE(12, 24);
+    const b = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), body]);
+    b.writeUInt32LE(b.length - 8, 4);
+    const r = await apply(
+      app,
+      a.op('product.photo', {
+        productId: ids0(),
+        photo: { photoId: newId(), mime: 'image/webp', data: b.toString('base64') },
+      }),
+    );
+    expect(r.errorCode).toBe('VALIDATION');
+  });
+
+  it('proposition au catalogue central : identité seule, aucune donnée commerciale ; refusée au serveur', async () => {
+    const a = new Device(A.id, A.owner);
+    const proposalId = newId();
+    await ok(
+      app,
+      a.op('catalog.propose', {
+        proposalId,
+        name: `Nouveau jus ${tag}`,
+        brand: 'Artisan',
+        category: 'Jus',
+        stockUnit: 'bottle',
+        volumeMl: 330,
+        image: webp(800),
+      }),
+    );
+    const cols = await sql<{ column_name: string }>(
+      admin,
+      "SELECT column_name FROM information_schema.columns WHERE table_schema = 'platform' AND table_name = 'catalog_proposal'",
+    );
+    const names = cols.map((c) => c.column_name);
+    for (const banned of ['price', 'cost', 'stock', 'amount_fg', 'cost_fg'])
+      expect(names).not.toContain(banned);
+    const [row] = await sql<{ club_id: string }>(
+      admin,
+      'SELECT club_id FROM platform.catalog_proposal WHERE id = $1',
+      [proposalId],
+    );
+    expect(row?.club_id).toBe(A.id);
+    const w = new Device(A.id, A.waiters[1]!);
+    const r = await apply(
+      app,
+      w.op('catalog.propose', {
+        proposalId: newId(),
+        name: 'X',
+        category: 'Jus',
+        stockUnit: 'bottle',
+      }),
+    );
+    expect(r.errorCode).toBe('RIGHT_DENIED');
+  });
+});
+
+/** Un produit existant du club A (pour les contrôles de validation). */
+let firstA = '';
+function ids0(): string {
+  return firstA;
+}
+beforeAll(async () => {
+  const [p] = await sql<{ id: string }>(
+    admin,
+    'SELECT id FROM club.product WHERE club_id = $1 LIMIT 1',
+    [A.id],
+  );
+  firstA = p?.id ?? '';
 });

@@ -3316,6 +3316,37 @@ select.nx-input {
   object-fit: cover;
 }
 /* D66 : photo du produit dans le catalogue de l'établissement. */
+/* D68 : suggestions de photos et lecture du code-barres. */
+.nx-suggests {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px;
+}
+.nx-suggest {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid var(--nx-line);
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.nx-suggest:hover,
+.nx-suggest:focus-visible {
+  border-color: var(--nx-violet-400);
+}
+.nx-scan {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  border-radius: 14px;
+  background: #000;
+  object-fit: cover;
+}
 .nx-photo-field {
   flex: none;
   width: 96px;

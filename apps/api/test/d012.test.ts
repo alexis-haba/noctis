@@ -52,8 +52,11 @@ class SimTransport implements Transport {
       throw new TransportError('refused', r.body.error?.message ?? 'refus', r.body.error?.code);
     return r.body;
   }
+  /** Types d'opérations de chaque lot envoyé (ordre des envois). */
+  batches: string[][] = [];
   async sync(req: SyncRequest): Promise<SyncResponse> {
     this.calls += 1;
+    this.batches.push(req.operations.map((o) => o.env.type));
     const body = (await this.req('POST', '/club/sync', req)) as unknown as SyncResponse;
     if (this.dropResponses > 0) {
       this.dropResponses -= 1;
@@ -426,6 +429,7 @@ describe('envois volumineux (D66, photos)', () => {
       b.write('RIFF', 0, 'ascii');
       b.writeUInt32LE(60_000 - 8, 4);
       b.write('WEBPVP8 ', 8, 'ascii');
+      b.writeUInt32LE(60_000 - 20, 16);
       return b.toString('base64');
     };
     for (let i = 0; i < 12; i++)
@@ -437,5 +441,43 @@ describe('envois volumineux (D66, photos)', () => {
     await e.flush();
     expect((await e.state()).received).toBe(12);
     expect(tr.calls).toBeGreaterThanOrEqual(2);
+  });
+
+  it('D68 : une photo saisie avant une opération métier part après elle, dans un lot à part', async () => {
+    const s = await loginToClub(t, 'horizon', horizon.owner);
+    const phone = await new Phone().init();
+    const tr = new SimTransport(s.accessToken);
+    const e2 = phone.engine(s, await aesKey(), tr);
+    e2.setOnline(false);
+    const b = Buffer.alloc(900, 5);
+    b.write('RIFF', 0, 'ascii');
+    b.writeUInt32LE(900 - 8, 4);
+    b.write('WEBPVP8 ', 8, 'ascii');
+    b.writeUInt32LE(900 - 20, 16);
+    const productId = newId();
+    await e2.capture('product.save', {
+      productId,
+      name: `Produit lot média ${productId.slice(-6)}`,
+      category: 'Tests',
+      stockUnit: 'bottle',
+      active: true,
+    });
+    await e2.capture('product.photo', {
+      productId,
+      photo: { photoId: newId(), mime: 'image/webp', data: b.toString('base64') },
+    });
+    await e2.capture('product.save', {
+      productId,
+      name: `Produit lot média ${productId.slice(-6)} bis`,
+      category: 'Tests',
+      stockUnit: 'bottle',
+      active: true,
+    });
+    e2.setOnline(true);
+    await e2.flush();
+    expect((await e2.state()).received).toBe(3);
+    const withPhoto = tr.batches.findIndex((x) => x.includes('product.photo'));
+    expect(tr.batches[withPhoto]).toEqual(['product.photo']);
+    expect(tr.batches.slice(0, withPhoto).flat()).toEqual(['product.save', 'product.save']);
   });
 });

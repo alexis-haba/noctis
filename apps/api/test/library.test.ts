@@ -2,6 +2,8 @@
 // (cache immuable), isolées par établissement. Aucun prix ni stock dans la bibliothèque.
 import { Device, seal } from '@noctis/db';
 import { randomBytes } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt, totpStep } from '../src/crypto.ts';
 import {
@@ -27,6 +29,7 @@ const webp = (size = 300) => {
   b.write('RIFF', 0, 'ascii');
   b.writeUInt32LE(size - 8, 4);
   b.write('WEBPVP8 ', 8, 'ascii');
+  b.writeUInt32LE(size - 20, 16);
   return b.toString('base64');
 };
 const raw = async (token: string, url: string) => {
@@ -162,7 +165,12 @@ describe('bibliothèque centrale (D66)', () => {
         ],
       },
     });
-    expect((res.body['results'] as { status: string }[])[0]?.status).toBe('applied');
+    expect(
+      (res.body['results'] as { status: string }[])[0],
+      JSON.stringify(res.body),
+    ).toMatchObject({
+      status: 'applied',
+    });
     const mine = await raw(owner.accessToken, `/club/photos/${photoId}`);
     expect(mine.status).toBe(200);
     expect(mine.body.length).toBe(2_000);
@@ -173,5 +181,180 @@ describe('bibliothèque centrale (D66)', () => {
       snap.body['products'] as { id: string; photo: { kind: string; id: string } | null }[]
     ).find((x) => x.id === productId);
     expect(p?.photo).toEqual({ kind: 'club', id: photoId });
+  });
+});
+
+// D68 : sources externes configurables (liste blanche d'hôtes), code-barres et suggestions réservés à Pro,
+// confirmation humaine (préremplissage seul), propositions modérées par le Super Admin.
+describe('enrichissement du catalogue (D68)', () => {
+  let stub: Server;
+  let host = '';
+  let sourceId = '';
+  const code = `9${Date.now().toString().slice(-12)}`;
+  beforeAll(async () => {
+    stub = createServer((req, res) => {
+      if (req.url?.startsWith(`/api/v2/product/${code}.json`)) {
+        res.setHeader('content-type', 'application/json');
+        res.end(
+          JSON.stringify({
+            status: 1,
+            product: {
+              product_name: `Soda importé ${tag}`,
+              brands: 'Marque A, Marque B',
+              quantity: '33 cl',
+              image_front_url: `http://${host}/front.webp`,
+            },
+          }),
+        );
+      } else if (req.url === '/front.webp') {
+        res.setHeader('content-type', 'image/webp');
+        res.end(Buffer.from(webp(500), 'base64'));
+      } else {
+        res.statusCode = 404;
+        res.end();
+      }
+    });
+    await new Promise<void>((ok) => stub.listen(0, '127.0.0.1', ok));
+    host = `127.0.0.1:${String((stub.address() as AddressInfo).port)}`;
+    // Une seule source active pendant ce test (les sources ne se suppriment pas).
+    await t.admin.query('UPDATE platform.catalog_source SET enabled = false WHERE enabled');
+  });
+  afterAll(async () => {
+    if (sourceId)
+      await t.admin.query('UPDATE platform.catalog_source SET enabled = false WHERE id = $1', [
+        sourceId,
+      ]);
+    await new Promise((ok) => stub.close(ok));
+  });
+
+  it('Super Admin configure une source ; un patron ne le peut pas', async () => {
+    const body = {
+      name: `Source test ${tag}`,
+      provider: 'openfoodfacts',
+      baseUrl: `http://${host}`,
+      imageHosts: [host],
+      licence: 'ODbL (test)',
+      barcode: true,
+      images: true,
+      enabled: true,
+    };
+    const owner = await horizonOwner();
+    expect(
+      (await call(t, 'POST', '/platform/catalog/sources', { token: owner.accessToken, body }))
+        .status,
+    ).toBeGreaterThanOrEqual(403);
+    const r = await call(t, 'POST', '/platform/catalog/sources', { token: sa, body });
+    expect(r.status).toBe(200);
+    sourceId = String(r.body['id']);
+    const list = await call(t, 'GET', '/platform/catalog/sources', { token: sa });
+    expect(
+      (list.body['sources'] as { id: string; enabled: boolean }[]).find((s) => s.id === sourceId)
+        ?.enabled,
+    ).toBe(true);
+  });
+
+  it('code-barres (Pro) : préremplissage depuis la source, sans écriture ; refusé en Standard', async () => {
+    const owner = await horizonOwner();
+    const r = await call(t, 'GET', `/club/catalog/barcode/${code}`, { token: owner.accessToken });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({
+      match: 'external',
+      prefill: {
+        name: `Soda importé ${tag}`,
+        brand: 'Marque A',
+        volumeMl: 330,
+        barcode: code,
+        imageUrl: `http://${host}/front.webp`,
+      },
+    });
+    const n = await t.admin.query('SELECT 1 FROM club.product WHERE barcode = $1', [code]);
+    expect(n.rowCount).toBe(0);
+    const std = await loginToClub(t, 'prestige', fx.clubs.prestige.owner);
+    ownerSession = null; // même compte patron possible : la nouvelle session remplace l'ancienne
+    expect(
+      (await call(t, 'GET', `/club/catalog/barcode/${code}`, { token: std.accessToken })).status,
+    ).toBe(403);
+    const rights = await call(t, 'GET', '/club/catalog/rights', { token: std.accessToken });
+    expect(rights.body).toMatchObject({ catalog: true, barcode: false, externalPhotos: false });
+  });
+
+  it('image externe : relayée seulement depuis un hôte autorisé', async () => {
+    const owner = await horizonOwner();
+    const okImg = await raw(
+      owner.accessToken,
+      `/club/catalog/external-image?u=${encodeURIComponent(`http://${host}/front.webp`)}`,
+    );
+    expect(okImg.status).toBe(200);
+    expect(okImg.type).toBe('image/webp');
+    for (const u of [
+      'http://127.0.0.1:3180/health',
+      'http://169.254.169.254/latest',
+      'file:///etc/passwd',
+    ])
+      expect(
+        (await raw(owner.accessToken, `/club/catalog/external-image?u=${encodeURIComponent(u)}`))
+          .status,
+      ).toBe(403);
+  });
+
+  it('proposition au catalogue central : modérée par le Super Admin, une seule décision', async () => {
+    const owner = await horizonOwner();
+    const d = new Device(owner.clubId, owner.memberId, owner.deviceId);
+    const proposalId = newId();
+    const pcode = `5${Date.now().toString().slice(-12)}`;
+    const res = await call(t, 'POST', '/club/operations', {
+      token: owner.accessToken,
+      body: {
+        operations: [
+          d.op('catalog.propose', {
+            proposalId,
+            name: `Proposé ${tag}`,
+            category: 'Jus',
+            stockUnit: 'bottle',
+            volumeMl: 500,
+            barcode: pcode,
+            image: webp(700),
+          }),
+        ],
+      },
+    });
+    expect(
+      (res.body['results'] as { status: string }[])[0],
+      JSON.stringify(res.body),
+    ).toMatchObject({
+      status: 'applied',
+    });
+    const mine = await call(t, 'GET', '/club/catalog/proposals', { token: owner.accessToken });
+    expect(
+      (mine.body['proposals'] as { id: string; status: string }[]).find((p) => p.id === proposalId)
+        ?.status,
+    ).toBe('pending');
+    const queue = await call(t, 'GET', '/platform/catalog/proposals', { token: sa });
+    const entry = (queue.body['proposals'] as Record<string, unknown>[]).find(
+      (p) => p['id'] === proposalId,
+    );
+    expect(entry).toBeDefined();
+    expect(entry).not.toHaveProperty('clubId');
+    expect((await raw(sa, `/platform/catalog/proposals/${proposalId}/image`)).status).toBe(200);
+    const dec = await call(t, 'POST', `/platform/catalog/proposals/${proposalId}/decide`, {
+      token: sa,
+      body: { decision: 'accepted' },
+    });
+    expect(dec.status, t.logs.slice(-3).join('\n')).toBe(200);
+    const again = await call(t, 'POST', `/platform/catalog/proposals/${proposalId}/decide`, {
+      token: sa,
+      body: { decision: 'rejected', reason: 'Doublon' },
+    });
+    expect(again.status).toBe(409);
+    const item = await t.admin.query<{ name: string }>(
+      'SELECT ci.name FROM platform.catalog_barcode b JOIN platform.catalog_item ci ON ci.id = b.item_id WHERE b.code = $1',
+      [pcode],
+    );
+    expect(item.rows[0]?.name).toBe(`Proposé ${tag}`);
+    const after = await call(t, 'GET', '/club/catalog/proposals', { token: owner.accessToken });
+    expect(
+      (after.body['proposals'] as { id: string; status: string }[]).find((p) => p.id === proposalId)
+        ?.status,
+    ).toBe('accepted');
   });
 });

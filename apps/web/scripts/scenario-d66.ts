@@ -163,6 +163,8 @@ try {
   await lb.getByRole('checkbox', { name: new RegExp(NAME) }).check();
   await shot(boss, 'L2-01-adoption', 'Patronne : adoption depuis la bibliothèque NOCTIS', false);
   await lb.getByRole('button', { name: 'Ajouter 1 produit' }).click();
+  // D68 : étape des prix rapides (facultative) ; le prix est fixé plus bas.
+  await dialog(boss).getByRole('button', { name: 'Plus tard' }).click({ timeout: T });
   const prod = await until(
     () =>
       one<{ id: string; format_id: string }>(
@@ -200,7 +202,7 @@ try {
     .filter({ hasText: NAME })
     .click({ timeout: T });
   await boss
-    .getByLabel(`Photo · ${NAME}`)
+    .getByLabel(`Importer depuis la galerie · ${NAME}`)
     .setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: await demoPhoto(boss, 10) });
   const photo = await until(
     () =>

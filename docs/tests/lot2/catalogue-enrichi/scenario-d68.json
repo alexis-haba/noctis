@@ -1,0 +1,53 @@
+{
+  "when": "2026-12-22T12:32:59.718Z",
+  "ok": true,
+  "steps": [
+    "✔ 1. Bibliothèque de départ (marché guinéen) : 49 fiches",
+    "✔ 1. Trois produits ajoutés en une opération",
+    "✔ 1. Deux prix fixés par l’établissement ; le troisième reste « Sans prix »",
+    "✔ 2. Produit local lié à la fiche commune, sans doublon",
+    "✔ 2. Un seul produit « Limonade » dans le catalogue",
+    "✔ 3. Catégorie mise à jour, nom personnalisé conservé",
+    "✔ 4. Photo du gérant : proposée, pas encore affichée",
+    "✔ 4. Photo acceptée : elle devient la photo du produit",
+    "✔ 5. Suggestion choisie, recompressée sur l’appareil et appliquée",
+    "✔ 6. Proposition reçue par NOCTIS (aucun prix, stock ni vente)",
+    "✔ 6. Acceptée : nouvelle fiche commune créée",
+    "✔ 7. Standard : saisie du code-barres, sans recherche automatique (Pro)",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "C1-01-selection-multiple.png",
+      "title": "Recherche et sélection multiple ; doublon signalé"
+    },
+    {
+      "file": "C1-02-prix-rapides.png",
+      "title": "Prix fixés juste après la sélection"
+    },
+    {
+      "file": "C3-01-mise-a-jour.png",
+      "title": "Mise à jour de la fiche commune, personnalisation conservée"
+    },
+    {
+      "file": "C4-01-photo-proposee.png",
+      "title": "Gérant : photo proposée, en attente de validation"
+    },
+    {
+      "file": "C4-02-photo-a-valider.png",
+      "title": "Gérant principal : photo proposée à valider"
+    },
+    {
+      "file": "C5-01-suggestions.png",
+      "title": "Suggestions de photos (bibliothèque NOCTIS)"
+    },
+    {
+      "file": "C6-01-proposition.png",
+      "title": "Proposition au catalogue NOCTIS : identité seule"
+    },
+    {
+      "file": "C6-02-moderation.png",
+      "title": "Super Admin : modération des propositions"
+    }
+  ]
+}

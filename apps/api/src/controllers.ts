@@ -22,11 +22,22 @@ import { ClubService } from './club.service.ts';
 import { ApiError, forbidden, notFound, parse } from './errors.ts';
 import { IdentityService, type AuthContext } from './identity.ts';
 import {
+  barcodeLookup,
   clubLibrary,
   clubPhoto,
+  clubProposals,
+  decideProposal,
+  externalImage,
   libraryImage,
   listLibrary,
+  listProposals,
+  listSources,
+  photoSuggestions,
+  proposalImage,
+  requireRight,
+  rightsOf,
   saveLibraryItem,
+  saveSource,
   uploadLibraryImage,
 } from './library.ts';
 import { MaintenanceGuard, MaintenanceService } from './maintenance.ts';
@@ -477,8 +488,65 @@ export class ClubController {
   @Get('library')
   async library(@Auth() auth: AuthContext) {
     const ctx = await this.clubs.context(auth);
-    await this.clubs.requireConfig(ctx);
+    await requireRight(this.clubs.pool, ctx.clubId, ctx.memberId, 'd68.gerer_le_catalogue');
     return clubLibrary(this.clubs.pool, ctx.clubId);
+  }
+
+  /** D68 : droits de l'utilisateur sur le catalogue (l'interface masque ; le serveur refait le contrôle). */
+  @Get('catalog/rights')
+  async catalogRights(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    return rightsOf(this.clubs.pool, ctx.clubId, ctx.memberId);
+  }
+
+  /** D68 (Pro) : recherche par code-barres ; préremplit seulement, la saisie reste confirmée par un humain. */
+  @Get('catalog/barcode/:code')
+  async barcode(@Auth() auth: AuthContext, @Param('code') code: string) {
+    const ctx = await this.clubs.context(auth);
+    await requireRight(this.clubs.pool, ctx.clubId, ctx.memberId, 'd68.rechercher_par_code_barres');
+    return barcodeLookup(this.clubs.pool, ctx.clubId, code);
+  }
+
+  /** D68 : suggestions de photos (bibliothèque ; sources externes autorisées en Pro). */
+  @Get('catalog/photo-suggestions')
+  async photoSuggestions(@Auth() auth: AuthContext, @Query('q') q?: string) {
+    const ctx = await this.clubs.context(auth);
+    const rights = await rightsOf(this.clubs.pool, ctx.clubId, ctx.memberId);
+    if (!rights.catalog && !rights.proposePhoto)
+      throw forbidden('RIGHT_DENIED', 'Gestion du catalogue requise');
+    return photoSuggestions(this.clubs.pool, typeof q === 'string' ? q : '', rights.externalPhotos);
+  }
+
+  /** D68 (Pro) : image d'une source autorisée, relayée (liste blanche), à recompresser sur l'appareil. */
+  @Get('catalog/external-image')
+  async externalImage(
+    @Auth() auth: AuthContext,
+    @Query('u') u: string | undefined,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    const ctx = await this.clubs.context(auth);
+    await requireRight(
+      this.clubs.pool,
+      ctx.clubId,
+      ctx.memberId,
+      'd68.suggestions_de_photos_externes',
+    );
+    const img = await externalImage(this.clubs.pool, typeof u === 'string' ? u : '');
+    void reply.header('Content-Type', img.type);
+    return img.bytes;
+  }
+
+  /** D68 : propositions de l'établissement au catalogue central, et leur sort. */
+  @Get('catalog/proposals')
+  async proposals(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    await requireRight(
+      this.clubs.pool,
+      ctx.clubId,
+      ctx.memberId,
+      'd68.proposer_au_catalogue_central',
+    );
+    return clubProposals(this.clubs.pool, ctx.clubId);
   }
 
   /** D66 : illustration par défaut (bibliothèque) ; immuable, mise en cache hors ligne par l'appareil. */
@@ -670,6 +738,44 @@ export class PlatformController {
   async catalogImage(@Auth() auth: AuthContext, @Body() body: unknown) {
     await this.staff(auth, ['owner']);
     return uploadLibraryImage(this.pool, auth.accountId, body);
+  }
+
+  /** D68 : sources externes autorisées (désactivées par défaut ; licence et hôtes d'images déclarés). */
+  @Get('catalog/sources')
+  async sources(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner', 'support']);
+    return { sources: await listSources(this.pool) };
+  }
+
+  @Post('catalog/sources')
+  @HttpCode(200)
+  async sourceSave(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    return saveSource(this.pool, auth.accountId, body);
+  }
+
+  /** D68 : modération des propositions des établissements. */
+  @Get('catalog/proposals')
+  async proposalList(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner', 'support']);
+    return listProposals(this.pool);
+  }
+
+  @Get('catalog/proposals/:id/image')
+  async proposalImage(
+    @Auth() auth: AuthContext,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ) {
+    await this.staff(auth, ['owner', 'support']);
+    return image(reply, await proposalImage(this.pool, id));
+  }
+
+  @Post('catalog/proposals/:id/decide')
+  @HttpCode(200)
+  async proposalDecide(@Auth() auth: AuthContext, @Param('id') id: string, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    return decideProposal(this.pool, auth.accountId, id, body);
   }
 
   @Get('catalog/images/:id')

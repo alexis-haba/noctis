@@ -79,6 +79,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D65 | Connexion hors ligne : dernière synchronisation, saisies en attente et état du réseau, sans données d’un autre utilisateur | ✅ | 2026-12-21 |
 | D66 | Bibliothèque centrale de produits (Super Admin), personnalisable par établissement ; produits locaux, photos | ✅ | 2026-12-22 |
 | D67 | Import groupé de boissons du catalogue central à la création d’un établissement | ✅ (fonctionnalité future) | 2026-12-22 |
+| D68 | Enrichissement du catalogue : marques, conditionnements, codes-barres, propositions, sources d’images, droits et formules | ✅ (sources réelles à fournir) | 2026-12-22 |
 
 ---
 
@@ -682,3 +683,15 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 ### D67 · Import groupé à la création de l'établissement ✅ (fonctionnalité future)
 *Validée le 22/12/2026, pour faciliter la commercialisation.* À la création du club, le patron sélectionne plusieurs boissons existantes de la bibliothèque centrale (D66) et les importe en une seule opération ; il fixe ensuite ses prix et ses stocks.
 
+
+### D68 · Enrichissement du catalogue (D66, D67) ✅
+*Validée le 22/12/2026 par le fondateur ; mise en œuvre et précisions ci-dessous.*
+- **Fiches centrales** : marque, catégorie, contenance, conditionnement, format proposé, codes-barres (EAN/UPC, 8 à 14 chiffres), illustration. Une première bibliothèque adaptée au marché guinéen est fournie **sans photo ni code-barres** : aucune photo de marque ni aucun code n'est inventé. Les photos réelles et les codes-barres viendront de **sources autorisées** (licence enregistrée) ou des fichiers fournis par le fondateur.
+- **Recherche, sélection multiple, import en masse** et **prix saisis juste après** (si l'on détient le droit des prix S34). **Doublons** : une fiche déjà adoptée ou un produit local de même nom est signalé ; on peut **lier** le produit local à la fiche, sans rien recréer.
+- **Mises à jour centrales** : un champ modifié localement (nom, catégorie) est **personnalisé** et n'est jamais écrasé ; les autres champs sont proposés à la mise à jour, appliquée par un humain. L'illustration par défaut suit la fiche centrale tant que le club n'a pas sa propre photo.
+- **Photos** : prise de vue, galerie, suggestion ou illustration par défaut. Recompression sur l'appareil (WebP ≤ 60 Ko), qui retire les métadonnées ; une image qui en contient (EXIF, XMP) est refusée par le serveur. Les photos partent **après** les opérations métier, en lots séparés : elles ne retardent jamais une vente.
+- **Suggestions de photos et code-barres** : d'abord la bibliothèque centrale ; ensuite, seulement si le Super Admin a activé une source externe (liste blanche d'hôtes, licence), et toujours avec **confirmation humaine**. Rien n'est appliqué automatiquement.
+- **Proposition au catalogue central** : volontaire ; elle ne contient **jamais** de prix, de coût, de stock ni de vente. Le Super Admin l'accepte (fiche créée) ou la refuse, avec un motif.
+- **Aucun partage automatique** d'informations commerciales entre établissements.
+- **Droits** (supplément à la matrice) : gérer le catalogue (patron, gérant principal ; gérant **sur délégation explicite**) ; proposer une photo (patron, gérant principal, gérant ; la photo d'un gérant attend la validation d'un gestionnaire du catalogue) ; proposer au catalogue central (patron, gérant principal ; gérant sur délégation). Les prix restent régis par S34.
+- **Formules** (conseil du fondateur, réglage du Super Admin via les entitlements) : bibliothèque préremplie et import multiple dans toutes les formules ; recherche par code-barres et suggestions de photos externes en **Pro**.

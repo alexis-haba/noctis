@@ -106,6 +106,8 @@ const KEYS_TTL_MS = 10 * 60_000;
 
 /** Taille d'un envoi, bien en deçà de la limite du serveur (1 Mio). */
 const MAX_BATCH_BYTES = 600_000;
+/** D68 : opérations portant ou décidant des images, synchronisées indépendamment des opérations métier. */
+const MEDIA_OPS = new Set(['product.photo', 'product.photo_refuse', 'catalog.propose']);
 
 export class SyncEngine {
   readonly scope: string;
@@ -269,16 +271,27 @@ export class SyncEngine {
     this.flushing = true;
     this.changed();
     try {
+      const tried = new Set<string>();
       for (let round = 0; round < 50; round++) {
         const rows = await this.o.outbox.toSend(this.scope, 100);
         const ops: SignedOp[] = [];
         const before = new Map<string, string>();
         let bytes = 0;
         let cut = false;
+        const read = [];
         for (const r of rows) {
           // Scellée par une autre clé : laissée intacte, elle partira avec la session qui la détient.
           const s = await this.o.outbox.tryRead(this.o.key, r);
-          if (!s) continue;
+          if (s) read.push({ r, s });
+        }
+        // D68 : les médias (photos, propositions) partent après les opérations métier, dans des lots à part.
+        // (Une opération métier déjà tentée pendant cet envoi ne retient plus les médias.)
+        const business = read.some((x) => !MEDIA_OPS.has(x.s.op.env.type) && !tried.has(x.r.id));
+        for (const { r, s } of read) {
+          if (business && MEDIA_OPS.has(s.op.env.type)) {
+            cut = true;
+            continue;
+          }
           // D66 : lot borné en taille (photos) sous la limite du serveur ; le reste part au tour suivant.
           const size = JSON.stringify(s.op).length;
           if (ops.length > 0 && bytes + size > MAX_BATCH_BYTES) {
@@ -287,6 +300,7 @@ export class SyncEngine {
           }
           bytes += size;
           ops.push(s.op);
+          tried.add(r.id);
           before.set(r.id, r.status);
         }
         if (round > 0 && ops.length === 0) break;

@@ -8,6 +8,7 @@ import {
   Checkbox,
   ConfirmDialog,
   EmptyState,
+  Icon,
   ListItem,
   Segmented,
   TextField,
@@ -15,8 +16,9 @@ import {
 } from '@noctis/ui';
 import { useEffect, useRef, useState } from 'react';
 import { errorText } from '../lib/api.ts';
-import { compressPhoto } from '../lib/photo.ts';
+import { compressPhoto, fetchImage } from '../lib/photo.ts';
 import { useSession } from '../lib/session.tsx';
+import { count } from '../lib/text.ts';
 import type { LibraryItem } from './catalog-library.tsx';
 import { ProductThumb } from './product-thumb.tsx';
 
@@ -24,9 +26,12 @@ type Unit = LibraryItem['stockUnit'];
 interface Draft {
   id?: string;
   name: string;
+  brand: string;
   category: string;
   stockUnit: Unit;
   volume: string;
+  packaging: string;
+  barcodes: string;
   formatLabel: string;
   units: string;
   imageId: string | null;
@@ -34,9 +39,12 @@ interface Draft {
 }
 const blank: Draft = {
   name: '',
+  brand: '',
   category: '',
   stockUnit: 'bottle',
   volume: '',
+  packaging: '',
+  barcodes: '',
   formatLabel: 'Bouteille',
   units: '1',
   imageId: null,
@@ -58,7 +66,17 @@ export function LibraryCard() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
   const file = useRef<HTMLInputElement>(null);
+  const q = query.trim().toLowerCase();
+  const shown = (items ?? []).filter(
+    (i) =>
+      !q ||
+      i.name.toLowerCase().includes(q) ||
+      (i.brand ?? '').toLowerCase().includes(q) ||
+      i.category.toLowerCase().includes(q) ||
+      i.barcodes.some((b) => b.includes(q)),
+  );
 
   async function load() {
     try {
@@ -102,9 +120,19 @@ export function LibraryCard() {
       await s.call('/platform/catalog', {
         ...(draft.id ? { id: draft.id } : {}),
         name: draft.name.trim(),
+        brand: draft.brand.trim() || null,
         category: draft.category.trim(),
         stockUnit: draft.stockUnit,
         ...(vol > 0 ? { volumeMl: vol } : {}),
+        packaging: draft.packaging.trim() || null,
+        barcodes: [
+          ...new Set(
+            draft.barcodes
+              .split(/[\s,;]+/)
+              .map(digits)
+              .filter((b) => b.length >= 8),
+          ),
+        ],
         formatLabel: draft.formatLabel.trim(),
         unitsOut: Number(draft.units),
         imageId: draft.imageId,
@@ -140,9 +168,16 @@ export function LibraryCard() {
             {error}
           </Banner>
         )}
-        {items && items.length === 0 && <EmptyState icon="bottle" title="Aucune fiche" />}
+        <TextField
+          label="Rechercher"
+          icon="search"
+          value={query}
+          onValue={setQuery}
+          placeholder="Nom, marque, catégorie ou code-barres"
+        />
+        {items && shown.length === 0 && <EmptyState icon="bottle" title="Aucune fiche" />}
         <ul className="nx-list">
-          {(items ?? []).map((i) => (
+          {shown.map((i) => (
             <li key={i.id}>
               <ListItem
                 icon={
@@ -154,7 +189,16 @@ export function LibraryCard() {
                   />
                 }
                 title={i.name}
-                subtitle={`${i.category}${i.volumeMl ? ` · ${volumeText(i.volumeMl)}` : ''} · ${i.formatLabel}`}
+                subtitle={[
+                  i.brand,
+                  `${i.category}${i.volumeMl ? ` · ${volumeText(i.volumeMl)}` : ''}`,
+                  i.packaging,
+                  i.formatLabel,
+                  i.barcodes.length ? count(i.barcodes.length, 'code-barres', 'codes-barres') : '',
+                  `v${String(i.version)}`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 end={
                   <span className="nx-row" style={{ gap: 8 }}>
                     {!i.active && <Badge tone="neutral">Retirée</Badge>}
@@ -166,9 +210,12 @@ export function LibraryCard() {
                         setDraft({
                           id: i.id,
                           name: i.name,
+                          brand: i.brand ?? '',
                           category: i.category,
                           stockUnit: i.stockUnit,
                           volume: i.volumeMl ? String(i.volumeMl) : '',
+                          packaging: i.packaging ?? '',
+                          barcodes: i.barcodes.join(' '),
                           formatLabel: i.formatLabel,
                           units: String(i.unitsOut),
                           imageId: i.imageId,
@@ -230,6 +277,11 @@ export function LibraryCard() {
               onValue={(v) => setDraft({ ...draft, name: v.slice(0, 80) })}
             />
             <TextField
+              label="Marque (facultatif)"
+              value={draft.brand}
+              onValue={(v) => setDraft({ ...draft, brand: v.slice(0, 60) })}
+            />
+            <TextField
               label="Catégorie"
               value={draft.category}
               onValue={(v) => setDraft({ ...draft, category: v.slice(0, 40) })}
@@ -248,6 +300,21 @@ export function LibraryCard() {
               value={draft.volume}
               disabled={frozen}
               onValue={(v) => setDraft({ ...draft, volume: digits(v).slice(0, 5) })}
+            />
+            <TextField
+              label="Conditionnement (facultatif)"
+              value={draft.packaging}
+              placeholder="Ex. : casier de 24"
+              onValue={(v) => setDraft({ ...draft, packaging: v.slice(0, 60) })}
+            />
+            <TextField
+              label="Codes-barres (EAN, séparés par des espaces)"
+              inputMode="numeric"
+              value={draft.barcodes}
+              hint={frozen ? 'Un code enregistré ne se retire pas.' : undefined}
+              onValue={(v) =>
+                setDraft({ ...draft, barcodes: v.replace(/[^\d\s,;]/g, '').slice(0, 160) })
+              }
             />
             <TextField
               label="Format de vente proposé"
@@ -273,6 +340,328 @@ export function LibraryCard() {
               label="Proposée aux établissements"
             />
           </div>
+        )}
+      </ConfirmDialog>
+    </Card>
+  );
+}
+
+interface Source {
+  id: string;
+  name: string;
+  provider: 'openfoodfacts';
+  baseUrl: string;
+  imageHosts: string[];
+  licence: string;
+  barcode: boolean;
+  images: boolean;
+  enabled: boolean;
+}
+
+/** D68 : sources externes autorisées (désactivées par défaut ; licence et hôtes d'images déclarés). */
+export function CatalogSourcesCard() {
+  const s = useSession();
+  const toast = useToast();
+  const [list, setList] = useState<Source[] | null>(null);
+  const [draft, setDraft] = useState<
+    (Omit<Source, 'id' | 'imageHosts'> & { id?: string; hosts: string }) | null
+  >(null);
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    try {
+      setList((await s.call<{ sources: Source[] }>('/platform/catalog/sources')).sources);
+    } catch (e) {
+      toast('error', errorText(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [s.tokens?.accessToken]);
+  async function save() {
+    if (!draft) return;
+    setBusy(true);
+    try {
+      const { hosts, ...rest } = draft;
+      await s.call('/platform/catalog/sources', {
+        ...rest,
+        imageHosts: hosts.split(/[\s,]+/).filter(Boolean),
+      });
+      toast('confirmed', 'Source enregistrée');
+      setDraft(null);
+      await load();
+    } catch (e) {
+      toast('error', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card
+      title="Sources externes de fiches et de photos"
+      action={
+        <Button
+          icon="plus"
+          variant="secondary"
+          onClick={() =>
+            setDraft({
+              name: 'Open Food Facts',
+              provider: 'openfoodfacts',
+              baseUrl: 'https://world.openfoodfacts.org',
+              hosts: 'images.openfoodfacts.org',
+              licence: 'ODbL (données) · CC BY-SA (images)',
+              barcode: true,
+              images: true,
+              enabled: false,
+            })
+          }
+        >
+          Nouvelle source
+        </Button>
+      }
+    >
+      <div className="nx-stack" data-platform-sources>
+        <p className="nx-subtle">
+          Utilisées seulement en formule Pro, pour préremplir ; l’établissement confirme toujours.
+          Aucune donnée d’établissement n’est transmise.
+        </p>
+        {list && list.length === 0 && <EmptyState icon="cloud" title="Aucune source configurée" />}
+        <ul className="nx-list">
+          {(list ?? []).map((x) => (
+            <li key={x.id}>
+              <ListItem
+                icon={<Icon name={x.enabled ? 'cloud' : 'cloudOff'} />}
+                title={x.name}
+                subtitle={`${x.baseUrl} · ${x.licence}`}
+                end={
+                  <span className="nx-row" style={{ gap: 8 }}>
+                    <Badge tone={x.enabled ? 'confirmed' : 'neutral'}>
+                      {x.enabled ? 'Active' : 'Désactivée'}
+                    </Badge>
+                    <Button
+                      variant="ghost"
+                      icon="pencil"
+                      aria-label={`Modifier · ${x.name}`}
+                      onClick={() => {
+                        const { imageHosts, ...rest } = x;
+                        setDraft({ ...rest, hosts: imageHosts.join(' ') });
+                      }}
+                    />
+                  </span>
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ConfirmDialog
+        open={draft !== null}
+        icon="cloud"
+        title="Source externe"
+        confirmLabel="Enregistrer"
+        busy={busy}
+        confirmDisabled={!draft?.name.trim() || draft.licence.trim().length < 3}
+        onCancel={() => setDraft(null)}
+        onConfirm={() => void save()}
+      >
+        {draft && (
+          <div className="nx-stack" style={{ textAlign: 'left' }}>
+            <TextField
+              label="Nom"
+              value={draft.name}
+              onValue={(v) => setDraft({ ...draft, name: v.slice(0, 80) })}
+            />
+            <TextField
+              label="Adresse de l’API"
+              value={draft.baseUrl}
+              onValue={(v) => setDraft({ ...draft, baseUrl: v.trim() })}
+            />
+            <TextField
+              label="Hôtes d’images autorisés"
+              value={draft.hosts}
+              onValue={(v) => setDraft({ ...draft, hosts: v })}
+            />
+            <TextField
+              label="Licence"
+              value={draft.licence}
+              onValue={(v) => setDraft({ ...draft, licence: v.slice(0, 200) })}
+            />
+            <Checkbox
+              checked={draft.barcode}
+              onChange={(v) => setDraft({ ...draft, barcode: v })}
+              label="Recherche par code-barres"
+            />
+            <Checkbox
+              checked={draft.images}
+              onChange={(v) => setDraft({ ...draft, images: v })}
+              label="Suggestions de photos"
+            />
+            <Checkbox
+              checked={draft.enabled}
+              onChange={(v) => setDraft({ ...draft, enabled: v })}
+              label="Source active"
+            />
+          </div>
+        )}
+      </ConfirmDialog>
+    </Card>
+  );
+}
+
+interface Proposal {
+  id: string;
+  name: string;
+  brand: string | null;
+  category: string;
+  stockUnit: Unit;
+  volumeMl: number | null;
+  packaging: string | null;
+  barcode: string | null;
+  hasImage: boolean;
+  note: string | null;
+  createdAt: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  reason: string | null;
+}
+
+function ProposalImage({ id }: { id: string }) {
+  const s = useSession();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let u: string | null = null;
+    fetchImage(`/api/platform/catalog/proposals/${id}/image`, s.tokens?.accessToken ?? null)
+      .then((b) => {
+        u = URL.createObjectURL(b);
+        setUrl(u);
+      })
+      .catch(() => undefined);
+    return () => {
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [id]);
+  return <span className="nx-ptile nx-ptile--sm">{url ? <img src={url} alt="" /> : null}</span>;
+}
+
+/** D68 : modération des produits proposés par les établissements (identité seule, sans données commerciales). */
+export function CatalogProposalsCard() {
+  const s = useSession();
+  const toast = useToast();
+  const [list, setList] = useState<Proposal[] | null>(null);
+  const [reject, setReject] = useState<{ id: string; reason: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    try {
+      setList((await s.call<{ proposals: Proposal[] }>('/platform/catalog/proposals')).proposals);
+    } catch (e) {
+      toast('error', errorText(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, [s.tokens?.accessToken]);
+  async function decide(id: string, body: unknown, done: string) {
+    setBusy(true);
+    try {
+      await s.call(`/platform/catalog/proposals/${id}/decide`, body);
+      toast('confirmed', done);
+      setReject(null);
+      await load();
+    } catch (e) {
+      toast('error', errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const pending = (list ?? []).filter((p) => p.status === 'pending');
+  return (
+    <Card
+      title={`Propositions des établissements${pending.length ? ` · ${String(pending.length)}` : ''}`}
+    >
+      <div className="nx-stack" data-platform-proposals>
+        {list && list.length === 0 && <EmptyState icon="send" title="Aucune proposition" />}
+        <ul className="nx-list">
+          {(list ?? []).map((p) => (
+            <li key={p.id}>
+              <ListItem
+                icon={
+                  p.hasImage ? (
+                    <ProposalImage id={p.id} />
+                  ) : (
+                    <ProductThumb small name={p.name} category={p.category} photo={null} />
+                  )
+                }
+                title={p.name}
+                subtitle={[
+                  p.brand,
+                  `${p.category}${p.volumeMl ? ` · ${volumeText(p.volumeMl)}` : ''}`,
+                  p.packaging,
+                  p.barcode,
+                  p.note,
+                  p.status === 'rejected' && p.reason ? `Refusée : ${p.reason}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                end={
+                  p.status === 'pending' ? (
+                    <span className="nx-row" style={{ gap: 8 }}>
+                      <Button
+                        variant="secondary"
+                        icon="check"
+                        disabled={busy}
+                        onClick={() =>
+                          void decide(
+                            p.id,
+                            { decision: 'accepted' },
+                            'Fiche ajoutée à la bibliothèque',
+                          )
+                        }
+                      >
+                        Accepter
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        icon="x"
+                        disabled={busy}
+                        onClick={() => setReject({ id: p.id, reason: '' })}
+                      >
+                        Refuser
+                      </Button>
+                    </span>
+                  ) : (
+                    <Badge tone={p.status === 'accepted' ? 'confirmed' : 'neutral'}>
+                      {p.status === 'accepted' ? 'Acceptée' : 'Refusée'}
+                    </Badge>
+                  )
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
+      <ConfirmDialog
+        open={reject !== null}
+        icon="x"
+        tone="danger"
+        title="Refuser la proposition"
+        confirmLabel="Refuser"
+        busy={busy}
+        confirmDisabled={(reject?.reason.trim().length ?? 0) < 3}
+        onCancel={() => setReject(null)}
+        onConfirm={() =>
+          reject &&
+          void decide(
+            reject.id,
+            { decision: 'rejected', reason: reject.reason.trim() },
+            'Proposition refusée',
+          )
+        }
+      >
+        {reject && (
+          <TextField
+            label="Motif"
+            value={reject.reason}
+            maxLength={500}
+            onValue={(v) => setReject({ ...reject, reason: v })}
+          />
         )}
       </ConfirmDialog>
     </Card>

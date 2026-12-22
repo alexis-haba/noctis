@@ -98,6 +98,84 @@ export const SUPPLEMENT: readonly MatrixRow[] = [
     conditions:
       'D46 : créer, renommer, ordonner, activer ou désactiver un espace ou une table. Rien n’est supprimé ; une table qui porte une facture ouverte ne se désactive pas.',
   },
+  {
+    key: 'd68.gerer_le_catalogue',
+    fiche: 'D68',
+    domain: 'Service',
+    action: 'Gérer le catalogue (produits, formats, bibliothèque, photos, mises à jour)',
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Oui',
+      manager: 'Sur accord',
+      waiter: 'Non',
+    },
+    plan: 'Toutes',
+    conditions:
+      'D68 : patron et gérant principal ; gérant seulement sur délégation explicite. Les prix restent régis par S34.',
+  },
+  {
+    key: 'd68.proposer_une_photo',
+    fiche: 'D68',
+    domain: 'Service',
+    action: 'Proposer une photo de produit',
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Oui',
+      manager: 'Oui',
+      waiter: 'Non',
+    },
+    plan: 'Toutes',
+    conditions: 'D68 : la photo d’un gérant attend la validation d’un gestionnaire du catalogue.',
+  },
+  {
+    key: 'd68.proposer_au_catalogue_central',
+    fiche: 'D68',
+    domain: 'Service',
+    action: 'Proposer un produit au catalogue central NOCTIS',
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Oui',
+      manager: 'Sur accord',
+      waiter: 'Non',
+    },
+    plan: 'Toutes',
+    conditions:
+      'D68 : volontaire, modéré par le Super Admin ; jamais de prix, de coût, de stock ni de vente.',
+  },
+  {
+    key: 'd68.rechercher_par_code_barres',
+    fiche: 'D68',
+    domain: 'Service',
+    action: 'Rechercher un produit par code-barres',
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Oui',
+      manager: 'Sur accord',
+      waiter: 'Non',
+    },
+    plan: 'Pro',
+    conditions: 'D68 : préremplissage, confirmation humaine obligatoire.',
+  },
+  {
+    key: 'd68.suggestions_de_photos_externes',
+    fiche: 'D68',
+    domain: 'Service',
+    action: 'Suggestions de photos depuis des sources externes autorisées',
+    roles: {
+      super_admin: 'Non',
+      owner: 'Oui',
+      head_manager: 'Oui',
+      manager: 'Sur accord',
+      waiter: 'Non',
+    },
+    plan: 'Pro',
+    conditions:
+      'D68 : sources activées par le Super Admin (licence, liste blanche) ; confirmation humaine.',
+  },
 ];
 
 export const MATRIX: readonly MatrixRow[] = [...matrix, ...SUPPLEMENT];

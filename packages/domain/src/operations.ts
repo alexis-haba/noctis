@@ -63,6 +63,13 @@ export type CancelOutcome = (typeof CANCEL_OUTCOMES)[number];
 /** D66 : photo de produit compressée sur l'appareil (WebP), 60 Ko au plus. */
 export const MAX_PHOTO_BYTES = 61_440;
 
+/** D68 : code-barres EAN/UPC. */
+const barcode = z.string().regex(/^[0-9]{8,14}$/, 'Code-barres de 8 à 14 chiffres');
+const photoData = z
+  .string()
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/)
+  .max(Math.ceil(MAX_PHOTO_BYTES / 3) * 4);
+
 export const PAYLOADS = {
   'night.open': z.object({
     nightId: id,
@@ -274,6 +281,8 @@ export const PAYLOADS = {
     stockUnit: z.enum(['bottle', 'can', 'unit']),
     volumeMl: z.number().int().min(1).max(20_000).optional(),
     active: z.boolean(),
+    /** D68 : code-barres local (EAN/UPC) ; null le retire, absent le conserve. */
+    barcode: barcode.nullable().optional(),
   }),
   /**
    * Étape 1.7 (S21) : format de vente à l'unité (la vente à la dose arrive au Lot 3). Le nombre d'unités
@@ -286,19 +295,38 @@ export const PAYLOADS = {
       .min(1)
       .max(100),
   }),
-  /** D66 : photo propre à l'établissement ; absente → retour à l'illustration par défaut. */
+  /**
+   * D66/D68 : photo propre à l'établissement. Avec `data` : nouvelle photo (proposée si l'auteur ne gère pas le
+   * catalogue) ; sans `data` : acceptation d'une photo proposée ; sans `photo` : retour à l'illustration par défaut.
+   */
   'product.photo': z.object({
     productId: anyId,
     photo: z
       .object({
         photoId: id,
-        mime: z.literal('image/webp'),
-        data: z
-          .string()
-          .regex(/^[A-Za-z0-9+/]+={0,2}$/)
-          .max(Math.ceil(MAX_PHOTO_BYTES / 3) * 4),
+        mime: z.literal('image/webp').optional(),
+        data: photoData.optional(),
       })
       .optional(),
+  }),
+  /** D68 : refus motivé d'une photo proposée par un gérant. */
+  'product.photo_refuse': z.object({ photoId: anyId, reason: z.string().trim().min(3).max(280) }),
+  /** D68 : lier un produit local existant à une fiche centrale (doublon évité, rien n'est recréé). */
+  'catalog.link': z.object({ productId: anyId, catalogItemId: anyId }),
+  /** D68 : appliquer la mise à jour d'une fiche centrale ; les champs personnalisés sont conservés. */
+  'catalog.refresh': z.object({ productId: anyId }),
+  /** D68 : proposition volontaire au catalogue central (jamais de prix, de coût, de stock ni de vente). */
+  'catalog.propose': z.object({
+    proposalId: id,
+    name: z.string().trim().min(1).max(80),
+    brand: z.string().trim().min(1).max(60).optional(),
+    category: z.string().trim().min(1).max(40),
+    stockUnit: z.enum(['bottle', 'can', 'unit']),
+    volumeMl: z.number().int().min(1).max(20_000).optional(),
+    packaging: z.string().trim().min(1).max(60).optional(),
+    barcode: barcode.optional(),
+    image: photoData.optional(),
+    note: z.string().trim().max(280).optional(),
   }),
   'format.save': z.object({
     formatId: anyId,

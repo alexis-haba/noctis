@@ -115,7 +115,8 @@ export async function tableSave(ctx: OpContext, p: Payload<'table.save'>): Promi
 // supprimé : on désactive. Ce qui détermine les sorties de stock est figé après la création (D52).
 
 const PLACES = 's10.creer_les_magasins_et_les_frigos';
-const PRODUCTS = 's21.definir_les_doses_par_produit';
+/** D68 : patron et gérant principal ; gérant sur délégation explicite. */
+const PRODUCTS = 'd68.gerer_le_catalogue';
 
 /** D60 : favoris versionnés (append-only) ; la dernière version d'une portée fait foi. */
 export async function favoriteSet(
@@ -265,17 +266,52 @@ export async function productSave(
   await ctx.require(PRODUCTS, {});
   if (await nameTaken(ctx, 'product', 'name', p.name, p.productId))
     fail('VALIDATION', 'Un produit porte déjà ce nom');
-  const before = await ctx.q<{ stock_unit: string; volume_ml: number | null }>(
-    'SELECT stock_unit, volume_ml FROM club.product WHERE club_id = $1 AND id = $2',
+  const before = await ctx.q<{
+    stock_unit: string;
+    volume_ml: number | null;
+    overrides: string[];
+    central_name: string | null;
+    central_category: string | null;
+  }>(
+    `SELECT p.stock_unit, p.volume_ml, p.overrides, ci.name AS central_name, ci.category AS central_category
+       FROM club.product p LEFT JOIN platform.catalog_item ci ON ci.id = p.catalog_item_id
+      WHERE p.club_id = $1 AND p.id = $2`,
     [ctx.clubId, p.productId],
   );
   const old = before[0];
   if (old && (old.stock_unit !== p.stockUnit || (old.volume_ml ?? undefined) !== p.volumeMl))
     fail('VALIDATION', 'Unité de stock et volume sont figés : créez un nouveau produit');
+  if (p.barcode) {
+    const dup = await ctx.q<{ name: string }>(
+      'SELECT name FROM club.product WHERE club_id = $1 AND barcode = $2 AND id <> $3',
+      [ctx.clubId, p.barcode, p.productId],
+    );
+    if (dup[0]) fail('VALIDATION', `Ce code-barres désigne déjà « ${dup[0].name} »`);
+  }
+  // D68 : un champ qui s'écarte de la fiche centrale devient personnalisé et n'est plus jamais écrasé.
+  const overrides = new Set(old?.overrides ?? []);
+  const centralName = old?.central_name ?? null;
+  const centralCategory = old?.central_category ?? null;
+  if (centralName !== null && p.name !== centralName) overrides.add('name');
+  if (centralCategory !== null && p.category !== centralCategory) overrides.add('category');
   await ctx.c.query(
-    `INSERT INTO club.product (club_id, id, name, category, stock_unit, volume_ml, active) VALUES ($1, $2, $3, $4, $5, $6, $7)
-     ON CONFLICT (club_id, id) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category, active = EXCLUDED.active`,
-    [ctx.clubId, p.productId, p.name, p.category, p.stockUnit, p.volumeMl ?? null, p.active],
+    `INSERT INTO club.product (club_id, id, name, category, stock_unit, volume_ml, active, barcode)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (club_id, id) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category,
+       active = EXCLUDED.active, overrides = $9,
+       barcode = CASE WHEN $10 THEN EXCLUDED.barcode ELSE club.product.barcode END`,
+    [
+      ctx.clubId,
+      p.productId,
+      p.name,
+      p.category,
+      p.stockUnit,
+      p.volumeMl ?? null,
+      p.active,
+      p.barcode ?? null,
+      [...overrides],
+      p.barcode !== undefined,
+    ],
   );
   await ctx.audit('product.save', 'product', p.productId, { name: p.name, active: p.active });
   return { nightId: null, result: { productId: p.productId, created: !old } };
