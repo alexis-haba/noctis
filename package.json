@@ -54,6 +54,7 @@
     "demo:lot2a": "node apps/web/scripts/scenario-lot2a.ts",
     "demo:lot2b": "node apps/web/scripts/scenario-lot2b.ts",
     "demo:lot2c": "node apps/web/scripts/scenario-lot2c.ts",
+    "demo:acces": "node apps/web/scripts/scenario-acces.ts",
     "demo:showcase": "node apps/web/scripts/demo-setup.ts && node apps/web/scripts/showcase.ts",
     "demo:gallery": "node apps/web/scripts/gallery.ts",
     "verify:ui": "node apps/web/scripts/verify-ui.ts",

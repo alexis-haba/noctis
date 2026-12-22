@@ -16,7 +16,14 @@ import {
   Pagination,
   pageOf,
 } from '@noctis/ui';
-import { decodeQr, operationRescueCode, QrAssembler, splitQr, type OpView } from '@noctis/sync';
+import {
+  decodeQr,
+  operationRescueCode,
+  QrAssembler,
+  scannedText,
+  splitQr,
+  type OpView,
+} from '@noctis/sync';
 import jsQR from 'jsqr';
 import { useEffect, useRef, useState } from 'react';
 import { renderSVG } from 'uqr';
@@ -576,7 +583,7 @@ export function QrScanScreen() {
   const assembler = useRef(new QrAssembler());
 
   async function submit(raw: string) {
-    const piece = raw.trim();
+    const piece = scannedText(raw);
     if (!piece || handled.current.has(piece)) return;
     handled.current.add(piece);
     // D45 : QR découpé — les morceaux s'assemblent dans n'importe quel ordre.
@@ -721,7 +728,7 @@ export function QrScanScreen() {
           className="nx-stack"
           onSubmit={(e) => {
             e.preventDefault();
-            handled.current.delete(text.trim());
+            handled.current.delete(scannedText(text));
             void submit(text);
           }}
         >

@@ -4,7 +4,7 @@
  * QR découpé : un contenu dense est réparti en 2 à 4 QR plus gros, lus l'un après l'autre, dans n'importe
  * quel ordre : `NXP:<rang>/<total>:<groupe>:<morceau>`.
  */
-import { QR2_PREFIX } from './compact.ts';
+import { QR2_PREFIX, scannedText } from './compact.ts';
 import { QR_PREFIX } from './protocol.ts';
 
 // Code de secours : calcul partagé avec le serveur (packages/domain, D51).
@@ -47,7 +47,7 @@ export class QrAssembler {
 
   /** Texte lu → texte complet (`NX1:…`), ou progression, ou null si ce n'est pas un morceau. */
   push(text: string): { done: string } | { got: number; total: number } | null {
-    const t = text.trim();
+    const t = scannedText(text);
     if (t.startsWith(QR_PREFIX) || t.startsWith(QR2_PREFIX)) return { done: t };
     const m = /^NXP:([1-4])\/([1-4]):([0-9a-f]{1,8}):(.+)$/is.exec(t);
     if (!m) return null;

@@ -54,4 +54,15 @@ describe('D45 — QR découpé', () => {
     expect(asm.push('NX1:direct')).toEqual({ done: 'NX1:direct' });
     expect(asm.push('bonjour')).toBeNull();
   });
+
+  it('une espace en fin de morceau (alphabet base45) est conservée ; seule la fin de ligne du lecteur est retirée', () => {
+    const text = `NX2:${'A'.repeat(637)} ${'B'.repeat(641)} `;
+    const parts = splitQr(text, '019b76da-a800-7a93-bbda-34843d01dd0f');
+    expect(parts.length).toBe(2);
+    expect(parts[0]?.endsWith(' ')).toBe(true);
+    const asm = new QrAssembler();
+    let out: ReturnType<QrAssembler['push']> = null;
+    for (const p of parts) out = asm.push(`${p}\r\n`);
+    expect(out).toEqual({ done: text });
+  });
 });

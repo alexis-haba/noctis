@@ -5,6 +5,8 @@ import { go, useRoute } from './lib/router.tsx';
 import { SessionProvider, useSession } from './lib/session.tsx';
 import { ServiceProvider } from './lib/service.tsx';
 import { SyncProvider } from './lib/sync.tsx';
+import { useMaintenanceWatch } from './lib/maintenance.ts';
+import { AccessDeniedScreen, MaintenanceScreen, SubscriptionScreen } from './screens/access.tsx';
 import { LoginScreen, MfaScreen, MfaSetupScreen } from './screens/auth.tsx';
 import { AccountScreen, HomeScreen, PlatformScreen } from './screens/home.tsx';
 import { SettingsScreen } from './screens/settings.tsx';
@@ -50,6 +52,9 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/telephone-emprunte': BorrowedScreen,
   '/session-remplacee': ReplacedScreen,
   '/club': ClubScreen,
+  '/maintenance': MaintenanceScreen,
+  '/abonnement': SubscriptionScreen,
+  '/acces-refuse': AccessDeniedScreen,
   '/accueil': Home,
   '/soiree/ouvrir': OpenNightScreen,
   '/commande': NewOrderScreen,
@@ -75,6 +80,7 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
 function Root() {
   const { path } = useRoute();
   const s = useSession();
+  useMaintenanceWatch();
   useEffect(() => {
     if (!s.ready || SCREENS[path]) return;
     if (s.tokens) go('/apres-connexion', { replace: true });

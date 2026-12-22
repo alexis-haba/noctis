@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-22T08:49:00.757Z",
+  "when": "2026-12-22T09:06:42.547Z",
   "ok": true,
   "outOfScope": [
     "Changement de table d’un client avec une facture ouverte : S18, Lot 2",
@@ -20,7 +20,7 @@
     "✔ 8. Annulation avant remise : 1 bouteille libérée, 1 toujours réservée",
     "✔ 9. La déconnexion avertit de l’argent détenu puis en transit ; rien n’est perdu",
     "✔ 10. Commande hors ligne reçue, refusée avec motif (stock épuisé) : aucune sortie de stock",
-    "✔ 11. Commande de 3 lignes : un seul QR compact (592 caractères)",
+    "✔ 11. Commande de 3 lignes : un seul QR compact (598 caractères)",
     "✔ 11. Déclaration reçue avant la saisie : en attente, rien d’encaissé",
     "✔ 11. Saisie signée arrivée : déclaration rapprochée",
     "✔ Aucune erreur JavaScript (0) "

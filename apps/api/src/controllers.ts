@@ -1,5 +1,16 @@
 // Routes HTTP de l'étape 0.9–0.10. Corps validés par zod ; secrets uniquement dans le corps, jamais dans l'URL.
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { securityPolicy, withClub } from '@noctis/db';
 import { securityBounds, securityPolicySchema } from '@noctis/domain';
 import type { FastifyRequest } from 'fastify';
@@ -9,6 +20,7 @@ import { AllowDrain, AllowMfaSetup, Auth, Public } from './auth.guard.ts';
 import { ClubService } from './club.service.ts';
 import { ApiError, forbidden, notFound, parse } from './errors.ts';
 import { IdentityService, type AuthContext } from './identity.ts';
+import { MaintenanceGuard, MaintenanceService } from './maintenance.ts';
 import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
 import { serviceSnapshot, serviceStamp } from './service.reads.ts';
@@ -33,14 +45,26 @@ const ip = (req: FastifyRequest) => req.ip;
 @Controller()
 export class HealthController {
   readonly pool: pg.Pool;
-  constructor(@Inject(PG_POOL) pool: pg.Pool) {
+  readonly maintenance: MaintenanceService;
+  constructor(
+    @Inject(PG_POOL) pool: pg.Pool,
+    @Inject(MaintenanceService) maintenance: MaintenanceService,
+  ) {
     this.pool = pool;
+    this.maintenance = maintenance;
   }
   @Public()
   @Get('health')
   async health() {
     await this.pool.query('SELECT 1');
     return { status: 'ok', database: 'ok' };
+  }
+
+  /** D64 : état de la plateforme lu par tous les appareils, même sans session (aucune donnée de club). */
+  @Public()
+  @Get('status')
+  async status() {
+    return { maintenance: await this.maintenance.status() };
   }
 }
 
@@ -285,6 +309,7 @@ export class AuthController {
 }
 
 @Controller('club')
+@UseGuards(MaintenanceGuard)
 export class ClubController {
   readonly clubs: ClubService;
   readonly identity: IdentityService;
@@ -566,14 +591,120 @@ export class PlatformController {
   readonly pool: pg.Pool;
   readonly messaging: Messaging;
   readonly identity: IdentityService;
+  readonly maintenance: MaintenanceService;
   constructor(
     @Inject(PG_POOL) pool: pg.Pool,
     @Inject(Messaging) messaging: Messaging,
     @Inject(IdentityService) identity: IdentityService,
+    @Inject(MaintenanceService) maintenance: MaintenanceService,
   ) {
     this.pool = pool;
     this.messaging = messaging;
     this.identity = identity;
+    this.maintenance = maintenance;
+  }
+
+  /** D64 : fenêtres de maintenance (en cours, à venir, puis les 20 dernières), avec leur clôture. */
+  @Get('maintenance')
+  async maintenanceList(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner', 'support']);
+    const r = await this.pool.query<{
+      id: string;
+      reason: string;
+      message: string;
+      starts_at: Date;
+      ends_at: Date;
+      created_at: Date;
+      ended_at: Date | null;
+      end_reason: string | null;
+    }>(
+      `SELECT m.id, m.reason, m.message, m.starts_at, m.ends_at, m.created_at, e.ended_at, e.reason AS end_reason
+         FROM platform.maintenance m LEFT JOIN platform.maintenance_end e ON e.maintenance_id = m.id
+        ORDER BY m.starts_at DESC LIMIT 20`,
+    );
+    return {
+      rows: r.rows.map((x) => ({
+        id: x.id,
+        reason: x.reason,
+        message: x.message,
+        startsAt: x.starts_at.toISOString(),
+        endsAt: x.ends_at.toISOString(),
+        createdAt: x.created_at.toISOString(),
+        endedAt: x.ended_at?.toISOString() ?? null,
+        endReason: x.end_reason,
+      })),
+    };
+  }
+
+  /** D64 : programmer une maintenance (motif interne, message affiché, début, fin prévue), journalisée. */
+  @Post('maintenance')
+  @HttpCode(201)
+  async maintenanceCreate(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    const b = parse(
+      z.object({
+        reason: z.string().trim().min(3).max(500),
+        message: z.string().trim().min(3).max(280),
+        startsAt: z.iso.datetime({ offset: true }),
+        endsAt: z.iso.datetime({ offset: true }),
+      }),
+      body,
+    );
+    const start = Date.parse(b.startsAt);
+    const end = Date.parse(b.endsAt);
+    if (end <= start || end <= Date.now())
+      throw new ApiError(400, 'VALIDATION', 'La fin prévue doit suivre le début et être future');
+    if (end - start > 48 * 3_600_000)
+      throw new ApiError(400, 'VALIDATION', 'Une maintenance dure au plus 48 h');
+    const overlap = await this.pool.query(
+      `SELECT 1 FROM platform.maintenance m
+        WHERE m.starts_at < $2 AND m.ends_at > $1
+          AND NOT EXISTS (SELECT 1 FROM platform.maintenance_end e WHERE e.maintenance_id = m.id)`,
+      [b.startsAt, b.endsAt],
+    );
+    if (overlap.rowCount)
+      throw new ApiError(409, 'MAINTENANCE_OVERLAP', 'Une maintenance couvre déjà cette période');
+    const r = await this.pool.query<{ id: string }>(
+      `INSERT INTO platform.maintenance (reason, message, starts_at, ends_at, author_account_id)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [b.reason, b.message, b.startsAt, b.endsAt, auth.accountId],
+    );
+    const id = r.rows[0]?.id ?? '';
+    await this.pool.query(
+      `INSERT INTO platform.platform_audit (actor_account_id, action, target_type, target_id, after, reason)
+       VALUES ($1, 'maintenance.schedule', 'maintenance', $2, $3, $4)`,
+      [
+        auth.accountId,
+        id,
+        { message: b.message, startsAt: b.startsAt, endsAt: b.endsAt },
+        b.reason,
+      ],
+    );
+    this.maintenance.invalidate();
+    return { id, startsAt: b.startsAt, endsAt: b.endsAt };
+  }
+
+  /** D64 : clore une maintenance (annulée ou terminée plus tôt), avec motif ; la fenêtre reste dans l'historique. */
+  @Post('maintenance/:id/end')
+  @HttpCode(200)
+  async maintenanceEnd(@Auth() auth: AuthContext, @Param('id') id: string, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    if (!uuid.safeParse(id).success) throw notFound();
+    const b = parse(z.object({ reason: z.string().trim().min(3).max(500) }), body);
+    const r = await this.pool.query(
+      `INSERT INTO platform.maintenance_end (maintenance_id, author_account_id, reason)
+       SELECT id, $2, $3 FROM platform.maintenance WHERE id = $1 AND ends_at > now()
+       ON CONFLICT (maintenance_id) DO NOTHING`,
+      [id, auth.accountId, b.reason],
+    );
+    if (!r.rowCount) throw new ApiError(409, 'MAINTENANCE_CLOSED', 'Maintenance déjà terminée');
+    await this.pool.query(
+      `INSERT INTO platform.platform_audit (actor_account_id, action, target_type, target_id, reason)
+       VALUES ($1, 'maintenance.end', 'maintenance', $2, $3)`,
+      [auth.accountId, id, b.reason],
+    );
+    this.maintenance.invalidate();
+    return { id, ended: true };
   }
 
   /**

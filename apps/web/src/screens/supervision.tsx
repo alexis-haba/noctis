@@ -28,6 +28,7 @@ import { lineAmount, linesOf, openTabsOn, orderState, shownQty, tabPlace } from 
 import { AppShell, useGuard } from './home.tsx';
 import { FloorPicker } from './order.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+import { DeniedRedirect } from './access.tsx';
 import { count } from '../lib/text.ts';
 
 // ============================================================================ supervision (064)
@@ -51,8 +52,7 @@ function Supervision() {
   const [counter, setCounter] = useState<string>('all');
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(20);
-  if (!snap.caps.supervise)
-    return <EmptyState icon="lock" title="Supervision réservée au gérant principal et au patron" />;
+  if (!snap.caps.supervise) return <DeniedRedirect page="Supervision" />;
   if (!snap.night) return <NoNight />;
   const sup = snap.supervision;
   const orders = [...snap.orders]

@@ -77,6 +77,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D63 | Écrans d’accès « Abonnement expiré » et « Accès refusé », actions selon le rôle | ✅ | 2026-12-21 |
 | D64 | Maintenance programmée par le Super Admin (motif, message, début, fin prévue), distincte d’une perte de réseau | ✅ | 2026-12-21 |
 | D65 | Connexion hors ligne : dernière synchronisation, saisies en attente et état du réseau, sans données d’un autre utilisateur | ✅ | 2026-12-21 |
+| D66 | Photos des produits (vente directe, prise de commande) : fournies par l’établissement, jamais d’images de marque inventées | ⏳ proposée | 2026-12-22 |
 
 ---
 
@@ -667,3 +668,9 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - **D63** : « Abonnement expiré » (phase D62) et « Accès refusé », avec des actions selon le rôle (renouvellement réservé au patron ; les autres contactent le responsable).
 - **D64** : maintenance programmée par le Super Admin : motif, message affiché, début et fin prévue, journalisée. Les appareils l’affichent comme « Maintenance », jamais comme une perte de réseau ; les saisies restent sur le téléphone.
 - **D65** : écran de connexion hors ligne : dernière synchronisation, saisies en attente, état du réseau. Sur un téléphone emprunté, rien sur les données d’un autre utilisateur.
+
+### D66 · Photos des produits ⏳ (proposition, à valider)
+- **Constat** : Indigo-03 montre des photos de produits (bouteilles et canettes de marques). Le catalogue ne contient aucune photo, et les images de marque de la maquette ne peuvent être reprises (droits, et une maquette ne fait pas règle).
+- **Proposition** : le patron ou le gérant principal ajoute une photo par produit (prise au téléphone ou fichier), recadrée et compressée sur l’appareil (WebP, ≤ 60 Ko), stockée par établissement et mise en cache hors ligne avec le catalogue ; versionnée comme le reste de la configuration.
+- **Sans photo** : vignette typographique (initiales du produit, teinte par catégorie) — déjà en place, aucune icône inventée.
+- **À trancher** : qui peut ajouter une photo (patron, gérant principal, gérant de son comptoir ?) ; limite de taille ; photos fournies par NOCTIS pour les produits courants (non, sauf accord explicite).

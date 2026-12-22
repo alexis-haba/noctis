@@ -17,6 +17,7 @@ import {
 } from './controllers.ts';
 import { ErrorFilter } from './errors.ts';
 import { IdentityService } from './identity.ts';
+import { MaintenanceGuard, MaintenanceService } from './maintenance.ts';
 import { Logger, NestLogBridge } from './logger.ts';
 import {
   Messaging,
@@ -66,6 +67,7 @@ export async function createApp(o: AppOptions): Promise<NestFastifyApplication> 
     now,
   );
   const recovery = new RecoveryService(o.pool, messaging, logger, now);
+  const maintenance = new MaintenanceService(o.pool, now);
 
   @Module({
     controllers: [HealthController, AuthController, ClubController, PlatformController],
@@ -75,6 +77,8 @@ export async function createApp(o: AppOptions): Promise<NestFastifyApplication> 
       { provide: ClubService, useValue: clubs },
       { provide: Messaging, useValue: messaging },
       { provide: RecoveryService, useValue: recovery },
+      { provide: MaintenanceService, useValue: maintenance },
+      MaintenanceGuard,
       { provide: APP_GUARD, useClass: AuthGuard },
       { provide: APP_FILTER, useValue: new ErrorFilter(logger) },
     ],

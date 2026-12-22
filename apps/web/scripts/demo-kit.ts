@@ -192,7 +192,10 @@ export async function startKit(out: string, clubName: string) {
       p.getByRole('group', { name: group }).getByRole('button', { name: label, exact: true }),
     addItems: async (p: Page, name: string, n: number) => {
       for (let i = 0; i < n; i++)
-        await p.getByRole('button', { name: `Ajouter un · ${name}` }).click();
+        await p
+          .getByRole('button', { name: `Ajouter un · ${name}` })
+          .first()
+          .click();
     },
     paramOf: (p: Page, k: string) => new URLSearchParams(p.url().split('?')[1] ?? '').get(k) ?? '',
     /** Échec : chaque écran est capturé avec son texte, pour diagnostic. */

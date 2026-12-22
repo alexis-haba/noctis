@@ -31,6 +31,9 @@ import { useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { useSync } from '../lib/sync.tsx';
 import { ClubsCard, CreateClubCard } from './settings.tsx';
+import { useMaintenance } from '../lib/maintenance.ts';
+import { MaintenanceBanner, SubscriptionBanner } from './access.tsx';
+import { MaintenanceCard } from './platform-maintenance.tsx';
 import { count, firstName, greeting, plainName } from '../lib/text.ts';
 
 /** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
@@ -72,6 +75,7 @@ function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] }
 export function AppShell({ children, title }: { children: ReactNode; title: string }) {
   const s = useSession();
   const online = useOnline();
+  const maintenance = useMaintenance().active !== null;
   const { path, dir } = useRoute();
   const sync = useSync();
   const current = `#${path}`;
@@ -135,11 +139,13 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
           </span>
         </header>
         <main className="nx-page nx-page--wide nx-screen" data-dir={dir} key={path}>
-          {(s.offline || !online) && (
+          {(s.offline || !online) && !maintenance && (
             <Banner tone="offline" title="Hors ligne" icon="cloudOff">
               Vos saisies restent sur ce téléphone et partiront au retour du réseau.
             </Banner>
           )}
+          <MaintenanceBanner />
+          {!s.platform && <SubscriptionBanner />}
           {children}
         </main>
       </div>
@@ -651,6 +657,7 @@ export function PlatformScreen() {
       </Card>
       {policy && <ClubsCard />}
       {policy && <CreateClubCard />}
+      {policy && <MaintenanceCard />}
     </AppShell>
   );
 }

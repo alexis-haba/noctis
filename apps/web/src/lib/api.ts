@@ -1,4 +1,6 @@
 // Client HTTP de l'API (relayée sous /api par le serveur de l'application). Erreurs : { error: { code, message } }.
+import { reportMaintenance, reportServiceOk } from './maintenance.ts';
+
 export class ApiFailure extends Error {
   readonly status: number;
   readonly code: string;
@@ -11,6 +13,10 @@ export class ApiFailure extends Error {
   }
   get offline(): boolean {
     return this.code === 'OFFLINE';
+  }
+  /** D64 : service suspendu pour maintenance ; les saisies restent sur le téléphone. */
+  get maintenance(): boolean {
+    return this.code === 'MAINTENANCE';
   }
 }
 
@@ -49,6 +55,13 @@ export async function api<T>(path: string, o: CallOptions = {}): Promise<T> {
     const e = (body as { error?: { code?: string; message?: string } } | null)?.error;
     if (!e && res.status >= 502) throw new ApiFailure(0, 'OFFLINE', 'Serveur injoignable');
     const { code, message, ...extra } = (e ?? {}) as Record<string, unknown>;
+    // D64 : maintenance de la plateforme, jamais présentée comme une perte de réseau.
+    if (code === 'MAINTENANCE')
+      reportMaintenance({
+        message: typeof message === 'string' ? message : 'Maintenance en cours',
+        startsAt: typeof extra['startsAt'] === 'string' ? extra['startsAt'] : '',
+        endsAt: typeof extra['endsAt'] === 'string' ? extra['endsAt'] : '',
+      });
     throw new ApiFailure(
       res.status,
       typeof code === 'string' ? code : `HTTP_${String(res.status)}`,
@@ -56,6 +69,7 @@ export async function api<T>(path: string, o: CallOptions = {}): Promise<T> {
       extra,
     );
   }
+  if (path.startsWith('/club')) reportServiceOk();
   return body as T;
 }
 

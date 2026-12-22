@@ -246,6 +246,9 @@ describe('prêt de téléphone : isolation et conservation', () => {
     expect(await eB.list()).toHaveLength(0);
     expect(await phone.outbox.list(scopeOf(a.accountId, a.clubId), keyB)).toEqual([]);
     await eB.flush(); // l'envoi de B ne touche pas aux saisies de A
+    // D65 : dernière synchronisation propre à chaque compte (l'échange de B ne compte pas pour A).
+    expect(await phone.outbox.lastContactOf(a.accountId)).toBeNull();
+    expect(await phone.outbox.lastContactOf(b.accountId)).toBeTypeOf('number');
     // Même portée que A mais autre clé (ex. session de A avant son PIN) : la saisie reste intacte, non lue.
     const wrong = phone.engine(a, keyB, new SimTransport(a.accessToken));
     expect((await wrong.flush()).sent).toBe(0);
@@ -256,6 +259,7 @@ describe('prêt de téléphone : isolation et conservation', () => {
     const eA2 = phone.engine(a2, keyA, new SimTransport(a2.accessToken));
     await eA2.flush();
     expect((await eA2.state()).received).toBe(1);
+    expect(await phone.outbox.lastContactOf(a.accountId)).toBeTypeOf('number');
     expect(await memoRows(memoIdOf(env))).toHaveLength(1);
   });
 

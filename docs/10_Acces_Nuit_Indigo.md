@@ -34,10 +34,10 @@ Rien n'a changé dans les règles : sessions, invitations, PIN, 2FA, saisies hor
 | 10 | Session remplacée | `ReplacedScreen` | ✔ | Elle ne se rouvre pas avec le PIN : reconnexion par mot de passe. |
 | 11 | Choisir un club | `ClubScreen` | ✔ | Affiché seulement si plusieurs clubs sont accessibles. |
 | 12 | Double vérification | `MfaScreen` | ✔ | Terme conservé : « Double authentification » (D19). |
-| 13 | Sans connexion | Bandeau de connexion + PIN | ◐ | La dernière synchronisation et le nombre de saisies en attente sont visibles après déverrouillage (accueil, `/envois`), pas avant. |
-| 14 | Abonnement expiré | — | ○ | La phase de consultation D4 n'a pas encore d'écran d'accès. Le renouvellement est réservé au patron, et le paiement relève du Lot 5. |
-| 15 | Maintenance | — | ○ | Aucun signal de maintenance côté serveur. C'est une nouvelle fonction (A2). |
-| 16 | Accès refusé | — | ○ | Pas d’écran dédié aujourd’hui ; à ajouter dans la coque 2.0b. |
+| 13 | Sans connexion | `UnlockScreen` | ✔ | D65 : avant déverrouillage, dernière synchronisation et saisies en attente de ce compte seulement ; l’écran de connexion n’affiche rien d’un compte. |
+| 14 | Abonnement expiré | `SubscriptionScreen` | ✔ | D62–D63 : phase de consultation (une fois par session, puis bandeau) ; renouvellement réservé au patron (avec l’équipe NOCTIS tant que le paiement en ligne n’existe pas), les autres préviennent le patron. |
+| 15 | Maintenance | `MaintenanceScreen` | ✔ | D64 : fenêtres programmées et closes par le Super Admin (journalisées, jamais modifiées), `/status` public, 503 `MAINTENANCE` sur les routes métier ; saisies conservées. |
+| 16 | Accès refusé | `AccessDeniedScreen` | ✔ | D63 : page refusée par le rôle, ou accès au club suspendu ou retiré. |
 | 17 | Avant de partir | `BeforeLogoutScreen` | ✔ | Les opérations non confirmées ou en conflit sont conservées (D21). |
 | 18 | PIN verrouillé | `UnlockScreen` | ✔ | 5 erreurs (paramètre), puis déblocage par mot de passe. |
 | 19 | Lecture seule | Bandeau du moteur (D10, D42) | ◐ | Ce n'est pas un écran dédié ; les saisies restent conservées. |

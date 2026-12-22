@@ -81,7 +81,7 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
       setLoadedAt(Date.now());
       await sy.saveView(VIEW, v);
     } catch (e) {
-      if (e instanceof ApiFailure && e.offline) {
+      if (e instanceof ApiFailure && (e.offline || e.maintenance)) {
         const cached = upgrade(await sy.loadView<Partial<ServiceSnapshot>>(VIEW));
         if (cached) {
           setSnap((cur) => cur ?? cached);

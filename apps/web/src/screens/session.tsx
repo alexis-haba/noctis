@@ -19,6 +19,8 @@ import { useOnline } from '../lib/online.ts';
 import { outbox } from '../lib/outbox.ts';
 import { go } from '../lib/router.tsx';
 import { useSession, vault } from '../lib/session.tsx';
+import { refreshMaintenance } from '../lib/maintenance.ts';
+import { isSuspended, primeClubInfo, subscriptionSeen, type ClubInfo } from './access.tsx';
 import { AuthLayout, SessionNote } from './layout.tsx';
 
 /** Aiguillage : PIN à créer, club à choisir, plateforme ou accueil. */
@@ -48,13 +50,34 @@ export function AfterLogin() {
           return;
         }
       }
-      const active = s.me.clubs.filter((c) => c.status === 'active' && c.role);
-      if (!s.me.activeClubId && active.length === 1 && active[0]) {
-        await s.selectClub(active[0].clubId);
-        to('/accueil');
+      // D64 : maintenance en cours → écran dédié (jamais « hors ligne ») ; le service reprend à la fin.
+      if ((await refreshMaintenance()).active) {
+        to('/maintenance');
         return;
       }
-      go(s.me.activeClubId ? '/accueil' : '/club', { replace: true });
+      const active = s.me.clubs.filter((c) => c.status === 'active' && c.role);
+      // D63 : plus aucun établissement actif (accès suspendu ou retiré).
+      if (active.length === 0 && s.me.clubs.length > 0) {
+        to('/acces-refuse?raison=membre');
+        return;
+      }
+      if (!s.me.activeClubId && active.length === 1 && active[0])
+        await s.selectClub(active[0].clubId);
+      const clubId = s.me.activeClubId ?? (active.length === 1 ? active[0]?.clubId : null);
+      if (!clubId) {
+        to('/club');
+        return;
+      }
+      // D62, D63 : phase de consultation → écran « Abonnement expiré », une fois par session.
+      if (!subscriptionSeen()) {
+        const info = await s.call<ClubInfo>('/club').catch(() => null);
+        if (info) primeClubInfo(info);
+        if (info && isSuspended(info.phase)) {
+          to('/abonnement');
+          return;
+        }
+      }
+      to('/accueil');
     })();
   }, []);
   return (

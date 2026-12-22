@@ -325,6 +325,68 @@ try {
   check(cols === 3, '4. Grand écran : trois colonnes simultanées');
   await shot(gp, 'D4-03-rush-grand-ecran', 'Rush sur grand écran : 50 commandes actives', false);
   await gp.getByRole('button', { name: 'Mode Rush' }).click();
+
+  // 5. Vente directe (Indigo-03) : recherche, panier permanent, montant reçu, monnaie, un seul geste.
+  const directBefore = await one<{ n: number }>(
+    "SELECT count(*)::int AS n FROM club.service_order WHERE night_id = $1 AND kind = 'direct'",
+    [nightId],
+  );
+  await nav(gp, '/comptoir/vente');
+  await gp.getByRole('textbox', { name: 'Rechercher une boisson' }).fill('guin');
+  const add = gp
+    .locator('.nx-pgrid')
+    .getByRole('button', { name: `Ajouter un · ${guinness.name}` });
+  await add.click();
+  await add.click();
+  await gp.getByRole('textbox', { name: 'Rechercher une boisson' }).fill('');
+  const quick = gp.locator('[data-cart] .nx-dcart__quick button');
+  await quick.nth(1).click();
+  const change = await gp.locator('[data-cart] [data-change]').innerText();
+  check(/\d/.test(change), `5. Monnaie à rendre affichée (« ${change.replace(/\s+/g, ' ')} »)`);
+  await shot(
+    gp,
+    'D5-01-vente-directe-grand-ecran',
+    'Vente directe : grille, panier permanent, monnaie',
+    false,
+  );
+  await gp
+    .locator('[data-cart]')
+    .getByRole('button', { name: /^Encaisser et remettre/ })
+    .click();
+  const directAfter = await until(
+    () =>
+      one<{ n: number }>(
+        "SELECT count(*)::int AS n FROM club.service_order WHERE night_id = $1 AND kind = 'direct'",
+        [nightId],
+      ),
+    (r) => (r?.n ?? 0) === (directBefore?.n ?? 0) + 1,
+  );
+  check(
+    (directAfter?.n ?? 0) === (directBefore?.n ?? 0) + 1,
+    '5. « Encaisser et remettre » : une seule vente directe enregistrée',
+  );
+  await gp.setViewportSize(PHONE);
+  await nav(gp, '/comptoir/vente');
+  await gp
+    .getByRole('button', { name: `Ajouter un · ${guinness.name}` })
+    .first()
+    .click();
+  await shot(
+    gp,
+    'D5-02-vente-directe-telephone',
+    'Vente directe sur téléphone : panier permanent',
+    false,
+  );
+  await lastActionClear(gp, '5. Vente directe téléphone');
+  await gp.locator('[data-cartbar]').getByRole('button', { name: 'Encaisser' }).click();
+  await gp.locator('.nx-dsale__sheet [data-cart]').waitFor({ timeout: T });
+  await shot(
+    gp,
+    'D5-03-vente-directe-panier',
+    'Vente directe sur téléphone : panier et encaissement',
+    false,
+  );
+  await gp.getByRole('button', { name: 'Fermer' }).click();
 } catch (e) {
   await k.failure();
   await app.end();

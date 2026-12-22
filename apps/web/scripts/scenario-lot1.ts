@@ -143,7 +143,11 @@ const row = (p: Page, ...texts: string[]) => {
   return l.first();
 };
 async function addItems(p: Page, name: string, n: number) {
-  for (let i = 0; i < n; i++) await p.getByRole('button', { name: `Ajouter un · ${name}` }).click();
+  for (let i = 0; i < n; i++)
+    await p
+      .getByRole('button', { name: `Ajouter un · ${name}` })
+      .first()
+      .click();
 }
 const paramOf = (p: Page, k: string) =>
   new URLSearchParams(p.url().split('?')[1] ?? '').get(k) ?? '';
@@ -317,9 +321,8 @@ try {
   await addItems(gp, 'Eau minérale 50 cl', 2);
   await addItems(gp, 'Coca-Cola 33 cl', 1);
   await shot(gp, 'L1-07a-vente-directe', 'Vente directe : client debout (maquette 099)');
-  await gp.getByRole('button', { name: /^Encaisser/ }).click();
-  await dialog(gp).getByRole('button', { name: 'Encaisser et servir' }).click();
-  await at(gp, '/comptoir');
+  // Indigo-03 : « Encaisser et remettre » directement depuis le panier permanent (une opération).
+  await gp.getByRole('button', { name: /^Encaisser et remettre/ }).click();
   const direct = await until(
     () =>
       one<{ n: number }>(

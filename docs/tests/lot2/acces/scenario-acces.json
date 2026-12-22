@@ -1,0 +1,51 @@
+{
+  "when": "2026-12-22T10:20:33.916Z",
+  "steps": [
+    "✔ A2. Maintenance affichée, jamais « Hors ligne »",
+    "✔ A3. Dernière synchronisation de ce compte",
+    "✔ A3. Saisies en attente de ce compte seulement",
+    "✔ A3. Connexion hors ligne : rien des saisies d’un compte",
+    "✔ A2. Consigne envoyée à la fin de la maintenance",
+    "✔ A1. Renouvellement réservé au patron",
+    "✔ Aucune erreur JavaScript (0)",
+    "Scénario accès A1–A3 : terminé"
+  ],
+  "shots": [
+    {
+      "file": "A2-01-maintenance-annoncee.png",
+      "title": "Serveur : maintenance annoncée, le service continue"
+    },
+    {
+      "file": "A2-02-super-admin-programme.png",
+      "title": "Super Admin : maintenance en cours et annoncée"
+    },
+    {
+      "file": "A2-03-saisie-pendant-maintenance.png",
+      "title": "Consigne « Sur ce téléphone » pendant la maintenance"
+    },
+    {
+      "file": "A2-04-ecran-maintenance.png",
+      "title": "Écran « Maintenance en cours » : fin prévue, saisies conservées"
+    },
+    {
+      "file": "A3-01-sans-connexion.png",
+      "title": "Sans connexion : dernière synchro et saisies en attente"
+    },
+    {
+      "file": "A1-01-abonnement-expire-patron.png",
+      "title": "Patron : renouveler ou consulter (D63)"
+    },
+    {
+      "file": "A1-02-consultation.png",
+      "title": "Consultation : bandeau « Abonnement expiré »"
+    },
+    {
+      "file": "A1-03-abonnement-expire-serveur.png",
+      "title": "Serveur : prévenir le patron"
+    },
+    {
+      "file": "A1-04-acces-refuse.png",
+      "title": "Accès refusé : rôle insuffisant, responsable à contacter"
+    }
+  ]
+}

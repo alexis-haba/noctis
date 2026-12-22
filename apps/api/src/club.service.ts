@@ -70,8 +70,8 @@ export class ClubService {
         'SELECT name, entry_regime, is_demo FROM platform.club WHERE id = $1',
         [ctx.clubId],
       );
-      const sub = await c.query<{ plan: string; phase: string }>(
-        'SELECT plan, phase FROM platform.subscription WHERE club_id = $1',
+      const sub = await c.query<{ plan: string; phase: string; phase_ends_at: Date | null }>(
+        'SELECT plan, phase, phase_ends_at FROM platform.subscription WHERE club_id = $1',
         [ctx.clubId],
       );
       const role = await roleAt(c, { clubId: ctx.clubId, memberId: ctx.memberId, at: this.at() });
@@ -82,6 +82,7 @@ export class ClubService {
         demo: club.rows[0]?.is_demo,
         plan: sub.rows[0]?.plan,
         phase: sub.rows[0]?.phase,
+        phaseEndsAt: sub.rows[0]?.phase_ends_at?.toISOString() ?? null,
         me: { memberId: ctx.memberId, role },
       };
     });

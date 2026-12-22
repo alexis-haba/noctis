@@ -131,9 +131,17 @@ export function encodeQr2(op: SignedOp): string | null {
   return out;
 }
 
+/**
+ * Nettoie un texte lu : espaces en tête et fins de ligne du lecteur seulement. Une espace finale
+ * appartient à l'alphabet base45 (NX2) : la retirer corromprait la saisie.
+ */
+export function scannedText(text: string): string {
+  return text.replace(/^\s+/, '').replace(/[\r\n\t\0]+$/, '');
+}
+
 /** `NX2:…` → opération signée (la signature se vérifie à part, sur l'enveloppe reconstruite). */
 export function decodeQr2(text: string): SignedOp | null {
-  const t = text.trim();
+  const t = scannedText(text);
   if (!t.startsWith(QR2_PREFIX)) return null;
   try {
     const bytes = fromBase45(t.slice(QR2_PREFIX.length));
@@ -172,5 +180,5 @@ export function encodeQr(op: SignedOp): string {
 
 /** Texte lu (`NX2:` ou `NX1:`) → opération signée, ou null. La signature se vérifie à part. */
 export function decodeQr(text: string): SignedOp | null {
-  return text.trim().startsWith(QR2_PREFIX) ? decodeQr2(text) : decodeQr1(text);
+  return scannedText(text).startsWith(QR2_PREFIX) ? decodeQr2(text) : decodeQr1(text);
 }

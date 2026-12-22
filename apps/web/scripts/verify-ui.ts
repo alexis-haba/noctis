@@ -222,7 +222,7 @@ for (const [key, expected] of Object.entries(ROLE_NAV)) {
   else
     check(
       `accès refusé à la supervision — ${key}`,
-      supervision.includes('Supervision réservée'),
+      supervision.includes('Accès refusé') && supervision.includes('« Supervision »'),
       supervision.slice(0, 140).replace(/\s+/g, ' '),
     );
   await page.screenshot({ path: join(OUT, `verif-supervision-${key}-1920.png`), fullPage: true });

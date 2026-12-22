@@ -6,6 +6,7 @@ import {
   Banner,
   Button,
   Icon,
+  ListItem,
   PasswordField,
   PasswordMeter,
   PhoneField,
@@ -16,12 +17,14 @@ import {
 import { useEffect, useState } from 'react';
 import { api, ApiFailure, errorText } from '../lib/api.ts';
 import { ROLE_LABEL } from '../lib/device.ts';
-import { useOnline } from '../lib/online.ts';
+import { whenText } from '../lib/maintenance.ts';
+import { reportNetwork, useOnline } from '../lib/online.ts';
+import { outbox } from '../lib/outbox.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { useSession } from '../lib/session.tsx';
 import { phoneError } from './auth.tsx';
 import { AuthLayout, SessionNote } from './layout.tsx';
-import { firstName, greeting } from '../lib/text.ts';
+import { count, firstName, greeting } from '../lib/text.ts';
 
 interface Preview {
   clubName: string;
@@ -319,11 +322,33 @@ export function UnlockScreen() {
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
   const profile = s.profiles[0];
+  // D65 : état local de CE compte seulement (dernier échange, saisies en attente) ; aucune donnée d'un autre.
+  const [local, setLocal] = useState<{ last: number | null; pending: number } | null>(null);
+  const [probing, setProbing] = useState(false);
 
   useEffect(() => {
     if (s.ready && !profile) go('/connexion', { replace: true });
     if (profile?.lockedAt) setLocked(true);
   }, [s.ready, profile]);
+  useEffect(() => {
+    if (!profile) return;
+    void Promise.all([
+      outbox.lastContactOf(profile.accountId),
+      outbox.unconfirmed({ accountId: profile.accountId }),
+    ]).then(([last, pending]) => setLocal({ last, pending }));
+  }, [profile?.accountId, online]);
+
+  async function probe() {
+    setProbing(true);
+    try {
+      const r = await fetch('/api/health', { cache: 'no-store' });
+      reportNetwork(r.ok);
+    } catch {
+      reportNetwork(false);
+    } finally {
+      setProbing(false);
+    }
+  }
 
   if (!profile) return null;
   const max = DEFAULT_SECURITY_POLICY.pinMaxFailures;
@@ -389,6 +414,47 @@ export function UnlockScreen() {
         </div>
       ) : (
         <>
+          {!online && local && (
+            <section
+              className="nx-stack nx-stack--sm"
+              data-offline-state
+              aria-label="Sans connexion"
+            >
+              <h2 className="nx-h2">Sans connexion</h2>
+              <ListItem
+                icon={<Icon name="clock" style={{ color: 'var(--nx-violet-300)' }} />}
+                title="Dernière synchronisation"
+                subtitle={
+                  local.last
+                    ? `À ${whenText(new Date(local.last).toISOString())}, sur ce téléphone`
+                    : 'Aucune synchronisation sur ce téléphone'
+                }
+              />
+              <ListItem
+                icon={<Icon name="cloudUp" style={{ color: 'var(--nx-amber)' }} />}
+                title={count(
+                  local.pending,
+                  'saisie en attente',
+                  'saisies en attente',
+                  'Aucune saisie en attente',
+                )}
+                subtitle={
+                  local.pending
+                    ? `Conservée${local.pending > 1 ? 's' : ''} ici : envoi automatique au retour du réseau.`
+                    : 'Tout ce qui a été saisi ici est déjà parti.'
+                }
+              />
+              <Button
+                variant="ghost"
+                block
+                icon="refresh"
+                busy={probing}
+                onClick={() => void probe()}
+              >
+                Réessayer la connexion
+              </Button>
+            </section>
+          )}
           <h2 className="nx-h2 nx-center">Déverrouiller ma session</h2>
           <div aria-live="assertive" style={{ minHeight: 24 }}>
             {message && (

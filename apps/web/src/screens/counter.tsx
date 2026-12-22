@@ -4,7 +4,6 @@
 // une demande d'annulation quand on est le gérant d'origine (S19). Le moteur revérifie chaque droit.
 import { allocatePayment, changeDue, fg, tabTotals } from '@noctis/domain';
 import {
-  displayPrice,
   type CancelRequestView,
   type ServiceOrder,
   type ServiceSnapshot,
@@ -20,7 +19,6 @@ import {
   EmptyState,
   Stat,
   StatePill,
-  Stepper,
   TextField,
   useToast,
 } from '@noctis/ui';
@@ -29,8 +27,8 @@ import { uuidv7 } from '../lib/device.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
 import { lineAmount, lineState, linesOf, orderState, shownQty, tabPlace } from '../lib/view.ts';
-import { CounterFavoritesEditor, categoriesOf, FAV, itemsOf, useFavorites } from './favorites.tsx';
 import { CancelApproveDialog } from './cancel-approve.tsx';
+import { DirectSale } from './direct-sale.tsx';
 import { AgePill, OrderActions, QtyFacts, RushBoard, useNow, useRush } from './counter-actions.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
@@ -627,169 +625,5 @@ export function DirectSaleScreen() {
       <ViewBanner />
       <WithSnap>{() => <DirectSale />}</WithSnap>
     </AppShell>
-  );
-}
-
-function DirectSale() {
-  const svc = useService();
-  const toast = useToast();
-  const snap = svc.snap as ServiceSnapshot;
-  const [cart, setCart] = useState<Record<string, number>>({});
-  const [given, setGiven] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [catPick, setCategory] = useState<string | null>(null);
-  const favs = useFavorites();
-  if (!snap.night) return <NoNight />;
-  if (!snap.myShift)
-    return (
-      <EmptyState icon="register" title="Caisse non ouverte">
-        La vente directe passe par votre caisse.
-      </EmptyState>
-    );
-  const night = snap.night;
-  const shift = snap.myShift;
-  const items = snap.catalog;
-  // D60 : favoris du comptoir (ordre choisi) et produits fréquents, ruptures visibles.
-  const { favIds, freqIds, counterFavs } = favs.lists(shift.counterId);
-  const categories = categoriesOf(items, favIds, freqIds);
-  const category = catPick && categories.includes(catPick) ? catPick : favIds.length ? FAV : 'Tout';
-  const shown = itemsOf(items, category, favIds, freqIds);
-  // Le titulaire de la caisse personnalise les favoris de son comptoir (le serveur central revérifie).
-  const picked = Object.entries(cart).filter(([, q]) => q > 0);
-  const total = picked.reduce((s, [fid, q]) => {
-    const it = items.find((i) => i.formatId === fid);
-    return s + (it ? (displayPrice(it, null) ?? 0) * q : 0);
-  }, 0);
-  async function sell() {
-    setBusy(true);
-    try {
-      await svc.capture('sale.direct', {
-        orderId: uuidv7(),
-        nightId: night.id,
-        counterId: shift.counterId,
-        paymentId: uuidv7(),
-        method: 'cash',
-        lines: picked.map(([saleFormatId, qty]) => ({ lineId: uuidv7(), saleFormatId, qty })),
-      });
-      toast('pending', `Vente directe de ${fgText(total)} envoyée`);
-      setCart({});
-      setGiven(0);
-      setConfirm(false);
-      go('/comptoir?f=done', { back: true });
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Saisie impossible');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="nx-stack">
-      <PageHead
-        eyebrow="Client debout · servi et encaissé au comptoir"
-        title="Vente directe"
-        action={
-          <CounterFavoritesEditor
-            items={items}
-            current={counterFavs}
-            onSave={(ids) => favs.saveCounter(shift.counterId, ids)}
-          />
-        }
-      />
-      <Chips
-        label="Catégories"
-        value={category}
-        onChange={setCategory}
-        items={categories.map((c) => ({ value: c, label: c }))}
-      />
-      <div className="nx-products">
-        {shown.map((it) => {
-          const q = cart[it.formatId] ?? 0;
-          const out = it.freeUnits !== null && it.freeUnits <= 0;
-          return (
-            <div
-              key={it.formatId}
-              className="nx-product"
-              data-picked={q > 0 || undefined}
-              data-out={out || undefined}
-            >
-              <span>
-                <span className="nx-product__name" style={{ display: 'block' }}>
-                  {it.name}
-                </span>
-                <span className="nx-product__price">
-                  {fgText(displayPrice(it, null) ?? 0)}
-                  {out
-                    ? ' · rupture'
-                    : it.freeUnits !== null
-                      ? ` · ${String(it.freeUnits)} en stock`
-                      : ''}
-                </span>
-              </span>
-              <Stepper
-                label={it.name}
-                value={q}
-                max={out ? q : Math.min(50, it.freeUnits ?? 50)}
-                onChange={(v) => setCart((c) => ({ ...c, [it.formatId]: v }))}
-              />
-            </div>
-          );
-        })}
-      </div>
-      <div className="nx-cartbar">
-        <div className="nx-cartbar__total">
-          <span>Total</span>
-          <span className="nx-num" style={{ color: 'var(--nx-mint)' }}>
-            {fgText(total)}
-          </span>
-        </div>
-        <Button
-          block
-          size="lg"
-          icon="coins"
-          disabled={picked.length === 0}
-          onClick={() => setConfirm(true)}
-        >
-          Encaisser {fgText(total)}
-        </Button>
-      </div>
-      <ConfirmDialog
-        open={confirm}
-        icon="coins"
-        title={`Encaisser ${fgText(total)} en espèces`}
-        confirmLabel="Encaisser et servir"
-        busy={busy}
-        confirmDisabled={given > 0 && given < total}
-        onCancel={() => setConfirm(false)}
-        onConfirm={() => void sell()}
-      >
-        <div className="nx-stack" style={{ textAlign: 'left' }}>
-          <ul className="nx-list">
-            {picked.map(([fid, q]) => (
-              <li key={fid} className="nx-row nx-row--between">
-                <span>
-                  {q} × {items.find((i) => i.formatId === fid)?.name}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <TextField
-            label="Billets reçus (FG, facultatif)"
-            inputMode="numeric"
-            value={amountText(given)}
-            onValue={(v) => setGiven(digits(v))}
-            hint={
-              given >= total && given > 0
-                ? `Monnaie à rendre : ${fgText(changeDue(fg(total), fg(given)))}`
-                : undefined
-            }
-          />
-          <p>
-            Une seule opération : vente, sortie de stock et encaissement dans votre caisse. Aucun
-            serveur n’est crédité.
-          </p>
-        </div>
-      </ConfirmDialog>
-    </div>
   );
 }

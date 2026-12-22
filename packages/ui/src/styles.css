@@ -1692,6 +1692,9 @@ button.nx-item:hover {
   border: 1px solid rgb(151 71 252 / 0.4);
   box-shadow: 0 0 40px rgb(151 71 252 / 0.25);
 }
+.nx-hero-icon--start {
+  margin: 0;
+}
 .nx-hero-icon[data-tone='pending'] {
   color: var(--nx-amber);
   background: var(--nx-amber-bg);
@@ -3229,4 +3232,264 @@ select.nx-input {
 /* Mode Rush sur téléphone : l'onglet porte déjà le titre et le compteur de la file. */
 .nx-qboard--tabs .nx-qcol__title {
   display: none;
+}
+
+/* ------------------------------------------------- vente directe (Indigo-03) */
+.nx-dsale {
+  display: grid;
+  gap: var(--nx-s5);
+  align-items: start;
+}
+.nx-dsale__side {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .nx-dsale {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  }
+  .nx-dsale__side {
+    display: block;
+    position: sticky;
+    top: calc(80px + var(--nx-s4));
+  }
+  .nx-dsale__bar {
+    display: none !important;
+  }
+}
+.nx-pgrid {
+  display: grid;
+  gap: var(--nx-s3);
+  grid-template-columns: repeat(auto-fill, minmax(min(46%, 168px), 1fr));
+}
+.nx-pcard {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto auto auto;
+  gap: 2px;
+  padding: var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-midnight-800);
+}
+.nx-pcard[data-picked] {
+  border-color: var(--nx-violet-400);
+  box-shadow: 0 0 0 1px rgb(176 124 255 / 0.4);
+}
+.nx-pcard[data-out] {
+  opacity: 0.55;
+}
+.nx-ptile {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  margin-bottom: var(--nx-s2);
+  border-radius: var(--nx-r-md);
+  background:
+    radial-gradient(circle at 50% 30%, hsl(var(--nx-hue, 270) 70% 45% / 0.55), transparent 70%),
+    var(--nx-midnight-700);
+  color: hsl(var(--nx-hue, 270) 90% 85%);
+  font-size: var(--nx-fs-xl);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.nx-pcard__name {
+  font-weight: 750;
+  padding-right: 52px;
+}
+.nx-pcard__price {
+  font-weight: 800;
+  padding-right: 52px;
+}
+.nx-pcard__stock {
+  min-height: 1.2em;
+  font-size: var(--nx-fs-xs);
+  color: var(--nx-text-subtle);
+}
+.nx-pcard__stock[data-low] {
+  color: var(--nx-amber);
+}
+.nx-pcard[data-out] .nx-pcard__stock {
+  color: var(--nx-coral);
+  font-weight: 700;
+}
+.nx-pcard__add {
+  position: absolute;
+  right: var(--nx-s3);
+  bottom: var(--nx-s3);
+  width: var(--nx-touch);
+  height: var(--nx-touch);
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--nx-r-md);
+  background: linear-gradient(135deg, #7c3aed, #b21fc4);
+  color: #fff;
+  cursor: pointer;
+}
+.nx-pcard__add:disabled {
+  background: var(--nx-midnight-650);
+  color: var(--nx-text-subtle);
+  cursor: default;
+}
+.nx-pcard__qty {
+  position: absolute;
+  top: var(--nx-s2);
+  right: var(--nx-s2);
+  min-width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--nx-violet-500);
+  color: #fff;
+  font-weight: 800;
+}
+.nx-dcart {
+  display: grid;
+  gap: var(--nx-s4);
+  padding: var(--nx-s5);
+  border: 1px solid var(--nx-violet-400);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-midnight-850);
+  box-shadow:
+    0 0 0 1px rgb(176 124 255 / 0.25),
+    0 10px 40px rgb(151 71 252 / 0.15);
+}
+.nx-dcart__head {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  padding-bottom: var(--nx-s3);
+  border-bottom: 1px solid var(--nx-line);
+}
+.nx-dcart__head strong {
+  display: block;
+  font-size: var(--nx-fs-lg);
+}
+.nx-dcart__icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--nx-line-strong);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-700);
+}
+.nx-dcart__lines {
+  display: grid;
+  gap: var(--nx-s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-dcart__lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nx-s2) var(--nx-s3);
+  padding-bottom: var(--nx-s2);
+  border-bottom: 1px solid var(--nx-line);
+}
+.nx-dcart__lines li > .nx-num {
+  grid-column: 2;
+  text-align: right;
+  font-weight: 750;
+}
+.nx-dcart__name {
+  font-weight: 700;
+}
+.nx-dcart__total,
+.nx-dcart__change {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-weight: 800;
+}
+.nx-dcart__total {
+  font-size: var(--nx-fs-xl);
+}
+.nx-dcart__change .nx-num {
+  color: var(--nx-mint);
+  font-size: var(--nx-fs-xl);
+}
+.nx-dcart__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-s2);
+}
+.nx-dcart__quick button {
+  min-height: 40px;
+  padding: 0 var(--nx-s3);
+  border: 1px solid var(--nx-line-strong);
+  border-radius: 999px;
+  background: var(--nx-midnight-750);
+  color: var(--nx-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.nx-dcart__quick button[aria-pressed='true'] {
+  border-color: var(--nx-violet-400);
+  background: rgb(151 71 252 / 0.25);
+}
+.nx-dsale__bar {
+  position: sticky;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--nx-s2);
+  align-items: center;
+  padding: var(--nx-s2);
+  border: 1px solid var(--nx-violet-400);
+  border-radius: var(--nx-r-lg);
+  background: rgb(15 11 38 / 0.96);
+  backdrop-filter: blur(14px);
+}
+.nx-dsale__summary {
+  display: grid;
+  justify-items: start;
+  padding: var(--nx-s2);
+  border: 0;
+  background: none;
+  color: var(--nx-text);
+  font: inherit;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+.nx-dsale__sheet {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  overflow-y: auto;
+  padding: calc(env(safe-area-inset-top) + var(--nx-s3)) var(--nx-s3)
+    calc(env(safe-area-inset-bottom) + var(--nx-s4));
+  background: rgb(5 4 11 / 0.94);
+  backdrop-filter: blur(10px);
+}
+.nx-dsale__close {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  min-height: var(--nx-touch);
+  margin-bottom: var(--nx-s2);
+  padding: 0 var(--nx-s3);
+  border: 1px solid var(--nx-line-strong);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-750);
+  color: var(--nx-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-width: 599px) {
+  .nx-ptile {
+    aspect-ratio: 16 / 9;
+    font-size: var(--nx-fs-lg);
+  }
+}
+.nx-dsale__summary .nx-num {
+  white-space: nowrap;
 }

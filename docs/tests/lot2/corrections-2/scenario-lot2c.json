@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-22T08:35:19.379Z",
+  "when": "2026-12-22T09:09:11.700Z",
   "ok": true,
   "steps": [
     "✔ 1. Quantités détaillées : « 12 commandées 6 remises 6 restantes »",
@@ -11,9 +11,12 @@
     "✔ 3. Comptoir 390 px : dernière action visible au-dessus de la navigation (703 ≤ 767)",
     "✔ 3. Facture 320 px : dernière action visible au-dessus de la navigation (520 ≤ 563)",
     "4. Saisie de 50 commandes (40 au Bar 1, 10 au Bar 2) par six serveurs",
-    "✔ 4. Téléphone : onglets à compteur (Nouvelles 26, À remettre 14), affichage en 212 ms ; Bar 2 non mélangé",
+    "✔ 4. Téléphone : onglets à compteur (Nouvelles 26, À remettre 14), affichage en 277 ms ; Bar 2 non mélangé",
     "✔ 4. Rush téléphone : dernière action visible au-dessus de la navigation (694 ≤ 767)",
     "✔ 4. Grand écran : trois colonnes simultanées",
+    "✔ 5. Monnaie à rendre affichée (« Monnaie à rendre 10 000 FG »)",
+    "✔ 5. « Encaisser et remettre » : une seule vente directe enregistrée",
+    "✔ 5. Vente directe téléphone : dernière action visible au-dessus de la navigation (699 ≤ 767)",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -64,6 +67,18 @@
     {
       "file": "D4-03-rush-grand-ecran.png",
       "title": "Rush sur grand écran : 50 commandes actives"
+    },
+    {
+      "file": "D5-01-vente-directe-grand-ecran.png",
+      "title": "Vente directe : grille, panier permanent, monnaie"
+    },
+    {
+      "file": "D5-02-vente-directe-telephone.png",
+      "title": "Vente directe sur téléphone : panier permanent"
+    },
+    {
+      "file": "D5-03-vente-directe-panier.png",
+      "title": "Vente directe sur téléphone : panier et encaissement"
     }
   ]
 }

@@ -371,8 +371,8 @@ try {
       ),
     (r) => (r?.ids.length ?? 0) === 3,
   );
-  await gp.locator('.nx-product').first().waitFor({ timeout: T });
-  const firstFav = await gp.locator('.nx-product .nx-product__name').first().innerText();
+  await gp.locator('.nx-pcard').first().waitFor({ timeout: T });
+  const firstFav = await gp.locator('.nx-pcard .nx-pcard__name').first().innerText();
   check(
     firstFav === 'Skol 65 cl',
     '7. D60 : favoris du comptoir dans l’ordre choisi (Skol en tête)',

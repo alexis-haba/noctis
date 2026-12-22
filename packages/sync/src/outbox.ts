@@ -282,6 +282,13 @@ export class Outbox {
   }
 
   /** Comptage SANS clé : saisies non confirmées par le serveur (pour bloquer une mise à jour, prévenir…). */
+  /** D65 : dernier échange réussi d'un compte sur cet appareil (tous clubs), sans clé : une date seulement. */
+  async lastContactOf(accountId: string): Promise<number | null> {
+    const rows = await this.db.meta.where('key').startsWith(`lastContact:${accountId}:`).toArray();
+    const at = rows.map((r) => r.value).filter((v): v is number => typeof v === 'number');
+    return at.length ? Math.max(...at) : null;
+  }
+
   async unconfirmed(filter: { accountId?: string; scope?: string } = {}): Promise<number> {
     return this.db.ops
       .filter(
