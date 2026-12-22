@@ -1,0 +1,196 @@
+#/comptoir?f=new
+NOCTIS
+Prestige Club · Bar 1
+En ligne
+PRESTIGE CLUB
+Affluence
+Service en direct
+BAR 1 · CAISSE OUVERTE À 13:54
+Ventes
+460 000 FG
+Encaissé en caisse
+0 FG
+À encaisser
+1 015 000 FG
+Écart de remise
+0 FG
+Service
+26
+Remises
+4
+Annulations
+Remises d’argent
+Toutes
+Nouvelles
+26
+À remettre
+14
+Annulations
+À surveiller
+#19
+T15
+à l’instant
+DB
+Djénabou Baldé
+3 × Guinness 33 cl
+60 000 FG
+Total
+60 000 FG
+Accepter et remettre 3
+Accepter
+Refuser
+#20
+T16
+à l’instant
+TC
+Thierno Cissé
+20 000 FG
+#21
+T17
+à l’instant
+AF
+Aminata Fofana
+40 000 FG
+#22
+T18
+à l’instant
+LK
+Lansana Kaba
+60 000 FG
+#23
+T19
+à l’instant
+IS
+Ibrahima Sow
+20 000 FG
+#24
+T20
+à l’instant
+AB
+Abdoulaye Bah
+40 000 FG
+#25
+T21 · VIP
+à l’instant
+DB
+Djénabou Baldé
+75 000 FG
+#26
+T22
+à l’instant
+TC
+Thierno Cissé
+20 000 FG
+#27
+T23
+à l’instant
+AF
+Aminata Fofana
+40 000 FG
+#28
+T24
+à l’instant
+LK
+Lansana Kaba
+60 000 FG
+#29
+T25
+à l’instant
+IS
+Ibrahima Sow
+20 000 FG
+#30
+T26
+à l’instant
+AB
+Abdoulaye Bah
+40 000 FG
+#31
+T27
+à l’instant
+DB
+Djénabou Baldé
+60 000 FG
+#32
+T28 · VIP
+à l’instant
+TC
+Thierno Cissé
+25 000 FG
+#33
+T29
+à l’instant
+AF
+Aminata Fofana
+40 000 FG
+#34
+T30
+à l’instant
+LK
+Lansana Kaba
+60 000 FG
+#35
+T31
+à l’instant
+IS
+Ibrahima Sow
+20 000 FG
+#36
+T32
+à l’instant
+AB
+Abdoulaye Bah
+40 000 FG
+#37
+T33
+à l’instant
+DB
+Djénabou Baldé
+60 000 FG
+#38
+T34
+à l’instant
+TC
+Thierno Cissé
+20 000 FG
+#39
+T35 · VIP
+à l’instant
+AF
+Aminata Fofana
+50 000 FG
+#40
+T36
+à l’instant
+LK
+Lansana Kaba
+60 000 FG
+#41
+T37
+à l’instant
+IS
+Ibrahima Sow
+20 000 FG
+#42
+T38
+à l’instant
+AB
+Abdoulaye Bah
+40 000 FG
+#43
+T39
+à l’instant
+DB
+Djénabou Baldé
+60 000 FG
+#44
+T40
+à l’instant
+TC
+Thierno Cissé
+20 000 FG
+Comptoir
+Supervision
+Salle
+Accords
+Compte

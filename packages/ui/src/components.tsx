@@ -558,8 +558,10 @@ export function Amount({
 }
 
 // ---------------------------------------------------------- états, badges
-export type Tone = 'confirmed' | 'pending' | 'offline' | 'error' | 'neutral' | 'violet';
+/** « vip » : or réservé aux tables et espaces VIP (Nuit Indigo). */
+export type Tone = 'confirmed' | 'pending' | 'offline' | 'error' | 'neutral' | 'violet' | 'vip';
 const TONE_ICON: Record<Tone, IconName> = {
+  vip: 'crown',
   confirmed: 'checkCircle',
   pending: 'clock',
   offline: 'cloudOff',
@@ -954,7 +956,8 @@ export function Sidebar({
           {g.items.map((it) => (
             <a key={it.href} href={it.href} aria-current={current === it.href ? 'page' : undefined}>
               <Icon name={it.icon} />
-              {it.label}
+              <span className="nx-sidebar__label">{it.label}</span>
+              {it.count ? <span className="nx-sidebar__count">{it.count}</span> : null}
             </a>
           ))}
         </div>

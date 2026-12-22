@@ -5,6 +5,7 @@
 // - Toute réponse affichée ici vient du serveur ; une saisie locale reste « Sur ce téléphone » ou « Envoyée ».
 import type { ServiceSnapshot, ServiceTab, TabShareView } from '@noctis/sync/service';
 import {
+  Avatar,
   Badge,
   Button,
   Card,
@@ -32,7 +33,16 @@ export function canOrderOn(snap: ServiceSnapshot, tab: Pick<ServiceTab, 'id' | '
 }
 
 /** Ligne « facture d'un collègue » dans le choix de la facture : demander, attendre, ou commander. */
-export function ColleagueTab({ tab, onPick }: { tab: ServiceTab; onPick: () => void }) {
+export function ColleagueTab({
+  tab,
+  onPick,
+  compact = false,
+}: {
+  tab: ServiceTab;
+  onPick: () => void;
+  /** Carte de table (planche 02) : client · titulaire, puis « Demander son accord ». */
+  compact?: boolean;
+}) {
   const svc = useService();
   const toast = useToast();
   const snap = svc.snap as ServiceSnapshot;
@@ -83,6 +93,29 @@ export function ColleagueTab({ tab, onPick }: { tab: ServiceTab; onPick: () => v
         subtitle={`Demande envoyée à ${timeText(share.requestedAt)} · ${who} doit répondre`}
         end={<Badge tone="pending">En attente</Badge>}
       />
+    );
+  if (compact)
+    return (
+      <div className="nx-stack nx-stack--sm">
+        <div className="nx-tabrow">
+          <Avatar name={who} />
+          <span>
+            {tab.customerLabel ?? `Facture n° ${String(tab.number)}`}{' '}
+            <span className="nx-subtle">· {who}</span>
+          </span>
+        </div>
+        {share?.status === 'declined' ? (
+          <p className="nx-subtle">
+            Refusé par {who} : {share.declineReason ?? ''} · ouvrez votre facture
+          </p>
+        ) : (
+          snap.caps.shareTabs && (
+            <Button variant="secondary" block icon="lock" busy={busy} onClick={() => void ask()}>
+              Demander son accord
+            </Button>
+          )
+        )}
+      </div>
     );
   return (
     <div className="nx-stack nx-stack--sm">

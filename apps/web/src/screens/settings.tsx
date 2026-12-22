@@ -18,12 +18,9 @@ import {
   ConfirmDialog,
   EmptyState,
   Icon,
-  ActionMenu,
-  DataTable,
   ListItem,
   ListToolbar,
   SelectField,
-  type MenuAction,
   Pagination,
   pageOf,
   PhoneField,
@@ -1179,7 +1176,7 @@ export function ClubsCard() {
         reason: edit.reason.trim(),
       });
       toast('confirmed', `Abonnement de « ${edit.row.name} » enregistré`);
-      setEdit(null);
+      setEdit({ ...edit, reason: '' });
       void load();
     } catch (e) {
       toast('error', errorText(e));
@@ -1187,156 +1184,176 @@ export function ClubsCard() {
       setBusy(false);
     }
   }
-  const sub = (r: ClubRow) =>
-    `${r.plan === 'pro' ? 'Pro' : 'Standard'} · ${PHASE[r.phase] ?? r.phase}${
-      r.phaseEndsAt ? ` jusqu’au ${dateTimeText(r.phaseEndsAt)}` : ''
-    }`;
-  const actions = (r: ClubRow): MenuAction[] => [
-    {
-      label: 'Modifier l’abonnement',
-      icon: 'pencil',
-      onSelect: () =>
-        setEdit({ row: r, phase: r.phase, endsAt: r.phaseEndsAt?.slice(0, 10) ?? '', reason: '' }),
-    },
-  ];
+  const rows = data?.rows ?? [];
+  const cur = rows.find((r) => r.id === edit?.row.id) ?? null;
+  const pick = (r: ClubRow) =>
+    setEdit({ row: r, phase: r.phase, endsAt: r.phaseEndsAt?.slice(0, 10) ?? '', reason: '' });
+  useEffect(() => {
+    // Planche 12 : le premier établissement est ouvert par défaut ; la sélection suit la liste affichée.
+    const first = rows[0];
+    if (first && !rows.some((r) => r.id === edit?.row.id)) pick(first);
+  }, [data]);
+  const statusOf = (r: ClubRow) => (
+    <span className="nx-status" data-tone={r.status === 'active' ? 'confirmed' : 'pending'}>
+      {CLUB_STATUS[r.status] ?? r.status}
+    </span>
+  );
+  const planOf = (r: ClubRow) => (
+    <Badge tone={r.plan === 'pro' ? 'violet' : 'vip'} icon={r.plan === 'pro' ? 'sparkle' : 'box'}>
+      {r.plan === 'pro' ? 'Pro' : 'Standard'}
+    </Badge>
+  );
   return (
-    <Card title="Établissements">
-      <div className="nx-stack">
-        {error && (
-          <Banner tone="error" title="Lecture impossible">
-            {error}
-          </Banner>
-        )}
-        <ListToolbar
-          search={st.q}
-          onSearch={(q) => set({ q })}
-          searchLabel="Rechercher un établissement"
-          placeholder="Nom de l’établissement"
-          activeFilters={st.status ? 1 : 0}
-          count={
-            data
-              ? count(data.total, 'établissement', 'établissements', 'Aucun établissement')
-              : 'Lecture…'
+    <div className="nx-stack">
+      <div className="nx-split">
+        <Card
+          title={
+            <span className="nx-row" style={{ gap: 10 }}>
+              <Icon name="building" />
+              Clubs
+            </span>
           }
-          filters={
-            <SelectField
-              label="Statut"
-              value={st.status}
-              onChange={(status) => set({ status })}
-              options={[
-                { value: '', label: 'Tous les statuts' },
-                ...Object.entries(CLUB_STATUS).map(([value, label]) => ({ value, label })),
-              ]}
+        >
+          <div className="nx-stack">
+            {error && (
+              <Banner tone="error" title="Lecture impossible">
+                {error}
+              </Banner>
+            )}
+            <ListToolbar
+              search={st.q}
+              onSearch={(q) => set({ q })}
+              searchLabel="Rechercher un établissement"
+              placeholder="Rechercher un club"
+              activeFilters={st.status ? 1 : 0}
+              count={
+                data
+                  ? count(data.total, 'établissement', 'établissements', 'Aucun établissement')
+                  : 'Lecture…'
+              }
+              filters={
+                <SelectField
+                  label="Statut"
+                  value={st.status}
+                  onChange={(status) => set({ status })}
+                  options={[
+                    { value: '', label: 'Tous les statuts' },
+                    ...Object.entries(CLUB_STATUS).map(([value, label]) => ({ value, label })),
+                  ]}
+                />
+              }
             />
-          }
-        />
-        {data ? (
-          <DataTable
-            caption="Établissements"
-            rows={data.rows}
-            rowKey={(r) => r.id}
-            empty={<EmptyState icon="building" title="Aucun établissement" />}
-            columns={[
-              {
-                key: 'name',
-                header: 'Établissement',
-                width: '34%',
-                cell: (r) => (
-                  <span className="nx-table__name">
-                    <Icon name="building" />
-                    <span>{r.name}</span>
-                  </span>
-                ),
-              },
-              { key: 'sub', header: 'Abonnement', cell: sub },
-              {
-                key: 'status',
-                header: 'Statut',
-                cell: (r) => (
-                  <span
-                    className="nx-status"
-                    data-tone={r.status === 'active' ? 'confirmed' : 'pending'}
+            {!data && !error && <Skeleton />}
+            {data && rows.length === 0 && (
+              <EmptyState icon="building" title="Aucun établissement" />
+            )}
+            <ul className="nx-clublist" aria-label="Établissements">
+              {rows.map((r) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    className="nx-clubrow"
+                    aria-current={cur?.id === r.id || undefined}
+                    onClick={() => pick(r)}
                   >
-                    {CLUB_STATUS[r.status] ?? r.status}
-                  </span>
-                ),
-              },
-              {
-                key: 'actions',
-                header: 'Actions',
-                align: 'end',
-                width: '88px',
-                cell: (r) => <ActionMenu label={`Actions pour ${r.name}`} actions={actions(r)} />,
-              },
-            ]}
-            card={(r) => ({
-              title: r.name,
-              subtitle: sub(r),
-              status: (
-                <span
-                  className="nx-status"
-                  data-tone={r.status === 'active' ? 'confirmed' : 'pending'}
-                >
-                  {CLUB_STATUS[r.status] ?? r.status}
+                    <span className="nx-clubrow__icon">
+                      <Icon name="building" />
+                    </span>
+                    <strong className="nx-clubrow__name">{r.name}</strong>
+                    {planOf(r)}
+                    {statusOf(r)}
+                    <Icon name="chevronRight" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {data && (
+              <Pagination
+                page={st.page}
+                size={st.size}
+                total={data.total}
+                onPage={(page) => set({ page })}
+                onSize={(size) => set({ size })}
+                noun={['établissement', 'établissements']}
+              />
+            )}
+          </div>
+        </Card>
+        {edit && cur && (
+          <Card
+            title={
+              <span className="nx-stack nx-stack--sm">
+                <span>{cur.name}</span>
+                <span className="nx-subtle" style={{ fontWeight: 500 }}>
+                  {CLUB_STATUS[cur.status] ?? cur.status}
+                  {cur.demo ? ' · démonstration' : ''}
                 </span>
-              ),
-              actions: <ActionMenu label={`Actions pour ${r.name}`} actions={actions(r)} />,
-            })}
-          />
-        ) : (
-          !error && <Skeleton />
-        )}
-        {data && (
-          <Pagination
-            page={st.page}
-            size={st.size}
-            total={data.total}
-            onPage={(page) => set({ page })}
-            onSize={(size) => set({ size })}
-            noun={['établissement', 'établissements']}
-          />
+              </span>
+            }
+          >
+            <div className="nx-stack">
+              <h3 className="nx-h2 nx-row" style={{ gap: 10, margin: 0 }}>
+                <Icon name="receipt" />
+                Abonnement du club
+              </h3>
+              <dl className="nx-kv nx-kv--boxed">
+                <dt>Formule</dt>
+                <dd>{planOf(cur)}</dd>
+                <dt>Phase</dt>
+                <dd>
+                  <Badge tone={cur.phase === 'active' ? 'confirmed' : 'pending'}>
+                    {PHASE[cur.phase] ?? cur.phase}
+                  </Badge>
+                </dd>
+                <dt>Échéance</dt>
+                <dd className="nx-num">
+                  {cur.phaseEndsAt ? dateTimeText(cur.phaseEndsAt) : 'Sans échéance'}
+                </dd>
+              </dl>
+              <SelectField
+                label="Nouvelle phase"
+                value={edit.phase}
+                onChange={(phase) => setEdit({ ...edit, phase })}
+                options={(Object.keys(PHASE) as Phase[]).map((p) => ({
+                  value: p,
+                  label: PHASE[p] ?? p,
+                }))}
+              />
+              <TextField
+                label="Échéance (facultatif)"
+                type="date"
+                value={edit.endsAt}
+                onValue={(endsAt) => setEdit({ ...edit, endsAt })}
+                hint="Sans échéance, la phase dure jusqu’à la prochaine modification."
+              />
+              <TextAreaField
+                label="Motif obligatoire"
+                value={edit.reason}
+                onValue={(reason) => setEdit({ ...edit, reason })}
+                maxLength={500}
+              />
+              <p className="nx-field__hint">
+                Une soirée déjà ouverte n’est jamais interrompue (D22). La modification est tracée.
+              </p>
+              <Button
+                block
+                size="lg"
+                icon="check"
+                busy={busy}
+                disabled={edit.reason.trim().length < 3}
+                onClick={() => void save()}
+              >
+                Enregistrer
+              </Button>
+            </div>
+          </Card>
         )}
       </div>
-      <ConfirmDialog
-        open={edit !== null}
-        icon="building"
-        title={`Abonnement · ${edit?.row.name ?? ''}`}
-        confirmLabel="Enregistrer"
-        busy={busy}
-        confirmDisabled={!edit || edit.reason.trim().length < 3}
-        onCancel={() => setEdit(null)}
-        onConfirm={() => void save()}
-      >
-        {edit && (
-          <div className="nx-stack" style={{ textAlign: 'left' }}>
-            <SelectField
-              label="Phase"
-              value={edit.phase}
-              onChange={(phase) => setEdit({ ...edit, phase })}
-              options={(Object.keys(PHASE) as Phase[]).map((p) => ({
-                value: p,
-                label: PHASE[p] ?? p,
-              }))}
-            />
-            <TextField
-              label="Échéance (facultatif)"
-              type="date"
-              value={edit.endsAt}
-              onValue={(endsAt) => setEdit({ ...edit, endsAt })}
-              hint="Sans échéance, la phase dure jusqu’à la prochaine modification."
-            />
-            <TextAreaField
-              label="Motif"
-              value={edit.reason}
-              onValue={(reason) => setEdit({ ...edit, reason })}
-              maxLength={500}
-            />
-            <p className="nx-field__hint">
-              Une soirée déjà ouverte n’est jamais interrompue (D22). La modification est tracée.
-            </p>
-          </div>
-        )}
-      </ConfirmDialog>
-    </Card>
+      {/* D8/D19 : la plateforme ne lit pas les données métier sans l'autorisation du patron. */}
+      <div className="nx-lockline" role="note">
+        <Icon name="lock" />
+        Accès aux données métier verrouillé
+      </div>
+    </div>
   );
 }

@@ -35,7 +35,7 @@ import { count } from '../lib/text.ts';
 export function SupervisionScreen() {
   useGuard();
   return (
-    <AppShell title="Supervision">
+    <AppShell title="Supervision" hero>
       <ViewBanner />
       <WithSnap>{() => <Supervision />}</WithSnap>
     </AppShell>
@@ -65,12 +65,21 @@ function Supervision() {
   const reviews = snap.transfers.filter((t) => t.status === 'to_review');
   return (
     <div className="nx-stack nx-stack--lg">
-      <PageHead
-        eyebrow={`${nightTitle(snap.night.businessDate)} · lu à ${timeText(snap.serverTime)}`}
-        title="Suivi de la soirée"
-        action={<Badge tone="confirmed">En cours</Badge>}
-      />
-      <div className="nx-stats">
+      {/* Planche 11 : titre, état provisoire et heure de lecture du serveur sur une ligne. */}
+      <div className="nx-synthhead">
+        <h1 className="nx-title">
+          {snap.me.role === 'owner' || snap.me.role === 'partner'
+            ? 'Synthèse de soirée'
+            : 'Suivi de la soirée'}
+        </h1>
+        <Badge tone="pending" icon="hourglass">
+          Provisoire
+        </Badge>
+        <span className="nx-subtle nx-synthhead__when">
+          {nightTitle(snap.night.businessDate)} · mis à jour à {timeText(snap.serverTime)}
+        </span>
+      </div>
+      <div className="nx-stats nx-stats--4">
         <Stat label="Ventes" value={fgText(sup?.salesFg ?? 0)} icon="cart" />
         <Stat
           label="Encaissé en caisse"
@@ -86,11 +95,15 @@ function Supervision() {
           hint={sup?.inTransitFg ? `${fgText(sup.inTransitFg)} en transit` : undefined}
         />
         <Stat
-          label="Écarts de caisse"
-          value={fgText(sup?.cashVarianceFg ?? 0)}
-          icon="alert"
-          tone={sup?.cashVarianceFg ? 'negative' : undefined}
-          hint={count(reviews.length, 'remise à examiner', 'remises à examiner', 'Aucun écart')}
+          label="Reste client"
+          value={fgText((sup?.counters ?? []).reduce((a, c) => a + c.dueFg, 0))}
+          icon="receipt"
+          tone="pending"
+          hint={
+            sup?.cashVarianceFg
+              ? `Écarts de caisse ${fgText(sup.cashVarianceFg)} · ${count(reviews.length, 'remise à examiner', 'remises à examiner')}`
+              : undefined
+          }
         />
       </div>
       <div className="nx-row nx-row--wrap" style={{ gap: 10 }}>
@@ -137,7 +150,7 @@ function Supervision() {
           { value: 'cancel', label: 'Annulations' },
         ]}
       />
-      {tab === 'summary' && sup && <NightSummary snap={snap} />}
+      {tab === 'summary' && sup && <NightSummary snap={snap} onGo={setTab} />}
       {tab === 'activity' && (sup?.counters.length ?? 0) > 1 && (
         <Chips
           label="Comptoir"
@@ -427,16 +440,145 @@ function OrderSummary({ snap, orderId }: { snap: ServiceSnapshot; orderId: strin
 
 // ============================================================================ synthèse (étape 1.8)
 // Lecture seule. Provisoire : la clôture de caisse et de stock (comptage, écarts définitifs) vient au Lot 3.
-function NightSummary({ snap }: { snap: ServiceSnapshot }) {
+function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab) => void }) {
   const sup = snap.supervision;
   if (!sup) return null;
   const refused = snap.lines.filter((l) => l.status === 'refused');
+  const top = Math.max(1, ...sup.counters.map((c) => c.salesFg));
+  const asked = snap.cancelRequests.filter((c) => c.status === 'pending');
+  // Derniers événements : commandes et remises d'argent, les plus récentes d'abord (instantané local).
+  const events = [
+    ...snap.orders.map((o) => ({
+      at: o.occurredAt,
+      key: `o${o.id}`,
+      title: `Commande #${String(o.number)}`,
+      sub: `${plainName(o.waiterName)} · ${snap.counters.find((c) => c.id === o.counterId)?.name ?? ''}`,
+    })),
+    ...snap.transfers.map((t) => ({
+      at: t.declaredAt,
+      key: `t${t.id}`,
+      title:
+        t.status === 'to_review'
+          ? `Écart de remise · ${fgText(t.varianceFg ?? 0)}`
+          : t.status === 'declared'
+            ? `Remise en transit · ${fgText(t.amountDeclaredFg)}`
+            : `Remise reçue · ${fgText(t.amountReceivedFg ?? 0)}`,
+      sub: plainName(t.declaredByName),
+    })),
+    ...asked.map((c) => ({
+      at: c.requestedAt,
+      key: `c${c.id}`,
+      title: 'Annulation demandée',
+      sub: `${plainName(c.requestedByName)} · ${c.reason}`,
+    })),
+  ]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, 5);
   return (
     <div className="nx-stack">
-      <Banner tone="info" title="Synthèse provisoire">
-        La soirée n’est pas clôturée : ces chiffres évoluent jusqu’à la clôture (comptage de caisse
-        et de stock au Lot 3).
-      </Banner>
+      <div className="nx-synthgrid">
+        <Card
+          title={
+            <span className="nx-row" style={{ gap: 10 }}>
+              <Icon name="register" />
+              Ventes par comptoir
+            </span>
+          }
+        >
+          <ul className="nx-bars" data-summary="bars">
+            {sup.counters.map((c) => (
+              <li key={c.counterId}>
+                <span className="nx-bars__name">{c.name}</span>
+                <span className="nx-bars__track" aria-hidden="true">
+                  <span style={{ width: `${String(Math.round((c.salesFg / top) * 100))}%` }} />
+                </span>
+                <span className="nx-num nx-bars__value">{fgText(c.salesFg)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+        <Card
+          title={
+            <span className="nx-row" style={{ gap: 10 }}>
+              <Icon name="alert" />À examiner
+            </span>
+          }
+        >
+          <ul className="nx-watch" data-summary="review">
+            {sup.transfersToReview > 0 && (
+              <li>
+                <button type="button" className="nx-watch__item" onClick={() => onGo('money')}>
+                  <Icon name="alert" />
+                  <span>
+                    <strong>Écart de remise</strong>
+                    <span className="nx-subtle">
+                      {count(sup.transfersToReview, 'remise avec écart', 'remises avec écart')}
+                    </span>
+                  </span>
+                  <strong className="nx-amber nx-num">{fgText(sup.cashVarianceFg)}</strong>
+                  <Icon name="chevronRight" />
+                </button>
+              </li>
+            )}
+            {sup.inTransitFg > 0 && (
+              <li>
+                <button type="button" className="nx-watch__item" onClick={() => onGo('money')}>
+                  <Icon name="coins" />
+                  <span>
+                    <strong>En transit</strong>
+                    <span className="nx-subtle">Inclus dans le montant détenu</span>
+                  </span>
+                  <strong className="nx-num">{fgText(sup.inTransitFg)}</strong>
+                  <Icon name="chevronRight" />
+                </button>
+              </li>
+            )}
+            {asked.length > 0 && (
+              <li>
+                <button type="button" className="nx-watch__item" onClick={() => onGo('cancel')}>
+                  <Icon name="x" />
+                  <span>
+                    <strong>
+                      {count(asked.length, 'annulation demandée', 'annulations demandées')}
+                    </strong>
+                  </span>
+                  <Icon name="chevronRight" />
+                </button>
+              </li>
+            )}
+            {sup.transfersToReview === 0 && sup.inTransitFg === 0 && asked.length === 0 && (
+              <li className="nx-subtle">Rien à examiner.</li>
+            )}
+          </ul>
+        </Card>
+      </div>
+      <Card
+        title={
+          <span className="nx-row" style={{ gap: 10 }}>
+            <Icon name="clock" />
+            Derniers événements
+          </span>
+        }
+      >
+        {events.length === 0 ? (
+          <p className="nx-subtle">Aucun événement.</p>
+        ) : (
+          <ol className="nx-timeline" data-summary="events">
+            {events.map((e) => (
+              <li key={e.key}>
+                <span className="nx-num nx-timeline__at">{timeText(e.at)}</span>
+                <span>
+                  <strong>{e.title}</strong> <span className="nx-subtle">· {e.sub}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
+      <p className="nx-subtle">
+        Synthèse provisoire : la soirée n’est pas clôturée, ces chiffres évoluent jusqu’à la clôture
+        (comptage de caisse et de stock au Lot 3).
+      </p>
       <Card title="Par comptoir">
         {sup.counters.length === 0 ? (
           <p className="nx-subtle">Aucun comptoir.</p>

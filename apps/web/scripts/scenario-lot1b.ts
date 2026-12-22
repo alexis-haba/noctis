@@ -593,7 +593,7 @@ try {
 
   // Patronne : supervision des trois comptoirs.
   await nav(boss, '/supervision');
-  await boss.getByText('Suivi de la soirée').waitFor({ timeout: T });
+  await boss.getByText(/^(Suivi de la soirée|Synthèse de soirée)$/).waitFor({ timeout: T });
   await shot(
     boss,
     'L1B-12a-supervision-trois-comptoirs',

@@ -37,6 +37,10 @@
   --nx-coral: #fe605f;
   --nx-coral-bg: rgb(254 96 95 / 0.1);
   --nx-coral-line: rgb(254 96 95 / 0.4);
+  /* Or : VIP uniquement (D55) */
+  --nx-gold: #f4c45a;
+  --nx-gold-bg: rgb(244 196 90 / 0.1);
+  --nx-gold-line: rgb(244 196 90 / 0.45);
 
   /* Texte */
   --nx-text: #f8f7fc;
@@ -3588,4 +3592,790 @@ select.nx-input {
 }
 .nx-dsale__summary .nx-num {
   white-space: nowrap;
+}
+
+/* ------------------------------------------------- Nuit Indigo : coque (planches 01 et 02) */
+.nx-topbar__lead {
+  gap: var(--nx-s3);
+  min-width: 0;
+}
+.nx-topbar__tools {
+  gap: var(--nx-s2);
+  flex-wrap: nowrap;
+}
+.nx-topbar__ctx {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  min-height: 40px;
+  min-width: 0;
+  padding: 0 var(--nx-s2);
+  color: var(--nx-text);
+  font: inherit;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  border-radius: var(--nx-r-sm);
+}
+button.nx-topbar__ctx {
+  cursor: pointer;
+}
+button.nx-topbar__ctx:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+.nx-topbar__ctx-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nx-topbar__ctx > .nx-icon:first-child {
+  color: var(--nx-violet-300);
+}
+.nx-iconbtn {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--nx-touch);
+  height: var(--nx-touch);
+  color: var(--nx-text);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--nx-r-md);
+  cursor: pointer;
+}
+.nx-iconbtn:hover {
+  background: rgb(255 255 255 / 0.05);
+  border-color: var(--nx-line);
+}
+.nx-topbar__badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  font-size: var(--nx-fs-xs);
+  font-weight: 800;
+  color: #fff;
+  background: var(--nx-violet-500);
+  border-radius: 999px;
+}
+.nx-topbar__conn {
+  position: relative;
+  padding: 4px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.nx-topbar__rush {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  min-height: 44px;
+  padding: 0 var(--nx-s3);
+  color: var(--nx-text);
+  font: inherit;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--nx-line);
+  border-right: 1px solid var(--nx-line);
+  cursor: pointer;
+}
+.nx-switch {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--nx-midnight-700);
+  border: 1px solid var(--nx-line-strong);
+  transition: background 0.2s var(--nx-ease);
+}
+.nx-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--nx-text);
+  transition: transform 0.2s var(--nx-ease);
+}
+[aria-checked='true'] > .nx-switch {
+  background: linear-gradient(90deg, var(--nx-violet-600), #c026d3);
+  border-color: transparent;
+}
+[aria-checked='true'] > .nx-switch::after {
+  transform: translateX(20px);
+}
+.nx-topbar__clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: var(--nx-s3);
+  border-left: 1px solid var(--nx-line);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.nx-topbar__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nx-violet-200);
+  font-weight: 650;
+}
+@media (max-width: 899px) {
+  .nx-hide-phone {
+    display: none;
+  }
+  .nx-topbar {
+    min-height: 56px;
+    padding-left: var(--nx-s4);
+    padding-right: var(--nx-s3);
+  }
+  .nx-topbar__ctx {
+    font-size: var(--nx-fs-sm);
+    border-left: 1px solid var(--nx-line);
+    border-radius: 0;
+    padding-left: var(--nx-s3);
+  }
+}
+
+/* Menu latéral : libellés, compteurs, profil */
+.nx-sidebar__label {
+  flex: 1;
+  min-width: 0;
+}
+.nx-sidebar__count {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  display: grid;
+  place-items: center;
+  font-size: var(--nx-fs-xs);
+  font-weight: 800;
+  color: #fff;
+  background: var(--nx-violet-600);
+  border-radius: 999px;
+}
+.nx-sidebar__me {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  width: 100%;
+  padding: var(--nx-s2);
+  color: var(--nx-text);
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--nx-r-md);
+  cursor: pointer;
+}
+.nx-sidebar__me:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+.nx-sidebar__me > .nx-icon {
+  margin-left: auto;
+  color: var(--nx-text-subtle);
+}
+
+/* Bandeau d'ambiance : photo Nuit Indigo, établissement en or, soirée, état du service */
+.nx-hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--nx-s4);
+  min-height: 150px;
+  padding: var(--nx-s5) var(--nx-s6);
+  overflow: hidden;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background:
+    linear-gradient(90deg, rgb(8 6 16 / 0.92) 0%, rgb(8 6 16 / 0.55) 38%, rgb(8 6 16 / 0.15) 70%),
+    linear-gradient(0deg, rgb(8 6 16 / 0.65), transparent 55%),
+    url('/auth-indigo-1400.webp') center 38% / cover no-repeat,
+    linear-gradient(120deg, #2a1259, #120a24 60%, #3a0f3f);
+}
+.nx-hero__text {
+  display: grid;
+  gap: 2px;
+  padding-left: var(--nx-s4);
+  border-left: 3px solid var(--nx-gold);
+  min-width: 0;
+}
+.nx-hero__club {
+  color: var(--nx-gold);
+  font-size: var(--nx-fs-sm);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.nx-hero__title {
+  font-size: clamp(1.6rem, 3.2vw, 2.6rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+}
+.nx-hero__state {
+  color: var(--nx-text-muted);
+  font-weight: 600;
+}
+.nx-hero__state[data-live] {
+  color: var(--nx-text);
+}
+.nx-hero__action {
+  flex: none;
+}
+@media (max-width: 899px) {
+  .nx-hero {
+    min-height: 96px;
+    padding: var(--nx-s3) var(--nx-s4);
+    border-radius: var(--nx-r-md);
+    background:
+      linear-gradient(90deg, rgb(8 6 16 / 0.9) 0%, rgb(8 6 16 / 0.35) 60%, rgb(8 6 16 / 0.1)),
+      url('/auth-indigo-800.webp') center 40% / cover no-repeat,
+      linear-gradient(120deg, #2a1259, #120a24 60%, #3a0f3f);
+  }
+  .nx-hero__text {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .nx-hero__club {
+    font-size: var(--nx-fs-xs);
+  }
+  .nx-hero__state {
+    font-size: var(--nx-fs-sm);
+  }
+  .nx-hero__action {
+    display: none;
+  }
+}
+
+/* Nuit Indigo : comptoir (planche 01) */
+.nx-counter-head {
+  justify-content: space-between;
+  align-items: center;
+}
+@media (min-width: 900px) {
+  .nx-stats--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.nx-qboard__side {
+  display: grid;
+  gap: var(--nx-s4);
+  align-content: start;
+}
+.nx-qcard:not([data-open]) {
+  gap: var(--nx-s2);
+  padding: var(--nx-s3) var(--nx-s4);
+}
+.nx-qcard__amount {
+  margin-left: auto;
+  font-weight: 800;
+}
+.nx-qcard__toggle {
+  margin-left: auto;
+}
+.nx-qcard__amount + .nx-qcard__toggle {
+  margin-left: 0;
+}
+.nx-place[data-vip] {
+  border-color: var(--nx-gold-line);
+  background: var(--nx-gold-bg);
+  color: var(--nx-gold);
+}
+.nx-qcol[data-col='watch'] .nx-qcol__title svg {
+  color: var(--nx-gold);
+}
+.nx-watch {
+  display: grid;
+  gap: var(--nx-s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-watch__item {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--nx-s2) var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-800);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.nx-watch__item {
+  cursor: pointer;
+}
+.nx-watch__item > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.nx-watch__item[data-out] {
+  border-color: var(--nx-coral-line);
+}
+.nx-amber {
+  color: var(--nx-amber);
+}
+.nx-coral {
+  color: var(--nx-coral);
+}
+.nx-badge[data-tone='vip'] {
+  border-color: var(--nx-gold-line);
+  background: var(--nx-gold-bg);
+  color: var(--nx-gold);
+}
+
+/* Nuit Indigo : accueil serveur (planche 02) */
+.nx-userrow {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  padding-bottom: var(--nx-s3);
+  border-bottom: 1px solid var(--nx-line);
+}
+.nx-userrow__name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--nx-fs-lg);
+  font-weight: 700;
+}
+.nx-section-title {
+  margin: 0;
+  font-size: var(--nx-fs-xl);
+  font-weight: 800;
+}
+.nx-tablecards {
+  display: grid;
+  gap: var(--nx-s3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.nx-tablecard {
+  display: grid;
+  gap: var(--nx-s2);
+  padding: var(--nx-s4);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-midnight-850);
+}
+.nx-tablecard[data-vip] {
+  border: 2px solid var(--nx-gold);
+  box-shadow: 0 0 18px rgb(244 196 90 / 0.18);
+}
+.nx-tablecard__head {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  padding-bottom: var(--nx-s2);
+  border-bottom: 1px solid var(--nx-line);
+}
+.nx-tablecard__label {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+.nx-tablecard__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--nx-gold-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-gold-bg);
+  color: var(--nx-gold);
+  font-size: var(--nx-fs-sm);
+  font-weight: 700;
+}
+.nx-tablecard__tab {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  min-height: 56px;
+  padding: var(--nx-s2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--nx-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.nx-tablecard__tab > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.nx-tablecard__other .nx-listitem {
+  padding-inline: 0;
+}
+.nx-freetables {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-s2);
+}
+button.nx-place {
+  min-height: 40px;
+  cursor: pointer;
+  font: inherit;
+}
+/* Téléphone : point d'état seul dans la barre (le libellé reste lu), nom du club sur deux lignes au besoin. */
+@media (max-width: 899px) {
+  .nx-topbar__conn .nx-conn {
+    gap: 0;
+    padding: 10px;
+    font-size: 0;
+  }
+  .nx-topbar__ctx-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    line-height: 1.2;
+  }
+}
+.nx-orderhead {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+}
+.nx-orderhead .nx-title {
+  margin: 0;
+}
+.nx-placebar {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  margin: 0;
+  padding: var(--nx-s3) var(--nx-s4);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-850);
+  font-size: var(--nx-fs-lg);
+  font-weight: 700;
+}
+.nx-placebar[data-vip] {
+  border-color: var(--nx-gold-line);
+}
+.nx-placebar[data-vip] > .nx-icon {
+  color: var(--nx-gold);
+}
+/* Téléphone (planche 02) : nom et prix sur toute la largeur, quantité dessous ; aucun nom coupé. */
+@media (max-width: 520px) {
+  .nx-product,
+  .nx-product:has(> .nx-favstar) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: var(--nx-s3);
+    row-gap: var(--nx-s2);
+  }
+  .nx-product__id {
+    grid-column: 1 / -1;
+  }
+  .nx-product > .nx-stepper {
+    grid-column: 3;
+  }
+  .nx-orderhead .nx-title {
+    font-size: var(--nx-fs-2xl, 1.6rem);
+  }
+}
+.nx-tabrow {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  min-height: 56px;
+  font-weight: 700;
+}
+@media (min-width: 900px) {
+  .nx-userrow .nx-conn {
+    display: none;
+  }
+}
+
+/* Nuit Indigo : synthèse de soirée (planche 11) */
+.nx-synthhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-s3);
+}
+.nx-synthhead .nx-title {
+  margin: 0;
+}
+.nx-synthhead__when {
+  padding-left: var(--nx-s3);
+  border-left: 1px solid var(--nx-line);
+}
+.nx-synthgrid {
+  display: grid;
+  gap: var(--nx-s4);
+}
+@media (min-width: 1100px) {
+  .nx-synthgrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.nx-bars {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-bars li {
+  display: grid;
+  grid-template-columns: minmax(80px, 0.8fr) minmax(60px, 1.2fr) auto;
+  align-items: center;
+  gap: var(--nx-s3);
+  min-height: 56px;
+  border-bottom: 1px solid var(--nx-line);
+}
+.nx-bars li:last-child {
+  border-bottom: 0;
+}
+.nx-bars__name {
+  font-weight: 800;
+}
+.nx-bars__track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--nx-midnight-700);
+  overflow: hidden;
+}
+.nx-bars__track > span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--nx-violet-500, #9747fc), var(--nx-violet-400));
+}
+.nx-bars__value {
+  font-weight: 800;
+}
+.nx-timeline {
+  display: grid;
+  margin: 0;
+  padding: 0 0 0 var(--nx-s4);
+  list-style: none;
+  border-left: 2px solid var(--nx-violet-400);
+}
+.nx-timeline li {
+  position: relative;
+  display: flex;
+  gap: var(--nx-s4);
+  padding: var(--nx-s3) 0;
+  border-bottom: 1px solid var(--nx-line);
+}
+.nx-timeline li:last-child {
+  border-bottom: 0;
+}
+.nx-timeline li::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--nx-s4) - 6px);
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--nx-violet-400);
+}
+.nx-timeline__at {
+  flex: none;
+  color: var(--nx-text-muted);
+}
+
+/* Nuit Indigo : plateforme, établissements (planche 12) */
+.nx-split {
+  display: grid;
+  gap: var(--nx-s4);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  .nx-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.nx-clublist {
+  display: grid;
+  gap: var(--nx-s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-clubrow {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--nx-s2) var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-800);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.nx-clubrow[aria-current] {
+  border-color: var(--nx-violet-400);
+  box-shadow: var(--nx-glow);
+}
+.nx-clubrow__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-700);
+  color: var(--nx-violet-300);
+}
+.nx-clubrow__name {
+  flex: 1;
+  min-width: 8ch;
+  font-size: var(--nx-fs-lg);
+}
+.nx-kv--boxed {
+  padding: var(--nx-s3) var(--nx-s4);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-800);
+}
+.nx-lockline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nx-s3);
+  min-height: 72px;
+  padding: var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-midnight-850);
+  font-size: var(--nx-fs-lg);
+  font-weight: 800;
+}
+.nx-lockline > .nx-icon {
+  color: var(--nx-violet-300);
+}
+/* Téléphone : quatre indicateurs en deux colonnes compactes (planches 01 et 11). */
+@media (max-width: 899px) {
+  .nx-stats--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--nx-s2);
+  }
+  .nx-stats--4 .nx-stat {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--nx-s2);
+    padding: var(--nx-s3);
+  }
+  .nx-stats--4 .nx-stat__icon {
+    width: 36px;
+    height: 36px;
+  }
+  .nx-stats--4 .nx-stat__value {
+    font-size: 1.1rem;
+  }
+}
+@media (min-width: 900px) {
+  .nx-show-phone {
+    display: none;
+  }
+}
+
+/* Plateforme : catégories (D70) et pays (D71) */
+.nx-catlist {
+  display: grid;
+  gap: var(--nx-s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-catlist li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-s3);
+  min-height: 56px;
+  padding: var(--nx-s2) var(--nx-s3);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-800);
+}
+.nx-catlist li[data-off] {
+  opacity: 0.7;
+}
+.nx-catlist__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-s2);
+  margin-left: auto;
+}
+.nx-markets {
+  display: grid;
+  gap: var(--nx-s3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+.nx-market {
+  display: grid;
+  gap: var(--nx-s3);
+  align-content: start;
+  padding: var(--nx-s4);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-midnight-800);
+}
+.nx-market[data-active] {
+  border-color: var(--nx-violet-400);
+}
+.nx-market__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-s2);
+}
+.nx-grid2 {
+  display: grid;
+  gap: var(--nx-s3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+.nx-tariffs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--nx-fs-sm);
+}
+.nx-tariffs caption {
+  margin-bottom: var(--nx-s2);
+  color: var(--nx-text-muted);
+  text-align: left;
+}
+.nx-tariffs th,
+.nx-tariffs td {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--nx-line);
+  text-align: left;
+}
+.nx-tariffs__input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-sm);
+  background: var(--nx-midnight-850);
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }

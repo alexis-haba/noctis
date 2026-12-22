@@ -16,7 +16,7 @@ import {
   TextField,
   useToast,
 } from '@noctis/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { uuidv7 } from '../lib/device.ts';
 import { fgText, plainName, useService } from '../lib/service.tsx';
 import { lineAmount, qtyFacts, tableOf, tabPlace } from '../lib/view.ts';
@@ -47,13 +47,20 @@ const rushKey = (memberId: string) => `noctis.rush.${memberId}`;
 
 /** Préférence par appareil et par utilisateur ; aucune règle métier n'en dépend. */
 export function useRush(memberId: string): [boolean, (v: boolean) => void] {
-  const [on, setOn] = useState(() => {
+  const read = () => {
     try {
       return localStorage.getItem(rushKey(memberId)) === '1';
     } catch {
       return false;
     }
-  });
+  };
+  const [on, setOn] = useState(read);
+  // Une seule préférence, partagée entre la barre supérieure et l'écran du comptoir.
+  useEffect(() => {
+    const sync = () => setOn(read());
+    window.addEventListener('nx-rush', sync);
+    return () => window.removeEventListener('nx-rush', sync);
+  }, [memberId]);
   const set = (v: boolean) => {
     setOn(v);
     try {
@@ -62,6 +69,7 @@ export function useRush(memberId: string): [boolean, (v: boolean) => void] {
     } catch {
       /* stockage indisponible : préférence non retenue */
     }
+    window.dispatchEvent(new Event('nx-rush'));
   };
   return [on, set];
 }
@@ -621,25 +629,40 @@ export function QueueCard({
   order,
   lines,
   now,
+  expanded = true,
+  onToggle,
 }: {
   order: ServiceOrder;
   lines: ServiceLine[];
   now: number;
+  /** Replié : numéro, place, serveur, montant et délai ; les actions restent à un geste. */
+  expanded?: boolean;
+  onToggle?: () => void;
 }) {
   const svc = useService();
   const snap = svc.snap as ServiceSnapshot;
   const tab = snap.tabs.find((t) => t.id === order.tabId);
   const table = tableOf(snap, tab?.tableId ?? null);
   const shown = lines.filter((l) => l.status !== 'cancelled' && l.status !== 'refused');
+  const total = lines.reduce((a, l) => a + lineAmount(l), 0);
+  const pending = lines.some((l) => l.status === 'pending');
   return (
-    <article className="nx-qcard" data-late={ageMin(order.occurredAt, now) >= 10 || undefined}>
+    <article
+      className="nx-qcard"
+      data-late={ageMin(order.occurredAt, now) >= 10 || undefined}
+      data-open={expanded || undefined}
+    >
       <header className="nx-qcard__head">
         <span className="nx-qcard__num">#{order.number}</span>
         <span className="nx-place" data-vip={table?.vipSectionId ? true : undefined}>
           {table?.vipSectionId && <Icon name="crown" size={14} />}
           {order.kind === 'direct' ? 'Client debout' : tab ? tabPlace(snap, tab) : '—'}
         </span>
-        <AgePill at={order.occurredAt} now={now} />
+        {pending ? (
+          <AgePill at={order.occurredAt} now={now} />
+        ) : (
+          <span className="nx-num nx-qcard__amount">{fgText(total)}</span>
+        )}
       </header>
       <div className="nx-qcard__who">
         <Avatar name={plainName(order.waiterName)} />
@@ -649,23 +672,41 @@ export function QueueCard({
             Hors ligne
           </Badge>
         )}
+        {!expanded && pending && <span className="nx-num nx-qcard__amount">{fgText(total)}</span>}
+        {onToggle && (
+          <button
+            type="button"
+            className="nx-iconbtn nx-qcard__toggle"
+            aria-expanded={expanded}
+            aria-label={
+              expanded ? `Replier #${String(order.number)}` : `Déplier #${String(order.number)}`
+            }
+            onClick={onToggle}
+          >
+            <Icon name={expanded ? 'chevronUp' : 'chevronDown'} />
+          </button>
+        )}
       </div>
-      <ul className="nx-qcard__lines">
-        {shown.map((l) => (
-          <li key={l.lineId}>
-            <span>
-              {String(openQty(l))} × {l.name}
-              <QtyFacts line={l} />
-            </span>
-            <span className="nx-num">{fgText(lineAmount(l))}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="nx-qcard__total">
-        <span>Total</span>
-        <span className="nx-num">{fgText(lines.reduce((a, l) => a + lineAmount(l), 0))}</span>
-      </div>
-      <OrderActions order={order} lines={lines} compact />
+      {expanded && (
+        <>
+          <ul className="nx-qcard__lines">
+            {shown.map((l) => (
+              <li key={l.lineId}>
+                <span>
+                  {String(openQty(l))} × {l.name}
+                  <QtyFacts line={l} />
+                </span>
+                <span className="nx-num">{fgText(lineAmount(l))}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="nx-qcard__total">
+            <span>Total</span>
+            <span className="nx-num">{fgText(total)}</span>
+          </div>
+        </>
+      )}
+      {(expanded || !pending) && <OrderActions order={order} lines={lines} compact />}
     </article>
   );
 }
@@ -675,15 +716,23 @@ export function RushBoard({
   toDeliver,
   cancels,
   onCancel,
+  watch,
+  collapse = false,
 }: {
   newOrders: { o: ServiceOrder; lines: ServiceLine[] }[];
   toDeliver: { o: ServiceOrder; lines: ServiceLine[] }[];
   cancels: { o: ServiceOrder; lines: ServiceLine[] }[];
   onCancel: (orderId: string) => void;
+  /** Planche 01 : colonne « À surveiller » sous les annulations (grand écran). */
+  watch?: ReactNode;
+  /** Hors Rush (planche 01) : seule la plus ancienne nouvelle est dépliée. En Rush, tout reste à un geste. */
+  collapse?: boolean;
 }) {
   const now = useNow();
   const narrow = useMedia('(max-width: 1099px)');
-  const [tab, setTab] = useState<'new' | 'deliver' | 'cancel'>('new');
+  const [tab, setTab] = useState<'new' | 'deliver' | 'cancel' | 'watch'>('new');
+  // Planche 01 : la plus ancienne commande nouvelle est dépliée ; les suivantes se déplient d'un geste.
+  const [open, setOpen] = useState<string | null>(null);
   const byAge = (a: { o: ServiceOrder }, b: { o: ServiceOrder }) =>
     Date.parse(a.o.occurredAt) - Date.parse(b.o.occurredAt);
   // Alerte visuelle (et vibration si le téléphone le permet) à l'arrivée d'une nouvelle commande.
@@ -721,7 +770,7 @@ export function RushBoard({
       {items.length === 0 ? (
         <p className="nx-subtle">{empty}</p>
       ) : (
-        [...items].sort(byAge).map(({ o, lines }) =>
+        [...items].sort(byAge).map(({ o, lines }, i) =>
           key === 'cancel' ? (
             <article key={o.id} className="nx-qcard">
               <header className="nx-qcard__head">
@@ -737,7 +786,17 @@ export function RushBoard({
               </Button>
             </article>
           ) : (
-            <QueueCard key={o.id} order={o} lines={lines} now={now} />
+            <QueueCard
+              key={o.id}
+              order={o}
+              lines={lines}
+              now={now}
+              expanded={
+                !collapse ||
+                (key === 'deliver' ? open === o.id : open === null ? i === 0 : open === o.id)
+              }
+              {...(collapse ? { onToggle: () => setOpen((x) => (x === o.id ? null : o.id)) } : {})}
+            />
           ),
         )
       )}
@@ -748,6 +807,14 @@ export function RushBoard({
     deliver: () => col('deliver', 'À remettre', toDeliver, 'Rien à remettre.'),
     cancel: () => col('cancel', 'Annulations', cancels, 'Aucune demande.'),
   };
+  const watchCol = watch && (
+    <section className="nx-qcol" data-col="watch" aria-label="À surveiller">
+      <h2 className="nx-qcol__title">
+        <Icon name="eye" />À surveiller
+      </h2>
+      {watch}
+    </section>
+  );
   if (narrow)
     // Téléphone : une file à la fois, onglets à compteur ; les colonnes simultanées restent au grand écran.
     return (
@@ -765,16 +832,20 @@ export function RushBoard({
               count: cancels.length,
               alert: cancels.length > 0,
             },
+            ...(watch ? [{ value: 'watch' as const, label: 'À surveiller' }] : []),
           ]}
         />
-        {cols[tab]()}
+        {tab === 'watch' ? watchCol : cols[tab]()}
       </div>
     );
   return (
     <div className="nx-qboard">
       {cols.new()}
       {cols.deliver()}
-      {cols.cancel()}
+      <div className="nx-qboard__side">
+        {cols.cancel()}
+        {watchCol}
+      </div>
     </div>
   );
 }

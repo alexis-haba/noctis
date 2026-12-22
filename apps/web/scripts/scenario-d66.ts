@@ -115,6 +115,11 @@ try {
   if (admin.url().includes('remplacer-session'))
     await admin.getByRole('button', { name: 'Remplacer la session' }).click();
   await k.at(admin, '/plateforme');
+  // Planche 12 : le catalogue central a sa propre entrée du menu plateforme.
+  await admin.evaluate(() => {
+    location.hash = '/plateforme/catalogue';
+  });
+  await k.at(admin, '/plateforme/catalogue');
   const lib = admin.locator('[data-platform-library]');
   await lib.waitFor({ timeout: T });
   await admin.getByRole('button', { name: 'Nouvelle fiche' }).click();

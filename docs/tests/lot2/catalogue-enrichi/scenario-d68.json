@@ -1,8 +1,8 @@
 {
-  "when": "2026-12-22T13:24:30.965Z",
+  "when": "2026-12-22T14:08:34.249Z",
   "ok": true,
   "steps": [
-    "✔ 1. Bibliothèque de départ (marché guinéen) : 53 fiches",
+    "✔ 1. Bibliothèque de départ (marché guinéen) : 55 fiches",
     "✔ 1. Trois produits ajoutés en une opération",
     "✔ 1. Deux prix fixés par l’établissement ; le troisième reste « Sans prix »",
     "✔ 2. Produit local lié à la fiche commune, sans doublon",

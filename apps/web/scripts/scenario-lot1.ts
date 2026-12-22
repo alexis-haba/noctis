@@ -509,7 +509,7 @@ try {
 
   // Supervision et salle : patron (grand écran puis téléphone), gérant principal au format téléphone.
   await nav(boss, '/supervision');
-  await boss.getByText('Suivi de la soirée').waitFor({ timeout: T });
+  await boss.getByText(/^(Suivi de la soirée|Synthèse de soirée)$/).waitFor({ timeout: T });
   await shot(boss, 'L1-13a-supervision-grand-ecran', 'Patron : supervision (maquette 064)');
   await boss.getByRole('tab', { name: 'Serveurs' }).click();
   await shot(boss, 'L1-13b-supervision-serveurs', 'Patron : argent détenu par serveur');
@@ -522,7 +522,7 @@ try {
   await shot(boss, 'L1-14b-configuration-tables', 'Configuration des espaces et tables (D46)');
   await boss.setViewportSize({ width: 412, height: 915 });
   await nav(boss, '/supervision');
-  await boss.getByText('Suivi de la soirée').waitFor({ timeout: T });
+  await boss.getByText(/^(Suivi de la soirée|Synthèse de soirée)$/).waitFor({ timeout: T });
   await shot(boss, 'L1-15a-patron-telephone', 'Patron : supervision au format téléphone');
   await gp.setViewportSize({ width: 412, height: 915 });
   await nav(gp, '/comptoir?f=all');

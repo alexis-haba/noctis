@@ -317,10 +317,10 @@ try {
   await gp.setViewportSize({ width: 390, height: 844 });
   await nav(gp, '/comptoir?f=deliver');
   await shot(gp, 'C4-01-rush-desactive-390', 'Comptoir, mode Rush désactivé (téléphone)');
-  await gp.getByRole('button', { name: 'Mode Rush' }).click();
+  await gp.getByRole('switch', { name: 'Mode Rush' }).click();
   await gp.locator('.nx-qboard').waitFor({ timeout: T });
   await shot(gp, 'C4-02-rush-active-390', 'Comptoir, mode Rush activé (téléphone)');
-  await gp.getByRole('button', { name: 'Mode Rush' }).click();
+  await gp.getByRole('switch', { name: 'Mode Rush' }).click();
 } catch (e) {
   await k.failure();
   await app.end();

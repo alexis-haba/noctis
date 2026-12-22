@@ -23,6 +23,7 @@ import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
 import type { LibraryItem } from './catalog-library.tsx';
 import { ProductThumb } from './product-thumb.tsx';
+import { CategoryOptions, useCategories } from './platform-markets.tsx';
 
 type Unit = LibraryItem['stockUnit'];
 interface Draft {
@@ -69,6 +70,7 @@ export function LibraryCard() {
   const [items, setItems] = useState<LibraryItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const categories = useCategories();
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [gap, setGap] = useState<'all' | 'noImage' | 'noBarcode'>('all');
@@ -345,8 +347,10 @@ export function LibraryCard() {
             <TextField
               label="Catégorie"
               value={draft.category}
+              list="nx-central-categories"
               onValue={(v) => setDraft({ ...draft, category: v.slice(0, 40) })}
             />
+            <CategoryOptions id="nx-central-categories" list={categories.list} />
             <Segmented
               label="Unité de stock"
               value={draft.stockUnit}

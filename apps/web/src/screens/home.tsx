@@ -9,11 +9,9 @@ import {
   Card,
   CodeField,
   ConfirmDialog,
-  ConnectionPill,
   EmptyState,
   Icon,
   ListItem,
-  Logo,
   Sidebar,
   Skeleton,
   StatusBadge,
@@ -35,50 +33,89 @@ import { useMaintenance } from '../lib/maintenance.ts';
 import { MaintenanceBanner, SubscriptionBanner } from './access.tsx';
 import { ApprovalsBanner } from './approvals.tsx';
 import { MaintenanceCard } from './platform-maintenance.tsx';
+import { CategoriesCard, MarketsCard } from './platform-markets.tsx';
+import { HeroBanner, TopBar } from './shell.tsx';
 import { CatalogProposalsCard, CatalogSourcesCard, LibraryCard } from './platform-library.tsx';
 import { count, firstName, greeting, plainName } from '../lib/text.ts';
 
-/** Navigation selon le rôle (D47) : téléphone du serveur, comptoir du gérant, supervision du patron. */
-function navFor(role: string | null): { service: NavEntry[]; phone: NavEntry[] } {
+type NavGroup = { title: string; items: NavEntry[] };
+
+/**
+ * Navigation selon le rôle (D47), groupée comme la planche Nuit Indigo 01 (Exploitation, Équipe, Autres) ;
+ * seules les fonctions existantes y figurent. Téléphone : quatre entrées au pouce (planche 02).
+ */
+function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } {
   const home: NavEntry = { href: '#/accueil', label: 'Accueil', icon: 'home' };
+  const board: NavEntry = { href: '#/accueil', label: 'Tableau de bord', icon: 'home' };
   const orders: NavEntry = { href: '#/commandes', label: 'Commandes', icon: 'cart' };
   const money: NavEntry = { href: '#/argent', label: 'Argent', icon: 'wallet' };
-  const counter: NavEntry = { href: '#/comptoir', label: 'Comptoir', icon: 'register' };
+  const counter: NavEntry = { href: '#/comptoir', label: 'Mon comptoir', icon: 'register' };
+  const counterShort: NavEntry = { ...counter, label: 'Comptoir' };
   const sup: NavEntry = { href: '#/supervision', label: 'Supervision', icon: 'grid' };
-  const floor: NavEntry = { href: '#/salle', label: 'Salle', icon: 'table' };
+  const synth: NavEntry = { ...sup, label: 'Synthèse' };
+  const floor: NavEntry = { href: '#/salle', label: 'Espaces et tables', icon: 'table' };
+  const floorShort: NavEntry = { ...floor, label: 'Salle' };
   const settings: NavEntry = { href: '#/reglages', label: 'Réglages', icon: 'settings' };
   const team: NavEntry = { href: '#/equipe', label: 'Équipe', icon: 'users' };
   const sends: NavEntry = { href: '#/envois', label: 'Envois', icon: 'cloudUp' };
   const account: NavEntry = { href: '#/compte', label: 'Compte', icon: 'user' };
   const accords: NavEntry = { href: '#/accords', label: 'Accords', icon: 'shieldCheck' };
+  const others = (extra: NavEntry[] = []): NavGroup => ({
+    title: 'Autres',
+    items: [...extra, sends, account],
+  });
   switch (role) {
     case 'waiter':
       return {
-        service: [home, orders, money, floor],
-        phone: [home, orders, money, sends, account],
+        groups: [{ title: 'Service', items: [home, orders, money, floor] }, others()],
+        phone: [home, orders, money, account],
       };
     case 'manager':
       return {
-        service: [home, counter, floor, accords, settings],
-        phone: [home, counter, floor, sends, account],
+        groups: [
+          { title: 'Exploitation', items: [board, counter, floor] },
+          { title: 'Équipe', items: [accords] },
+          others([settings]),
+        ],
+        phone: [home, counterShort, floorShort, accords, account],
       };
     case 'head_manager':
       return {
-        service: [home, counter, sup, floor, accords, team, settings],
-        phone: [counter, sup, floor, sends, account],
+        groups: [
+          { title: 'Exploitation', items: [board, counter, floor, sup] },
+          { title: 'Équipe', items: [team, accords] },
+          others([settings]),
+        ],
+        phone: [counterShort, sup, floorShort, accords, account],
       };
     case 'owner':
     case 'partner':
       return {
-        service: [home, sup, floor, accords, team, settings],
-        phone: [home, sup, accords, sends, account],
+        groups: [
+          { title: 'Exploitation', items: [board, synth, floor] },
+          { title: 'Équipe', items: [team, accords] },
+          others([settings]),
+        ],
+        phone: [home, synth, accords, account],
       };
     default:
-      return { service: [home], phone: [home, sends, account] };
+      return { groups: [others()], phone: [home, sends, account] };
   }
 }
 
-export function AppShell({ children, title }: { children: ReactNode; title: string }) {
+export function AppShell({
+  children,
+  title,
+  hero,
+  rush = false,
+}: {
+  children: ReactNode;
+  title: string;
+  /** Bandeau d'ambiance (planches 01 et 02) ; un nœud = action principale à droite du bandeau. */
+  hero?: ReactNode;
+  /** Interrupteur du mode Rush dans la barre supérieure (comptoir). */
+  rush?: boolean;
+}) {
   const s = useSession();
   const online = useOnline();
   const maintenance = useMaintenance().active !== null;
@@ -99,24 +136,16 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
         ? { ...e, count: deciding }
         : e;
   const plan = navFor(s.platform ? null : role);
-  plan.service = plan.service.map(counted);
-  const tools: NavEntry[] = (
-    [
-      { href: '#/envois', label: 'Envois', icon: 'cloudUp' },
-      { href: '#/compte', label: 'Compte', icon: 'user' },
-      // Le catalogue de composants n'apparaît dans aucun espace utilisateur (y compris les démos).
-    ] satisfies NavEntry[]
-  ).map(counted);
   const platform: NavEntry[] = [
-    { href: '#/plateforme', label: 'Plateforme', icon: 'shield' },
+    { href: '#/plateforme', label: 'Établissements', icon: 'building' },
+    { href: '#/plateforme/catalogue', label: 'Catalogue', icon: 'bottle' },
+    { href: '#/plateforme/pays', label: 'Pays', icon: 'building' },
+    { href: '#/plateforme/securite', label: 'Sécurité', icon: 'shield' },
     { href: '#/compte', label: 'Compte', icon: 'user' },
   ];
   const groups = s.platform
     ? [{ title: 'Plateforme', items: platform }]
-    : [
-        { title: sync.scope?.clubName ?? 'Service', items: plan.service },
-        { title: 'Espace', items: tools },
-      ];
+    : plan.groups.map((g) => ({ ...g, items: g.items.map(counted) }));
   const nav = s.platform ? platform : plan.phone.map(counted);
   return (
     <div className="nx-shell">
@@ -124,35 +153,29 @@ export function AppShell({ children, title }: { children: ReactNode; title: stri
         groups={groups}
         current={current}
         footer={
-          <div className="nx-row" style={{ gap: 12 }}>
+          <button type="button" className="nx-sidebar__me" onClick={() => go('/compte')}>
             <Avatar name={plainName(name)} />
-            <div className="nx-sidebar__who">
+            <span className="nx-sidebar__who">
               <strong title={plainName(name)}>{plainName(name)}</strong>
               <span className="nx-subtle" title={s.roleLine()}>
                 {s.roleLine()}
               </span>
-            </div>
-          </div>
+            </span>
+            <Icon name="chevronRight" />
+          </button>
         }
       />
       <div className="nx-main">
-        <header className="nx-topbar">
-          <span className="nx-row" style={{ gap: 14 }}>
-            <span className="nx-hide-desktop">
-              <Logo size={16} variant="mark" />
-            </span>
-            <strong className="nx-h2">{title}</strong>
-          </span>
-          <span className="nx-row" style={{ gap: 14 }}>
-            {s.tokens?.sessionKind === 'borrowed' && (
-              <Badge tone="violet" icon="smartphone">
-                Emprunté
-              </Badge>
-            )}
-            <ConnectionPill online={online && !s.offline} />
-          </span>
-        </header>
+        <TopBar title={s.platform ? 'Plateforme NOCTIS' : title} rush={rush} />
         <main className="nx-page nx-page--wide nx-screen" data-dir={dir} key={path}>
+          {hero && !s.platform && <HeroBanner action={hero === true ? undefined : hero} />}
+          {hero && s.platform && (
+            <HeroBanner
+              eyebrow="Plateforme NOCTIS"
+              title={title}
+              state="Double authentification active"
+            />
+          )}
           {(s.offline || !online) && !maintenance && (
             <Banner tone="offline" title="Hors ligne" icon="cloudOff">
               Vos saisies restent sur ce téléphone et partiront au retour du réseau.
@@ -639,43 +662,68 @@ export function PlatformScreen() {
     approvalCodeMinutes: 'Code d’accord (min)',
     confirmationMinutes: 'Confirmation liée à l’opération (min)',
   };
+  // Planche 12 : une section par entrée du menu ; le menu suit la route réelle.
+  const { path } = useRoute();
+  const section =
+    path === '/plateforme/catalogue'
+      ? 'catalogue'
+      : path === '/plateforme/securite'
+        ? 'securite'
+        : path === '/plateforme/pays'
+          ? 'pays'
+          : 'clubs';
+  const title = {
+    clubs: 'Établissements',
+    catalogue: 'Catalogue central',
+    pays: 'Configuration par pays',
+    securite: 'Sécurité',
+  }[section];
   return (
-    <AppShell title="Plateforme">
-      <header className="nx-stack nx-stack--sm">
-        <span className="nx-eyebrow">Super Admin · double authentification active</span>
-        <h1 className="nx-title">Espace plateforme</h1>
-      </header>
-      <Card
-        title="Paramètres de sécurité en vigueur (D35)"
-        action={<Badge tone="confirmed">Confirmé</Badge>}
-      >
-        {error ? (
-          <Banner tone="error" title="Lecture impossible">
-            {error}
-          </Banner>
-        ) : !policy ? (
-          <div className="nx-stack">
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </div>
-        ) : (
-          <dl className="nx-kv">
-            {Object.entries(labels).map(([k, l]) => (
-              <Fragment key={k}>
-                <dt>{l}</dt>
-                <dd className="nx-num">{policy[k] ?? '—'}</dd>
-              </Fragment>
-            ))}
-          </dl>
-        )}
-      </Card>
-      {policy && <ClubsCard />}
-      {policy && <CreateClubCard />}
-      {policy && <MaintenanceCard />}
-      {policy && <LibraryCard />}
-      {policy && <CatalogProposalsCard />}
-      {policy && <CatalogSourcesCard />}
+    <AppShell title={title} hero>
+      {!policy && !error && (
+        <div className="nx-stack">
+          <Skeleton />
+          <Skeleton />
+        </div>
+      )}
+      {error && (
+        <Banner tone="error" title="Lecture impossible">
+          {error}
+        </Banner>
+      )}
+      {policy && section === 'clubs' && (
+        <>
+          <ClubsCard />
+          <CreateClubCard />
+        </>
+      )}
+      {policy && section === 'catalogue' && (
+        <>
+          <LibraryCard />
+          <CategoriesCard />
+          <CatalogProposalsCard />
+          <CatalogSourcesCard />
+        </>
+      )}
+      {policy && section === 'pays' && <MarketsCard />}
+      {policy && section === 'securite' && (
+        <>
+          <Card
+            title="Paramètres de sécurité en vigueur (D35)"
+            action={<Badge tone="confirmed">Confirmé</Badge>}
+          >
+            <dl className="nx-kv">
+              {Object.entries(labels).map(([k, l]) => (
+                <Fragment key={k}>
+                  <dt>{l}</dt>
+                  <dd className="nx-num">{policy[k] ?? '—'}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </Card>
+          <MaintenanceCard />
+        </>
+      )}
     </AppShell>
   );
 }

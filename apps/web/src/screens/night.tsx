@@ -8,7 +8,9 @@ import {
   Banner,
   Button,
   Card,
+  Chips,
   ConfirmDialog,
+  ConnectionPill,
   Icon,
   ListItem,
   Segmented,
@@ -23,7 +25,9 @@ import { fgText, nightTitle, plainName, timeText, useService } from '../lib/serv
 import { useSync } from '../lib/sync.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
-import { ShareRequests } from './share.tsx';
+import { ColleagueTab, ShareRequests } from './share.tsx';
+import type { ServiceSnapshot } from '@noctis/sync/service';
+import { useOnline } from '../lib/online.ts';
 import { NightInstructions } from './instructions.tsx';
 import { count, firstName, greeting } from '../lib/text.ts';
 
@@ -44,13 +48,26 @@ export function ServiceHomeScreen() {
   const s = useGuard();
   const svc = useService();
   const sync = useSync();
+  const online = useOnline();
   const first = firstName(s.me?.displayName ?? '');
+  const role = svc.snap?.me.role;
   return (
-    <AppShell title="Accueil">
-      <PageHead
-        eyebrow={`${sync.scope?.clubName ?? ''} · ${ROLE_LABEL[svc.snap?.me.role ?? ''] ?? s.roleLine()}`}
-        title={`${greeting()} ${first}`}
-      />
+    <AppShell title="Accueil" hero>
+      {role === 'waiter' ? (
+        // Planche 02 : ligne de l'utilisateur sous le bandeau, état du réseau à droite.
+        <div className="nx-userrow">
+          <Avatar name={s.me?.displayName ?? ''} />
+          <span className="nx-userrow__name">
+            {first} <span className="nx-subtle">· Serveur</span>
+          </span>
+          <ConnectionPill online={online} />
+        </div>
+      ) : (
+        <PageHead
+          eyebrow={`${sync.scope?.clubName ?? ''} · ${ROLE_LABEL[role ?? ''] ?? s.roleLine()}`}
+          title={`${greeting()} ${first}`}
+        />
+      )}
       <ViewBanner />
       <PendingStrip types={['night.open', 'shift.open', 'mission.assign']} />
       <WithSnap>{() => <HomeBody />}</WithSnap>
@@ -70,7 +87,8 @@ function HomeBody() {
     <div className="nx-home">
       {/* D41 (étape 1.9) : consignes de la soirée, prioritaires en tête, dès l'ouverture du service. */}
       <NightInstructions className="nx-home__wide" />
-      {(n || designated || snap.caps.openNight || role === 'owner') && (
+      {/* Le bandeau d'ambiance porte déjà la soirée en cours : la carte ne sert au serveur qu'avant l'ouverture. */}
+      {(n ? role !== 'waiter' : designated || snap.caps.openNight || role === 'owner') && (
         <Card
           className="nx-home__wide"
           title={n ? nightTitle(n.businessDate) : 'Soirée'}
@@ -111,16 +129,15 @@ function HomeBody() {
       {n && role === 'waiter' && (
         <>
           <ShareRequests className="nx-home__wide" />
-          <Card title="Service">
-            <div className="nx-actions">
-              <Button block size="lg" icon="cart" onClick={() => go('/commande')}>
-                Nouvelle commande
-              </Button>
-              <Button variant="secondary" block icon="receipt" onClick={() => go('/commandes')}>
-                {count(mineTabs.length, 'facture ouverte', 'factures ouvertes', 'Mes factures')}
-              </Button>
-            </div>
-          </Card>
+          <MyTables />
+          <div className="nx-actions nx-home__wide">
+            <Button block size="lg" icon="plus" onClick={() => go('/commande')}>
+              Nouvelle facture
+            </Button>
+            <Button variant="secondary" block icon="receipt" onClick={() => go('/commandes')}>
+              {count(mineTabs.length, 'facture ouverte', 'factures ouvertes', 'Mes factures')}
+            </Button>
+          </div>
           <Card title="Mes espèces">
             <Stat
               label="À remettre au comptoir"
@@ -177,6 +194,117 @@ function HomeBody() {
         </Button>
       </nav>
     </div>
+  );
+}
+
+/**
+ * Planche 02, « Mes tables » : tables de l'espace choisi où une facture est ouverte (les miennes d'abord),
+ * VIP en or ; la facture d'un collègue montre son titulaire, sans montant, et la demande d'accord (D50).
+ * Les tables libres restent à un geste pour ouvrir une facture.
+ */
+function MyTables() {
+  const snap = useService().snap as ServiceSnapshot;
+  const me = snap.me.memberId;
+  const open = snap.tabs.filter((t) => t.status === 'open');
+  const areas = snap.areas.filter((a) => a.active).sort((a, b) => a.sort - b.sort);
+  const tableOf = new Map(snap.tables.map((t) => [t.id, t]));
+  const mineArea = open
+    .filter((t) => t.holderId === me && t.tableId)
+    .map((t) => tableOf.get(t.tableId ?? '')?.areaId)
+    .find(Boolean);
+  const [areaId, setArea] = useState<string>(mineArea ?? areas[0]?.id ?? '');
+  const tables = snap.tables.filter((t) => t.active && t.areaId === areaId);
+  const busy = tables
+    .map((t) => ({ t, tabs: open.filter((x) => x.tableId === t.id) }))
+    .filter((x) => x.tabs.length > 0)
+    .sort(
+      (a, b) =>
+        Number(b.tabs.some((x) => x.holderId === me)) -
+          Number(a.tabs.some((x) => x.holderId === me)) ||
+        a.t.label.localeCompare(b.t.label, 'fr', { numeric: true }),
+    );
+  const free = tables.filter((t) => !open.some((x) => x.tableId === t.id));
+  return (
+    <section className="nx-home__wide nx-stack" aria-labelledby="mes-tables">
+      <h2 id="mes-tables" className="nx-section-title">
+        Mes tables
+      </h2>
+      {areas.length > 1 && (
+        <Chips
+          label="Espaces"
+          value={areaId}
+          onChange={setArea}
+          items={areas.map((a) => ({
+            value: a.id,
+            label: a.name,
+            count: open.filter(
+              (x) => x.holderId === me && tableOf.get(x.tableId ?? '')?.areaId === a.id,
+            ).length,
+          }))}
+        />
+      )}
+      {busy.length === 0 && <p className="nx-subtle">Aucune facture ouverte dans cet espace.</p>}
+      <div className="nx-tablecards">
+        {busy.map(({ t, tabs }) => (
+          <article key={t.id} className="nx-tablecard" data-vip={t.vipSectionId ? true : undefined}>
+            <header className="nx-tablecard__head">
+              <span className="nx-tablecard__label">{t.label}</span>
+              {t.vipSectionId && (
+                <Badge tone="vip" icon="crown">
+                  VIP
+                </Badge>
+              )}
+              {tabs.length > 1 && (
+                <span className="nx-tablecard__count">
+                  <Icon name="receipt" size={16} />
+                  {count(tabs.length, 'facture', 'factures')}
+                </span>
+              )}
+            </header>
+            {tabs
+              .sort((a, b) => Number(b.holderId === me) - Number(a.holderId === me))
+              .map((x) =>
+                x.holderId === me ? (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="nx-tablecard__tab"
+                    onClick={() => go(`/facture?id=${x.id}`)}
+                  >
+                    <Avatar name={x.customerLabel ?? `Facture ${String(x.number)}`} />
+                    <span>
+                      {x.customerLabel ?? `Facture n° ${String(x.number)}`}{' '}
+                      <span className="nx-subtle">· Moi</span>
+                    </span>
+                    <span className="nx-num">{fgText(x.billedFg)}</span>
+                  </button>
+                ) : (
+                  <div key={x.id} className="nx-tablecard__other">
+                    <ColleagueTab compact tab={x} onPick={() => go(`/commande?tab=${x.id}`)} />
+                  </div>
+                ),
+              )}
+          </article>
+        ))}
+      </div>
+      {free.length > 0 && (
+        <div className="nx-freetables" role="group" aria-label="Tables libres">
+          <span className="nx-subtle">Tables libres</span>
+          {free.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="nx-place"
+              data-vip={t.vipSectionId ? true : undefined}
+              onClick={() => go(`/commande?table=${t.id}`)}
+            >
+              {t.vipSectionId && <Icon name="crown" size={14} />}
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

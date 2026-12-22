@@ -352,7 +352,26 @@ function OrderFlow() {
   const shown = itemsOf(items, category, favIds, freqIds);
   return (
     <div className="nx-stack">
-      <PageHead eyebrow={where} title="Boissons" />
+      {/* Planche 02 : retour, titre, puis la destination bien visible (or pour le VIP). */}
+      <div className="nx-orderhead">
+        <button
+          type="button"
+          className="nx-iconbtn"
+          aria-label="Revenir au choix de la table"
+          onClick={() => {
+            // Un panier n'est jamais abandonné ni reporté en silence : la garde existante le demande.
+            if (count > 0) setSwitchTo('table=&tab=');
+            else reset('');
+          }}
+        >
+          <Icon name="arrowLeft" />
+        </button>
+        <h1 className="nx-title">Nouvelle commande</h1>
+      </div>
+      <p className="nx-placebar" data-vip={table?.vipSectionId ? true : undefined}>
+        {table?.vipSectionId && <Icon name="crown" />}
+        <span>{where}</span>
+      </p>
       {!counter?.shift && (
         <Banner tone="pending" title="Aucune caisse ouverte">
           La commande sera reçue ; le comptoir la traitera à l’ouverture de la caisse.
@@ -466,10 +485,31 @@ export function FloorPicker({
   onPick: (tableId: string) => void;
   selected?: string | null;
 }) {
+  // Planche 02 : filtre par espace (Salle, Terrasse, VIP…) ; « Tous » par défaut, aucune table masquée.
+  const areas = snap.areas.filter(
+    (a) => a.active && snap.tables.some((t) => t.areaId === a.id && t.active),
+  );
+  const [area, setArea] = useState<string>('all');
   return (
     <div className="nx-stack nx-stack--lg">
-      {snap.areas
-        .filter((a) => a.active)
+      {areas.length > 1 && (
+        <Chips
+          label="Espaces"
+          value={area}
+          onChange={setArea}
+          items={[
+            { value: 'all', label: 'Tous' },
+            ...areas.map((a) => ({
+              value: a.id,
+              label: a.name,
+              count: snap.tables.filter((t) => t.areaId === a.id && openTabsOn(snap, t.id).length)
+                .length,
+            })),
+          ]}
+        />
+      )}
+      {areas
+        .filter((a) => area === 'all' || a.id === area)
         .map((a) => {
           const tables = snap.tables.filter((t) => t.areaId === a.id && t.active);
           if (tables.length === 0) return null;

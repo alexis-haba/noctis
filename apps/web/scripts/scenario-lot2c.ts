@@ -286,7 +286,7 @@ try {
     await must(holder1.op('line.decide', { decisions: [{ lineId: r.lineId, accept: true }] }));
   await nav(gp, '/comptoir?f=new');
   const t0 = Date.now();
-  await gp.getByRole('button', { name: 'Mode Rush' }).click();
+  await gp.getByRole('switch', { name: 'Mode Rush' }).click();
   await gp.locator('[data-rush-tabs]').waitFor({ timeout: T });
   const ms = Date.now() - t0;
   let counts: string[] = [];
@@ -321,10 +321,10 @@ try {
   await lastActionClear(gp, '4. Rush téléphone');
   await gp.setViewportSize({ width: 1440, height: 900 });
   await gp.locator('.nx-qboard:not(.nx-qboard--tabs)').waitFor({ timeout: T });
-  const cols = await gp.locator('.nx-qcol').count();
+  const cols = await gp.locator('.nx-qcol:not([data-col="watch"])').count();
   check(cols === 3, '4. Grand écran : trois colonnes simultanées');
   await shot(gp, 'D4-03-rush-grand-ecran', 'Rush sur grand écran : 50 commandes actives', false);
-  await gp.getByRole('button', { name: 'Mode Rush' }).click();
+  await gp.getByRole('switch', { name: 'Mode Rush' }).click();
 
   // 5. Vente directe (Indigo-03) : recherche, panier permanent, montant reçu, monnaie, un seul geste.
   const directBefore = await one<{ n: number }>(

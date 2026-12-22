@@ -17,12 +17,14 @@ import {
   Chips,
   ConfirmDialog,
   EmptyState,
+  Icon,
   Stat,
   StatePill,
   TextField,
   useToast,
 } from '@noctis/ui';
 import { useEffect, useState } from 'react';
+import { count } from '../lib/text.ts';
 import { uuidv7 } from '../lib/device.ts';
 import { go, useRoute } from '../lib/router.tsx';
 import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
@@ -31,17 +33,31 @@ import { CancelApproveDialog } from './cancel-approve.tsx';
 import { DirectSale } from './direct-sale.tsx';
 import { AgePill, OrderActions, QtyFacts, RushBoard, useNow, useRush } from './counter-actions.tsx';
 import { AppShell, useGuard } from './home.tsx';
-import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
+import { RushToggle } from './shell.tsx';
+import { NoNight, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
 
 const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
 const amountText = (v: number) => (v ? new Intl.NumberFormat('fr-FR').format(v) : '');
 
-type Filter = 'new' | 'deliver' | 'done' | 'cancel' | 'money' | 'all';
+type Filter = 'board' | 'new' | 'deliver' | 'done' | 'cancel' | 'money' | 'all';
 
 export function CounterScreen() {
   useGuard();
+  const svc = useService();
+  // Nuit Indigo : bandeau d'ambiance et vente directe ; en mode Rush, bannière compacte (planche 01, D57).
+  const [rush] = useRush(svc.snap?.me.memberId ?? '');
   return (
-    <AppShell title="Comptoir">
+    <AppShell
+      title="Comptoir"
+      rush
+      hero={
+        rush ? undefined : (
+          <Button size="lg" icon="plus" onClick={() => go('/comptoir/vente')}>
+            Vente directe
+          </Button>
+        )
+      }
+    >
       <ViewBanner />
       <WithSnap>{() => <Counter />}</WithSnap>
     </AppShell>
@@ -52,10 +68,10 @@ function Counter() {
   const svc = useService();
   const snap = svc.snap as ServiceSnapshot;
   const { params } = useRoute();
-  const [filter, setFilter] = useState<Filter>((params.get('f') as Filter | null) ?? 'new');
+  const [filter, setFilter] = useState<Filter>((params.get('f') as Filter | null) ?? 'board');
   const [sel, setSel] = useState<string | null>(params.get('id'));
   // D57 : mode Rush, préférence de cet appareil pour cet utilisateur ; les protections restent identiques.
-  const [rush, setRush] = useRush(snap.me.memberId);
+  const [rush] = useRush(snap.me.memberId);
   const now = useNow();
   // Lien vers un autre filtre alors que l'écran est déjà ouvert : on suit l'adresse.
   const fParam = params.get('f') as Filter | null;
@@ -87,7 +103,7 @@ function Counter() {
   const toConfirm = snap.transfers.filter(
     (t) => t.status === 'declared' && t.toShiftId === snap.myShift?.id,
   );
-  const groups: Record<Exclude<Filter, 'money'>, typeof withLines> = {
+  const groups: Record<Exclude<Filter, 'money' | 'board'>, typeof withLines> = {
     new: withLines.filter(({ lines }) => lines.some((l) => l.status === 'pending')),
     deliver: withLines.filter(({ lines }) =>
       lines.some((l) => l.status === 'accepted' && l.reservedQty > 0),
@@ -102,24 +118,36 @@ function Counter() {
     cancel: withLines.filter(({ lines }) => lines.some((l) => reqLineIds.has(l.lineId))),
     all: withLines,
   };
-  const list = filter === 'money' ? [] : groups[filter];
+  const list = filter === 'money' || filter === 'board' ? [] : groups[filter];
   const current =
-    sel && filter !== 'money' ? (withLines.find((x) => x.o.id === sel) ?? null) : (list[0] ?? null);
+    sel && filter !== 'money' && filter !== 'board'
+      ? (withLines.find((x) => x.o.id === sel) ?? null)
+      : (list[0] ?? null);
   const transfer =
     filter === 'money' ? (toConfirm.find((t) => t.id === sel) ?? toConfirm[0] ?? null) : null;
 
-  const board = rush && filter === 'new';
+  // Planche 01 : le service se lit en colonnes (Nouvelles, À remettre, Annulations, À surveiller).
+  // Mode Rush : les files Nouvelles / À remettre / Remises se lisent uniquement en colonnes.
+  const board =
+    filter === 'board' || (rush && (filter === 'new' || filter === 'deliver' || filter === 'done'));
+  const myShiftId = snap.myShift.id;
+  const variance = snap.transfers
+    .filter((t) => t.toShiftId === myShiftId && t.varianceFg !== null)
+    .reduce((a, t) => a + (t.varianceFg ?? 0), 0);
   const chipItems = [
     {
-      value: 'new' as const,
-      label: rush ? 'Service' : 'Nouvelles',
+      value: 'board' as const,
+      label: 'Service',
       count: groups.new.length,
       alert: groups.new.length > 0,
     },
     ...(rush
       ? []
-      : [{ value: 'deliver' as const, label: 'À remettre', count: groups.deliver.length }]),
-    ...(rush ? [] : [{ value: 'done' as const, label: 'Remises', count: groups.done.length }]),
+      : [
+          { value: 'new' as const, label: 'Nouvelles', count: groups.new.length },
+          { value: 'deliver' as const, label: 'À remettre', count: groups.deliver.length },
+          { value: 'done' as const, label: 'Remises', count: groups.done.length },
+        ]),
     {
       value: 'cancel' as const,
       label: 'Annulations',
@@ -137,30 +165,25 @@ function Counter() {
 
   return (
     <div className="nx-stack nx-stack--lg" data-rush={rush || undefined}>
-      <PageHead
-        eyebrow={`${counter?.name ?? 'Comptoir'} · caisse ouverte à ${counter?.shift ? timeText(counter.shift.openedAt) : '—'}`}
-        title="Commandes"
-        action={
-          <div className="nx-row nx-row--wrap">
-            <Button
-              variant={rush ? 'primary' : 'secondary'}
-              icon="bolt"
-              aria-pressed={rush}
-              onClick={() => {
-                setRush(!rush);
-                if (!rush && (filter === 'deliver' || filter === 'done')) setFilter('new');
-              }}
-            >
-              Mode Rush
-            </Button>
-            <Button size="lg" icon="plus" onClick={() => go('/comptoir/vente')}>
+      <div className="nx-row nx-row--wrap nx-counter-head">
+        <span className="nx-eyebrow">
+          {counter?.name ?? 'Comptoir'} · caisse ouverte à{' '}
+          {counter?.shift ? timeText(counter.shift.openedAt) : '—'}
+        </span>
+        <span className="nx-row" style={{ gap: 8 }}>
+          {/* Téléphone : l'interrupteur Rush quitte la barre supérieure et reste à portée ici. */}
+          <span className="nx-show-phone">
+            <RushToggle memberId={snap.me.memberId} />
+          </span>
+          {rush && (
+            <Button size="md" icon="plus" onClick={() => go('/comptoir/vente')}>
               Vente directe
             </Button>
-          </div>
-        }
-      />
+          )}
+        </span>
+      </div>
       {!rush && (
-        <div className="nx-stats">
+        <div className="nx-stats nx-stats--4">
           <Stat label="Ventes" value={fgText(snap.myCounter?.salesFg ?? 0)} icon="cart" />
           <Stat
             label="Encaissé en caisse"
@@ -173,6 +196,12 @@ function Counter() {
             value={fgText(snap.myCounter?.toCollectFg ?? 0)}
             icon="clock"
             tone="pending"
+          />
+          <Stat
+            label="Écart de remise"
+            value={fgText(variance)}
+            icon="alert"
+            tone={variance < 0 ? 'negative' : undefined}
           />
         </div>
       )}
@@ -198,6 +227,7 @@ function Counter() {
       />
       {board ? (
         <RushBoard
+          collapse={!rush}
           newOrders={groups.new}
           toDeliver={groups.deliver.filter(
             ({ lines }) => !lines.some((l) => l.status === 'pending'),
@@ -207,6 +237,16 @@ function Counter() {
             setFilter('cancel');
             setSel(id);
           }}
+          watch={
+            <WatchList
+              counterId={counterId}
+              transfers={toConfirm}
+              onTransfer={(id) => {
+                setFilter('money');
+                setSel(id);
+              }}
+            />
+          }
         />
       ) : (
         <div className="nx-split">
@@ -625,5 +665,65 @@ export function DirectSaleScreen() {
       <ViewBanner />
       <WithSnap>{() => <DirectSale />}</WithSnap>
     </AppShell>
+  );
+}
+
+/** Planche 01, « À surveiller » : ruptures et derniers articles du comptoir, remises d'argent à compter. */
+function WatchList({
+  counterId,
+  transfers,
+  onTransfer,
+}: {
+  counterId: string;
+  transfers: TransferView[];
+  onTransfer: (id: string) => void;
+}) {
+  const snap = useService().snap as ServiceSnapshot;
+  const seen = new Set<string>();
+  const low = snap.catalog
+    .filter((c) => {
+      if (seen.has(c.productId)) return false;
+      seen.add(c.productId);
+      const left = c.freeByCounter[counterId];
+      return left !== undefined && left <= 6;
+    })
+    .map((c) => ({ id: c.productId, name: c.name, left: c.freeByCounter[counterId] ?? 0 }))
+    .sort((a, b) => a.left - b.left)
+    .slice(0, 4);
+  if (low.length === 0 && transfers.length === 0)
+    return <p className="nx-subtle">Rien à signaler.</p>;
+  return (
+    <ul className="nx-watch">
+      {transfers.map((t) => (
+        <li key={t.id}>
+          <button type="button" className="nx-watch__item" onClick={() => onTransfer(t.id)}>
+            <Icon name="coins" />
+            <span>
+              <strong>
+                Remise d’argent · <span className="nx-amber">{fgText(t.amountDeclaredFg)}</span>
+              </strong>
+              <span className="nx-subtle">{plainName(t.declaredByName)} · à compter</span>
+            </span>
+            <Icon name="chevronRight" />
+          </button>
+        </li>
+      ))}
+      {low.map((p) => (
+        <li key={p.id}>
+          <span className="nx-watch__item" data-out={p.left === 0 || undefined}>
+            <Icon name="box" />
+            <span>
+              <strong>
+                {p.name} ·{' '}
+                <span className={p.left === 0 ? 'nx-coral' : 'nx-amber'}>
+                  {p.left === 0 ? 'épuisé' : count(p.left, 'restante', 'restantes')}
+                </span>
+              </strong>
+              <span className="nx-subtle">Disponible à ce comptoir</span>
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

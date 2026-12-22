@@ -409,6 +409,11 @@ try {
   if (admin.url().includes('remplacer-session'))
     await admin.getByRole('button', { name: 'Remplacer la session' }).click();
   await k.at(admin, '/plateforme');
+  // Planche 12 : le catalogue central a sa propre entrée du menu plateforme.
+  await admin.evaluate(() => {
+    location.hash = '/plateforme/catalogue';
+  });
+  await k.at(admin, '/plateforme/catalogue');
   const queue = admin.locator('[data-platform-proposals] li').filter({ hasText: LOCAL });
   await queue.waitFor({ timeout: T });
   await queue.scrollIntoViewIfNeeded();
@@ -497,7 +502,7 @@ try {
     ['', 'Démo', 'Soft', 'fût', 'abc', '123', 'GN'],
     [LIMO, 'Démo', CAT, 'bouteille', '330', '', 'GN CI'],
   ];
-  await nav(admin, '/plateforme');
+  await nav(admin, '/plateforme/catalogue');
   await admin.getByRole('button', { name: 'Importer', exact: true }).click();
   const imp = dialog(admin);
   await imp.getByLabel('Fichier à importer').setInputFiles({

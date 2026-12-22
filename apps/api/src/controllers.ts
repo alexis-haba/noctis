@@ -1,4 +1,5 @@
 // Routes HTTP de l'étape 0.9–0.10. Corps validés par zod ; secrets uniquement dans le corps, jamais dans l'URL.
+import { listCategories, listMarkets, publishMarketVersion, saveCategory } from './markets.ts';
 import {
   Body,
   Controller,
@@ -725,6 +726,39 @@ export class PlatformController {
   async catalogList(@Auth() auth: AuthContext) {
     await this.staff(auth, ['owner', 'support']);
     return { items: await listLibrary(this.pool, false) };
+  }
+
+  /** D70 : catégories officielles du catalogue central (ordre, ajout, mise en sommeil). */
+  @Get('catalog/categories')
+  async categories(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner', 'support']);
+    return { categories: await listCategories(this.pool) };
+  }
+
+  @Post('catalog/categories')
+  @HttpCode(200)
+  async categorySave(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    return saveCategory(this.pool, auth.accountId, body);
+  }
+
+  /** D71 : configuration par pays, versionnée ; la Guinée reste le seul pays ouvert. */
+  @Get('markets')
+  async markets(@Auth() auth: AuthContext) {
+    await this.staff(auth, ['owner', 'support']);
+    return { markets: await listMarkets(this.pool, auth.accountId) };
+  }
+
+  @Post('markets/:country/versions')
+  @HttpCode(200)
+  async marketVersion(
+    @Auth() auth: AuthContext,
+    @Param('country') country: string,
+    @Body() body: unknown,
+  ) {
+    await this.staff(auth, ['owner']);
+    if (!/^[A-Z]{2}$/.test(country)) throw new ApiError(404, 'NOT_FOUND', 'Pays inconnu');
+    return publishMarketVersion(this.pool, auth.accountId, country, body);
   }
 
   /** D68 : import en masse (CSV ou Excel converti sur l'appareil) ; prévisualisation puis application. */

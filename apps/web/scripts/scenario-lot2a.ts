@@ -260,7 +260,7 @@ try {
   ]);
   await order(9, [['redbull', 1]]);
   await nav(gp, '/comptoir?f=new');
-  await gp.getByRole('button', { name: 'Mode Rush' }).click();
+  await gp.getByRole('switch', { name: 'Mode Rush' }).click();
   await gp.locator('.nx-qboard').waitFor({ timeout: T });
   const firstNum = await gp.locator('[data-col="new"] .nx-qcard__num').first().innerText();
   check(firstNum === `#${String(E.number)}`, '5. Rush : la plus ancienne commande en tête');
@@ -293,7 +293,7 @@ try {
   await gp.waitForTimeout(300);
   await shot(gp, 'L2A-08-rush-390', 'Mode Rush (téléphone) : colonnes empilées, boutons agrandis');
   await gp.setViewportSize({ width: 1366, height: 900 });
-  await gp.getByRole('button', { name: 'Mode Rush' }).click();
+  await gp.getByRole('switch', { name: 'Mode Rush' }).click();
 
   // 6. D59 : comptoir par défaut de l'espace (Bar 2), le serveur peut en choisir un autre.
   const bar2 = need(fx.counters[1], 'Bar 2');

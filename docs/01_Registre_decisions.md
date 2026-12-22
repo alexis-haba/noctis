@@ -80,7 +80,9 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D66 | Bibliothèque centrale de produits (Super Admin), personnalisable par établissement ; produits locaux, photos | ✅ | 2026-12-22 |
 | D67 | Import groupé de boissons du catalogue central à la création d’un établissement | ✅ (fonctionnalité future) | 2026-12-22 |
 | D68 | Enrichissement du catalogue : marques, conditionnements, codes-barres, propositions, sources d’images, droits et formules | ✅ (sources réelles à fournir) | 2026-12-22 |
-| D69 | Catalogues par pays (fiches proposées par pays ; devise et fuseau à décider avant un deuxième pays) | ✅ (partiel : catalogue seulement) | 2026-12-22 |
+| D69 | Catalogues par pays (fiches proposées par pays ; devise et fuseau à décider avant un deuxième pays) | ✅ (base provisoire, produits à vérifier sur le terrain) | 2026-12-22 |
+| D70 | Catégories officielles du catalogue central, personnalisables par le Super Admin | ✅ | 2026-12-22 |
+| D71 | Configuration par pays versionnée (devise, fuseau, formats monétaires, tarifs, catalogue) ; Guinée seule ouverte | ✅ (préparation) | 2026-12-22 |
 
 ---
 
@@ -710,3 +712,17 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - Chaque établissement porte son pays (code ISO, Guinée par défaut), et chaque fiche centrale la liste des pays où elle est proposée.
 - Un établissement ne voit, ne trouve par code-barres et n'adopte que les fiches de son pays. Le Super Admin filtre et importe par pays.
 - **Hors périmètre** (décisions à prendre avant l'ouverture d'un deuxième pays) : la devise (le franc CFA pour le Sénégal, la Côte d'Ivoire et le Mali), le fuseau horaire, les tarifs des formules par pays, ainsi que la langue et les moyens de paiement locaux. Aujourd'hui, l'établissement reste contraint au GNF et à Africa/Conakry.
+
+### D70 · Catégories officielles du catalogue ✅
+*Demandée par le fondateur le 22/12/2026, avec la validation provisoire de D69 et du catalogue de départ (produits à vérifier sur le terrain).*
+- Catégories officielles, dans cet ordre : **Eaux, Softs, Jus, Énergisants, Bières, Vins, Champagnes, Spiritueux, Liqueurs**. Les 42 fiches de départ sont reclassées (migration 0033 ; version de chaque fiche augmentée, les personnalisations locales restent prioritaires).
+- Choix de classement à confirmer sur le terrain : Malta Guinness en **Softs** (boisson maltée sans alcool), Martini Bianco en **Vins** (vin aromatisé), Baileys en **Liqueurs**, Ricard en **Spiritueux**.
+- Le Super Admin ajoute, ordonne et met en sommeil des catégories (jamais supprimées, chaque changement journalisé). La catégorie d'une fiche reste un texte libre suggéré par cette liste : un établissement garde ses catégories personnalisées.
+
+### D71 · Configuration par pays ✅ (préparation)
+*Demandée par le fondateur le 22/12/2026.*
+- Chaque pays porte une configuration **versionnée et motivée** (append-only) : devise (code ISO, libellé, décimales), langue et format monétaire, fuseau horaire par défaut, grille de tarifs par rôle et par formule (D1, en entiers de la devise ; vide = indisponible ; aucune ligne = à définir). Le catalogue par pays reste celui de D69.
+- **Guinée** ouverte (GNF, « FG », fr-GN, Africa/Conakry, grille D1). Sénégal, Côte d'Ivoire et Mali préparés **non ouverts** (XOF, « F CFA », tarifs à définir). Un établissement ne peut être créé que dans un pays ouvert (contrôle en base).
+- Chaque établissement **garde sa configuration** (devise et fuseau portés par l'établissement, encore contraints au GNF et à Africa/Conakry) et son historique : une nouvelle version d'un pays ne modifie aucun établissement existant.
+- Hors périmètre, décisions du fondateur avant l'ouverture d'un deuxième pays : ouverture effective (aucune route ne l'active), facturation selon la grille, migration d'un établissement d'une devise à une autre, langue et moyens de paiement locaux.
+

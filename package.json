@@ -62,8 +62,10 @@
     "demo:gallery": "node apps/web/scripts/gallery.ts",
     "verify:ui": "node apps/web/scripts/verify-ui.ts",
     "demo:views": "node apps/web/scripts/capture-views.ts",
+    "demo:indigo": "node apps/web/scripts/capture-indigo.ts",
     "demo:team": "node apps/web/scripts/demo-team.ts",
-    "demo:lists": "node apps/web/scripts/capture-lists.ts"
+    "demo:lists": "node apps/web/scripts/capture-lists.ts",
+    "demo:indigo:galerie": "node apps/web/scripts/gallery-indigo.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

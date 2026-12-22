@@ -103,6 +103,30 @@ const [bar1, bar2, bar3] = c.counters as [
   (typeof c.counters)[0],
 ];
 
+// Réassort de chaque comptoir (réception de stock par le titulaire) : les démonstrations répétées sur la base
+// de développement ne doivent pas laisser les étagères vides. Niveau visé : 40 unités par produit.
+for (const counter of c.counters) {
+  const lines: { productId: string; qty: number; unitCostFg: number }[] = [];
+  for (const p of c.products) {
+    const r = await admin.query<{ free: number }>(
+      `SELECT coalesce(sum(b.balance), 0)::int AS free FROM club.ledger_balance b
+         JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
+        WHERE b.club_id = $1 AND a.kind = 'stock_free' AND a.location_id = $2 AND a.product_id = $3`,
+      [c.id, counter.shelfId, p.id],
+    );
+    const missing = 40 - (r.rows[0]?.free ?? 0);
+    if (missing > 0) lines.push({ productId: p.id, qty: missing, unitCostFg: p.unitCostFg });
+  }
+  if (lines.length)
+    await must(
+      dev(counter.holder).op(
+        'stock.receive',
+        { receiptId: newId(), locationId: counter.shelfId, lines },
+        { at: at(3) },
+      ),
+    );
+}
+
 // Chaque espace a ses tables ordinaires et VIP (D46) : une table VIP en terrasse, créée une fois.
 const terrasse = c.areas.find((x) => x.name === 'Terrasse');
 const tv = await admin.query(

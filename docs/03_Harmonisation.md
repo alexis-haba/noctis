@@ -95,6 +95,8 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | À vérifier : droit retiré entre la saisie et la réception | Opération suspecte | `RIGHTS_CHANGED` |
 | Mémo de soirée (opération de démonstration 0.12) | Note, message | `night_memo` |
 | Boîte d'envoi (saisies du téléphone en attente) | File, outbox, brouillons | `outbox` |
+| Catégorie officielle du catalogue central (D70) | Rayon, famille | `catalog_category` |
+| Pays et sa configuration versionnée (D71) | Marché, région | `market`, `market_version` |
 | Coffre local (clé de l'appareil protégée par le PIN) | Trousseau, keystore | `vault` |
 | Session remplacée (connexion sur un autre appareil, S06) | Session expulsée | `SESSION_REPLACED` |
 | Récupération du compte (mot de passe oublié, D38) | Réinitialisation, reset | `recovery` |
