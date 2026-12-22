@@ -138,7 +138,7 @@ describe('bibliothèque centrale (D66)', () => {
     const lib = await call(t, 'GET', '/club/library', { token: owner.accessToken });
     const items = lib.body['items'] as { id: string; imageId: string }[];
     expect(items.some((x) => x.id === id)).toBe(true);
-    const waiter = await loginToClub(t, 'horizon', fx.clubs.horizon.waiters[44]!);
+    const waiter = await loginToClub(t, 'horizon', fx.clubs.horizon.waiters[48]!);
     expect((await call(t, 'GET', '/club/library', { token: waiter.accessToken })).status).toBe(403);
     const pic = await raw(waiter.accessToken, `/club/library/images/${String(img.body['id'])}`);
     expect(pic.status).toBe(200);
