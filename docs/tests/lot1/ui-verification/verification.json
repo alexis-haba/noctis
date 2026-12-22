@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-18T11:32:25.432Z",
+  "when": "2026-12-22T08:40:18.638Z",
   "results": [
     {
       "name": "collage +224600000004 — desk1920",
@@ -129,12 +129,12 @@
     {
       "name": "navigation multi — liens autorisés",
       "ok": true,
-      "detail": "Accueil Supervision Salle Envois Compte"
+      "detail": "Accueil Supervision Salle Équipe Réglages Envois Compte"
     },
     {
       "name": "navigation multi — liens interdits absents",
       "ok": true,
-      "detail": "Accueil Supervision Salle Envois Compte"
+      "detail": "Accueil Supervision Salle Équipe Réglages Envois Compte"
     },
     {
       "name": "aucun secret visible — multi",
@@ -149,17 +149,17 @@
     {
       "name": "montants visibles en entier — multi",
       "ok": true,
-      "detail": "NOCTIS PRESTIGE CLUB Accueil Supervision Salle ESPACE Envois Compte FD Fatoumata Diallo Patron · Prestige Club Supervision En ligne NUIT DU 18 AU 19 DÉCEMBRE 2026 · LU À 11:32 Suiv"
+      "detail": "NOCTIS PRESTIGE CLUB Accueil Supervision Salle Équipe Réglages ESPACE Envois Compte FD Fatoumata Diallo Patron · Prestige Club Supervision En ligne NUIT DU 22 AU 23 DÉCEMBRE 2026 ·"
     },
     {
       "name": "navigation prestigeGerant — liens autorisés",
       "ok": true,
-      "detail": "Accueil Comptoir Supervision Salle Envois Compte"
+      "detail": "Accueil Comptoir Supervision Salle Équipe Réglages Envois Compte"
     },
     {
       "name": "navigation prestigeGerant — liens interdits absents",
       "ok": true,
-      "detail": "Accueil Comptoir Supervision Salle Envois Compte"
+      "detail": "Accueil Comptoir Supervision Salle Équipe Réglages Envois Compte"
     },
     {
       "name": "aucun secret visible — prestigeGerant",
@@ -174,7 +174,7 @@
     {
       "name": "montants visibles en entier — prestigeGerant",
       "ok": true,
-      "detail": "NOCTIS PRESTIGE CLUB Accueil Comptoir Supervision Salle ESPACE Envois Compte KT Kadiatou Touré Gérant principal · Prestige Club Supervision En ligne NUIT DU 18 AU 19 DÉCEMBRE 2026 "
+      "detail": "NOCTIS PRESTIGE CLUB Accueil Comptoir Supervision Salle Équipe Réglages ESPACE Envois Compte KT Kadiatou Touré Gérant principal · Prestige Club Supervision En ligne NUIT DU 22 AU 2"
     },
     {
       "name": "navigation prestigeServeur — liens autorisés",
@@ -204,17 +204,17 @@
     {
       "name": "consigne hors ligne conservée sur le téléphone",
       "ok": true,
-      "detail": ", puis envoyée automatiquement. Elle ne se modifie pas : écrivez-en une nouvelle. Consigne 30 / 280 Consignes de cette soirée Vérification hors ligne pass B Thierno Cissé · 11:30 Reçue Accueil Commandes Argent Envois Compte Code PIN enregistré sur ce téléphone"
+      "detail": "signe Consigne · Vérification hors ligne pass B Saisie à 08:40 Sur ce téléphone Consignes de cette soirée Aucune consigne pour l’instant Accueil Commandes Argent Envois 1 Compte Code PIN enregistré sur ce téléphone Consigne sur ce téléphone, en attente d’envoi"
     },
     {
       "name": "consigne envoyée au retour du réseau",
       "ok": true,
-      "detail": "Consignes En ligne SOIRÉE VITRINE Consignes de soirée Visibles par toute l’équipe. Une consigne est enregistrée sur ce téléphone, même sans réseau, puis envoyée automatiquement. Elle ne se modifie pa"
+      "detail": "Consignes En ligne NUIT DU 22 AU 23 DÉCEMBRE 2026 Consignes de soirée Visibles par toute l’équipe. Une consigne est enregistrée sur ce téléphone, même sans réseau, puis envoyée automatiquement. Elle "
     },
     {
       "name": "état hors ligne explicite",
       "ok": true,
-      "detail": "NOCTIS\nHors ligne\nConnexion\n\nAccédez à votre espace NOCTIS.\n\nHors ligne\nLa connexion avec mot de passe exige Internet.\nTéléphone\nGN\n+224\nMot"
+      "detail": "NOCTIS\n\nLa nuit sous contrôle.\n\nNOCTIS / NUIT INDIGO\n\nAssistance\nHors ligne\nESPACE PERSONNEL\nBon retour\n\nConnectez-vous à votre espace NOCTI"
     }
   ],
   "failed": 0

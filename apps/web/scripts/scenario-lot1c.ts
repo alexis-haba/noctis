@@ -91,9 +91,9 @@ try {
     await gp.getByRole('button', { name: 'Accepter la commande' }).click();
     await w1.getByText('Acceptée · en préparation').first().waitFor({ timeout: T });
     toWaiter.push(Date.now() - (await tapOf(gp, 'Accepter la commande')));
-    await gp.getByRole('button', { name: 'Confirmer la remise' }).click();
+    await gp.getByRole('button', { name: /^Remettre (les )?\d+/ }).click();
     await gp
-      .getByRole('button', { name: 'Confirmer la remise' })
+      .getByRole('button', { name: /^Remettre (les )?\d+/ })
       .waitFor({ state: 'detached', timeout: T });
     await nav(gp, '/comptoir?f=new');
   }

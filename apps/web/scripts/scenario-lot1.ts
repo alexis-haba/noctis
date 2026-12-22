@@ -258,11 +258,11 @@ try {
     'Comptoir : nouvelle commande (maquette 096)',
   );
   await gp.getByRole('button', { name: 'Accepter la commande' }).click();
-  await gp.getByRole('button', { name: 'Confirmer la remise' }).waitFor({ timeout: T });
+  await gp.getByRole('button', { name: /^Remettre (les )?\d+/ }).waitFor({ timeout: T });
   await shot(gp, 'L1-04b-comptoir-a-remettre', 'Comptoir : commande acceptée, à remettre');
-  await gp.getByRole('button', { name: 'Confirmer la remise' }).click();
+  await gp.getByRole('button', { name: /^Remettre (les )?\d+/ }).click();
   await gp
-    .getByRole('button', { name: 'Confirmer la remise' })
+    .getByRole('button', { name: /^Remettre (les )?\d+/ })
     .waitFor({ state: 'detached', timeout: T });
   await w1.getByText('Remise', { exact: true }).first().waitFor({ timeout: T });
   check(true, '4. Commande acceptée puis remise ; le serveur voit « Remise »');
@@ -285,9 +285,9 @@ try {
   await chip(gp, 'Nouvelles').click();
   await row(gp, 'T7 · VIP', 'Nouvelle').click();
   await gp.getByRole('button', { name: 'Accepter la commande' }).click();
-  await gp.getByRole('button', { name: 'Confirmer la remise' }).click();
+  await gp.getByRole('button', { name: /^Remettre (les )?\d+/ }).click();
   await gp
-    .getByRole('button', { name: 'Confirmer la remise' })
+    .getByRole('button', { name: /^Remettre (les )?\d+/ })
     .waitFor({ state: 'detached', timeout: T });
   await w2.getByText('Remise', { exact: true }).first().waitFor({ timeout: T });
   check(true, '5. Deuxième serveur servi sur la même table');
@@ -412,7 +412,7 @@ try {
   await nav(gp, '/comptoir?f=new');
   await row(gp, 'T7 · VIP', 'Nouvelle').click();
   await gp.getByRole('button', { name: 'Accepter la commande' }).click();
-  await gp.getByRole('button', { name: 'Confirmer la remise' }).waitFor({ timeout: T });
+  await gp.getByRole('button', { name: /^Remettre (les )?\d+/ }).waitFor({ timeout: T });
   await w2.getByRole('button', { name: 'Demander l’annulation' }).last().waitFor({ timeout: T });
   await w2.getByRole('button', { name: 'Demander l’annulation' }).last().click();
   await dialog(w2).getByLabel('Motif').fill('Le client a changé d’avis');
@@ -423,7 +423,9 @@ try {
   await row(gp, 'Annulation demandée').click();
   await gp.getByRole('button', { name: 'Valider l’annulation' }).waitFor({ timeout: T });
   await shot(gp, 'L1-11b-gerant-valide-annulation', 'Gérant d’origine : valider l’annulation');
-  await gp.getByRole('button', { name: 'Valider l’annulation' }).click();
+  await gp.getByRole('button', { name: 'Valider l’annulation' }).first().click();
+  // D58 : conséquences affichées, confirmation dans le dialogue.
+  await dialog(gp).getByRole('button', { name: 'Valider l’annulation' }).click();
   await w2.getByText('Annulée', { exact: true }).first().waitFor({ timeout: T });
   const cr = await until(
     () =>

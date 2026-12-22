@@ -1934,6 +1934,18 @@ button.nx-item:hover {
   opacity: 0.35;
   cursor: default;
 }
+.nx-stepper input {
+  width: 4.5ch;
+  height: var(--nx-touch);
+  border: 1px solid var(--nx-line-strong);
+  border-radius: var(--nx-r-sm);
+  background: var(--nx-midnight-900);
+  color: var(--nx-text);
+  text-align: center;
+  font: inherit;
+  font-size: var(--nx-fs-lg);
+  font-weight: 800;
+}
 .nx-stepper output {
   min-width: 2ch;
   text-align: center;
@@ -3181,4 +3193,40 @@ select.nx-input {
 }
 .nx-impact dd {
   margin: 0;
+}
+
+/* Remise progressive : quantités pertinentes d'une ligne (commandées · remises · restantes…). */
+.nx-qfacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--nx-s2);
+  font-size: var(--nx-fs-xs);
+  color: var(--nx-text-muted);
+}
+.nx-qfacts b {
+  color: var(--nx-text);
+}
+.nx-qfacts [data-k='left'] {
+  color: var(--nx-amber);
+}
+.nx-qfacts [data-k='left'] b {
+  color: var(--nx-amber);
+}
+.nx-qfacts [data-k='refused'],
+.nx-qfacts [data-k='cancelled'] {
+  color: var(--nx-coral);
+}
+.nx-qcard__lines .nx-qfacts {
+  margin-top: 2px;
+}
+
+/* Stock insuffisant : raccourcis explicites (remettre / réserver le disponible, tout refuser). */
+.nx-qshort {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nx-s2);
+}
+/* Mode Rush sur téléphone : l'onglet porte déjà le titre et le compteur de la file. */
+.nx-qboard--tabs .nx-qcol__title {
+  display: none;
 }

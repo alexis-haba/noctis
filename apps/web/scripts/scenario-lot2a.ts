@@ -150,7 +150,9 @@ try {
   await row(gp, `#${String(A.number)}`).click();
   await shot(gp, 'L2A-02-detail', 'Détail : « Accepter et remettre » en action principale');
   await gp
-    .getByRole('button', { name: `Accepter et remettre la commande n° ${String(A.number)}` })
+    .getByRole('button', {
+      name: new RegExp(`^Accepter et remettre \\d+ · commande n° ${String(A.number)}$`),
+    })
     .click();
   const a = await until(
     () => Promise.all(A.lineIds.map(lineOf)),
@@ -211,7 +213,7 @@ try {
   const C = await order(5, [['redbull', 2]]);
   await nav(gp, `/comptoir?f=new&id=${C.orderId}`);
   const btn = gp.getByRole('button', {
-    name: `Accepter et remettre la commande n° ${String(C.number)}`,
+    name: new RegExp(`^Accepter et remettre \\d+ · commande n° ${String(C.number)}$`),
   });
   await btn.waitFor({ timeout: T });
   await btn.dblclick();
@@ -278,7 +280,9 @@ try {
     '5. Rush : préférence retenue sur cet appareil, pour cet utilisateur seulement',
   );
   await gp
-    .getByRole('button', { name: `Accepter et remettre la commande n° ${String(F.number)}` })
+    .getByRole('button', {
+      name: new RegExp(`^Accepter et remettre \\d+ · commande n° ${String(F.number)}$`),
+    })
     .click();
   await until(
     () => Promise.all(F.lineIds.map(lineOf)),

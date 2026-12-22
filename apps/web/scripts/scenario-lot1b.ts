@@ -125,10 +125,10 @@ async function acceptAndServe(p: typeof gp, ...texts: string[]) {
   await row(p, ...texts).waitFor({ timeout: T });
   await row(p, ...texts).click();
   await p.getByRole('button', { name: 'Accepter la commande' }).click();
-  await p.getByRole('button', { name: 'Confirmer la remise' }).waitFor({ timeout: T });
-  await p.getByRole('button', { name: 'Confirmer la remise' }).click();
+  await p.getByRole('button', { name: /^Remettre (les )?\d+/ }).waitFor({ timeout: T });
+  await p.getByRole('button', { name: /^Remettre (les )?\d+/ }).click();
   await p
-    .getByRole('button', { name: 'Confirmer la remise' })
+    .getByRole('button', { name: /^Remettre (les )?\d+/ })
     .waitFor({ state: 'detached', timeout: T });
 }
 /** Prise de commande : table et facture déjà choisies ; comptoir, boissons, envoi. */
@@ -428,7 +428,9 @@ try {
     'L1B-08a-annulation-avant-remise',
     'Bar 1 : annulation d’une ligne acceptée, non remise',
   );
-  await gp.getByRole('button', { name: 'Valider l’annulation' }).click();
+  await gp.getByRole('button', { name: 'Valider l’annulation' }).first().click();
+  // D58 : conséquences affichées, confirmation dans le dialogue.
+  await dialog(gp).getByRole('button', { name: 'Valider l’annulation' }).click();
   const freed = await until(
     () =>
       one<{ reserved: number; cancelled: number }>(
@@ -628,5 +630,5 @@ async function acceptAndServeNo(p: typeof gp, ...texts: string[]) {
   await row(p, ...texts).waitFor({ timeout: T });
   await row(p, ...texts).click();
   await p.getByRole('button', { name: 'Accepter la commande' }).click();
-  await p.getByRole('button', { name: 'Confirmer la remise' }).waitFor({ timeout: T });
+  await p.getByRole('button', { name: /^Remettre (les )?\d+/ }).waitFor({ timeout: T });
 }

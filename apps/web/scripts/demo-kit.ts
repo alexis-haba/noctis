@@ -110,6 +110,18 @@ export async function startKit(out: string, clubName: string) {
       const visible = await page.evaluate(() => document.body.innerText);
       for (const s of secrets)
         if (visible.includes(s)) throw new Error(`Secret visible sur ${file} : capture refusée`);
+      // Sécurité des galeries : aucun QR de configuration 2FA ni clé base32 réelle à l'écran
+      // (seule la clé fictive NOCTISDEMOFICTIVE… est tolérée).
+      const compact = visible.replace(/\s+/g, '');
+      // QR de commande (relais D45) autorisé ; seul un QR d'écran 2FA doit porter la clé fictive.
+      const hasQr = page.url().includes('2fa') ? await page.locator('.nx-qr').count() : 0;
+      const groups = /(?:\b[A-Z2-7]{4}[ \u00a0]){5,}[A-Z2-7]{2,4}\b/.exec(visible);
+      if (
+        /otpauth:\/\//i.test(visible) ||
+        (hasQr > 0 && !compact.includes('NOCTISDEMOFICTIVE')) ||
+        (groups !== null && !groups[0].replace(/\s/g, '').startsWith('NOCTISDEMOFICTIVE'))
+      )
+        throw new Error(`Secret 2FA possible sur ${file} : capture refusée`);
       await page.screenshot({ path: join(out, `${file}.png`), fullPage });
       shots.push({ file: `${file}.png`, title });
       console.info(`  ✓ ${file} — ${title}`);

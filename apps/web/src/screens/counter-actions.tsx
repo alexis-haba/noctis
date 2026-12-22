@@ -9,6 +9,7 @@ import {
   Badge,
   Banner,
   Button,
+  Chips,
   ConfirmDialog,
   Icon,
   Stepper,
@@ -18,10 +19,25 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { uuidv7 } from '../lib/device.ts';
 import { fgText, plainName, useService } from '../lib/service.tsx';
-import { lineAmount, tableOf, tabPlace } from '../lib/view.ts';
+import { lineAmount, qtyFacts, tableOf, tabPlace } from '../lib/view.ts';
 
 /** Quantité encore ouverte d'une ligne : ni annulée ni refusée. */
 export const openQty = (l: ServiceLine) => l.qty - l.cancelledQty - (l.refusedQty ?? 0);
+
+/** Quantités pertinentes d'une ligne (commandées, acceptées, refusées, remises, restantes). */
+export function QtyFacts({ line }: { line: ServiceLine }) {
+  const facts = qtyFacts(line);
+  if (facts.length === 0) return null;
+  return (
+    <span className="nx-qfacts" data-qty-facts>
+      {facts.map((f) => (
+        <span key={f.key} data-k={f.key}>
+          <b className="nx-num">{f.n}</b> {f.label}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n > 1 ? many : one}`;
 
@@ -105,6 +121,9 @@ export function OrderActions({ order, lines, compact }: Props) {
     (l) => l.status === 'accepted' && l.reservedQty > 0 && !inflight.has(l.lineId),
   );
   const sending = lines.some((l) => inflight.has(l.lineId));
+  const toServeN = pending.reduce((a, l) => a + openQty(l), 0);
+  const toDeliverN = toDeliver.reduce((a, l) => a + l.reservedQty, 0);
+  const progressive = toDeliver.some((l) => l.deliveredQty > 0);
   const live = svc.source === 'live';
   const counterName = snap.counters.find((c) => c.id === order.counterId)?.name ?? 'comptoir';
   const freeOf = (formatId: string) =>
@@ -203,6 +222,38 @@ export function OrderActions({ order, lines, compact }: Props) {
     );
     setDialog('serve');
   }
+  /** Quantité servable par ligne : le disponible (en ligne), sinon tout le reste ouvert. */
+  const servable = (l: ServiceLine) => {
+    const a = avail.get(l.lineId);
+    return a === null || a === undefined || !live ? openQty(l) : Math.min(openQty(l), a);
+  };
+  const availN = pending.reduce((a, l) => a + servable(l), 0);
+  function preset(kind: 'deliver' | 'reserve' | 'refuse') {
+    const q: Record<string, number> = {};
+    for (const l of pending) q[l.lineId] = kind === 'refuse' ? 0 : servable(l);
+    setQtys(q);
+    setNow(kind === 'deliver' ? q : Object.fromEntries(pending.map((l) => [l.lineId, 0])));
+  }
+  // Rupture, un seul geste : remettre tout le disponible ; le manque est refusé avec un motif explicite.
+  const serveAvailable = () =>
+    run('Disponible remis · le manque est signalé au serveur', () =>
+      svc.capture('line.serve', {
+        items: pending.map((l) => {
+          const q = servable(l);
+          return {
+            lineId: l.lineId,
+            acceptQty: q,
+            deliverQty: q,
+            ...(q > 0 ? { deliveryId: uuidv7() } : {}),
+            ...(q < openQty(l)
+              ? {
+                  restReason: `Rupture au ${counterName} : ${plural(q, 'disponible', 'disponibles')}`,
+                }
+              : {}),
+          };
+        }),
+      }),
+    );
   function openPartial() {
     setQtys(Object.fromEntries(toDeliver.map((l) => [l.lineId, l.reservedQty])));
     setDialog('partial');
@@ -272,16 +323,30 @@ export function OrderActions({ order, lines, compact }: Props) {
       {pending.length > 0 && (
         <div className="nx-qactions__row">
           {blocked ? (
-            <Button
-              block
-              size="lg"
-              icon="alert"
-              busy={busy}
-              onClick={openServe}
-              aria-label={`Choisir les quantités de la commande n° ${String(order.number)}`}
-            >
-              Choisir les quantités
-            </Button>
+            <>
+              {availN > 0 && (
+                <Button
+                  block
+                  size="lg"
+                  icon="checkCircle"
+                  busy={busy}
+                  onClick={() => void serveAvailable()}
+                  aria-label={`Remettre les ${String(availN)} disponibles · commande n° ${String(order.number)}`}
+                >
+                  Remettre les {availN} disponibles
+                </Button>
+              )}
+              <Button
+                block
+                variant={availN > 0 ? 'secondary' : 'primary'}
+                icon="pencil"
+                disabled={busy}
+                onClick={openServe}
+                aria-label={`Choisir les quantités de la commande n° ${String(order.number)}`}
+              >
+                Choisir les quantités
+              </Button>
+            </>
           ) : (
             <Button
               block
@@ -289,9 +354,9 @@ export function OrderActions({ order, lines, compact }: Props) {
               icon="checkCircle"
               busy={busy}
               onClick={() => void serveAll()}
-              aria-label={`Accepter et remettre la commande n° ${String(order.number)}`}
+              aria-label={`Accepter et remettre ${String(toServeN)} · commande n° ${String(order.number)}`}
             >
-              Accepter et remettre
+              Accepter et remettre {toServeN}
             </Button>
           )}
         </div>
@@ -330,18 +395,28 @@ export function OrderActions({ order, lines, compact }: Props) {
       )}
       {toDeliver.length > 0 && (
         <>
-          <div className="nx-qactions__row nx-qactions__row--split">
+          <div className="nx-qactions__row">
             <Button
               block
               size="lg"
               icon="checkCircle"
               busy={busy}
               onClick={() => void deliverAll()}
-              aria-label={compact ? `Remettre la commande n° ${String(order.number)}` : undefined}
+              aria-label={
+                compact
+                  ? `Remettre ${String(toDeliverN)} · commande n° ${String(order.number)}`
+                  : undefined
+              }
             >
-              {compact ? 'Remettre' : 'Confirmer la remise'}
+              {compact
+                ? `Remettre ${String(toDeliverN)}`
+                : progressive
+                  ? `Remettre les ${String(toDeliverN)} restantes`
+                  : `Remettre ${String(toDeliverN)}`}
             </Button>
-            <Button variant="secondary" disabled={busy} onClick={openPartial}>
+          </div>
+          <div className="nx-qactions__row">
+            <Button variant="secondary" block icon="pencil" disabled={busy} onClick={openPartial}>
               Remise partielle
             </Button>
           </div>
@@ -388,6 +463,30 @@ export function OrderActions({ order, lines, compact }: Props) {
         onConfirm={() => void serveChosen()}
       >
         <div className="nx-stack" style={{ textAlign: 'left' }}>
+          <div className="nx-qshort" role="group" aria-label="Raccourcis de quantités">
+            {short.length > 0 ? (
+              <>
+                <Button variant="secondary" onClick={() => preset('deliver')}>
+                  Remettre le disponible ({availN})
+                </Button>
+                <Button variant="secondary" onClick={() => preset('reserve')}>
+                  Réserver le disponible ({availN})
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="secondary" onClick={() => preset('deliver')}>
+                  Tout remettre ({availN})
+                </Button>
+                <Button variant="secondary" onClick={() => preset('reserve')}>
+                  Tout réserver ({availN})
+                </Button>
+              </>
+            )}
+            <Button variant="ghost" icon="x" onClick={() => preset('refuse')}>
+              Tout refuser
+            </Button>
+          </div>
           {pending.map((l) => {
             const a = avail.get(l.lineId);
             const q = qtys[l.lineId] ?? 0;
@@ -410,6 +509,7 @@ export function OrderActions({ order, lines, compact }: Props) {
                   <span className="nx-qline__step">
                     <span className="nx-qline__sub">Acceptées</span>
                     <Stepper
+                      editable
                       label={`Quantité acceptée · ${l.name}`}
                       value={q}
                       min={0}
@@ -423,6 +523,7 @@ export function OrderActions({ order, lines, compact }: Props) {
                   <span className="nx-qline__step">
                     <span className="nx-qline__sub">Remises maintenant</span>
                     <Stepper
+                      editable
                       label={`Remises maintenant · ${l.name}`}
                       value={Math.min(now[l.lineId] ?? 0, q)}
                       min={0}
@@ -481,12 +582,10 @@ export function OrderActions({ order, lines, compact }: Props) {
             <div key={l.lineId} className="nx-qline">
               <span className="nx-qline__name">
                 {l.name}
-                <span className="nx-qline__sub">
-                  {plural(l.reservedQty, 'réservée', 'réservées')}
-                  {l.deliveredQty > 0 ? ` · ${plural(l.deliveredQty, 'remise', 'remises')}` : ''}
-                </span>
+                <QtyFacts line={l} />
               </span>
               <Stepper
+                editable
                 label={`Quantité remise · ${l.name}`}
                 value={qtys[l.lineId] ?? 0}
                 min={0}
@@ -556,6 +655,7 @@ export function QueueCard({
           <li key={l.lineId}>
             <span>
               {String(openQty(l))} × {l.name}
+              <QtyFacts line={l} />
             </span>
             <span className="nx-num">{fgText(lineAmount(l))}</span>
           </li>
@@ -582,6 +682,8 @@ export function RushBoard({
   onCancel: (orderId: string) => void;
 }) {
   const now = useNow();
+  const narrow = useMedia('(max-width: 1099px)');
+  const [tab, setTab] = useState<'new' | 'deliver' | 'cancel'>('new');
   const byAge = (a: { o: ServiceOrder }, b: { o: ServiceOrder }) =>
     Date.parse(a.o.occurredAt) - Date.parse(b.o.occurredAt);
   // Alerte visuelle (et vibration si le téléphone le permet) à l'arrivée d'une nouvelle commande.
@@ -641,11 +743,51 @@ export function RushBoard({
       )}
     </section>
   );
+  const cols = {
+    new: () => col('new', 'Nouvelles', newOrders, 'Aucune commande en attente.', { flash }),
+    deliver: () => col('deliver', 'À remettre', toDeliver, 'Rien à remettre.'),
+    cancel: () => col('cancel', 'Annulations', cancels, 'Aucune demande.'),
+  };
+  if (narrow)
+    // Téléphone : une file à la fois, onglets à compteur ; les colonnes simultanées restent au grand écran.
+    return (
+      <div className="nx-qboard nx-qboard--tabs" data-rush-tabs>
+        <Chips
+          label="Files du mode Rush"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: 'new', label: 'Nouvelles', count: newOrders.length, alert: flash },
+            { value: 'deliver', label: 'À remettre', count: toDeliver.length },
+            {
+              value: 'cancel',
+              label: 'Annulations',
+              count: cancels.length,
+              alert: cancels.length > 0,
+            },
+          ]}
+        />
+        {cols[tab]()}
+      </div>
+    );
   return (
     <div className="nx-qboard">
-      {col('new', 'Nouvelles', newOrders, 'Aucune commande en attente.', { flash })}
-      {col('deliver', 'À remettre', toDeliver, 'Rien à remettre.')}
-      {col('cancel', 'Annulations', cancels, 'Aucune demande.')}
+      {cols.new()}
+      {cols.deliver()}
+      {cols.cancel()}
     </div>
   );
+}
+
+/** Requête média suivie (onglets du mode Rush sur téléphone, colonnes au grand écran). */
+function useMedia(query: string): boolean {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const on = () => setMatch(m.matches);
+    m.addEventListener('change', on);
+    on();
+    return () => m.removeEventListener('change', on);
+  }, [query]);
+  return match;
 }

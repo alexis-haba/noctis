@@ -1022,12 +1022,15 @@ export function Stepper({
   min = 0,
   max = 99,
   label,
+  editable = false,
 }: {
   value: number;
   onChange: (v: number) => void;
   min?: number;
   max?: number;
   label: string;
+  /** Saisie directe de la quantité au clavier (grandes quantités : jamais des dizaines d'appuis). */
+  editable?: boolean;
 }) {
   return (
     <span className="nx-stepper" role="group" aria-label={label}>
@@ -1039,9 +1042,23 @@ export function Stepper({
       >
         <Icon name="minus" />
       </button>
-      <output aria-live="polite" className="nx-num">
-        {value}
-      </output>
+      {editable ? (
+        <input
+          className="nx-num"
+          inputMode="numeric"
+          aria-label={`Saisir · ${label}`}
+          value={String(value)}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            const v = Number(e.currentTarget.value.replace(/\D/g, '') || 0);
+            onChange(Math.min(max, Math.max(min, v)));
+          }}
+        />
+      ) : (
+        <output aria-live="polite" className="nx-num">
+          {value}
+        </output>
+      )}
       <button
         type="button"
         aria-label={`Ajouter un · ${label}`}

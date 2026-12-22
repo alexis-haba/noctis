@@ -1,0 +1,69 @@
+{
+  "when": "2026-12-22T08:35:19.379Z",
+  "ok": true,
+  "steps": [
+    "✔ 1. Quantités détaillées : « 12 commandées 6 remises 6 restantes »",
+    "✔ 1. Le bouton annonce exactement la quantité remise : « Remettre les 6 restantes »",
+    "✔ 1. Remise du reste : 12 remises, plus rien de réservé",
+    "✔ 2. Raccourci « Réserver le disponible » : 8 acceptées, 0 remise",
+    "✔ 2. Saisie directe de la quantité (5) sans appuis répétés",
+    "✔ 2. 8 remises, 4 refusées avec motif (« Rupture au Bar 1 : 8 disponibles »)",
+    "✔ 3. Comptoir 390 px : dernière action visible au-dessus de la navigation (703 ≤ 767)",
+    "✔ 3. Facture 320 px : dernière action visible au-dessus de la navigation (520 ≤ 563)",
+    "4. Saisie de 50 commandes (40 au Bar 1, 10 au Bar 2) par six serveurs",
+    "✔ 4. Téléphone : onglets à compteur (Nouvelles 26, À remettre 14), affichage en 212 ms ; Bar 2 non mélangé",
+    "✔ 4. Rush téléphone : dernière action visible au-dessus de la navigation (694 ≤ 767)",
+    "✔ 4. Grand écran : trois colonnes simultanées",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "D1-01-remise-progressive-390.png",
+      "title": "Remise progressive : 6 remises, 6 restantes"
+    },
+    {
+      "file": "D2-01-rupture-un-geste.png",
+      "title": "Rupture : « Remettre les 8 disponibles » en un geste"
+    },
+    {
+      "file": "D2-02-rupture-raccourcis.png",
+      "title": "Rupture : raccourcis et saisie directe"
+    },
+    {
+      "file": "D3-comptoir-390-haut.png",
+      "title": "Comptoir (390 px) · haut de page (viewport réel)"
+    },
+    {
+      "file": "D3-comptoir-390-milieu.png",
+      "title": "Comptoir (390 px) · milieu de page (viewport réel)"
+    },
+    {
+      "file": "D3-comptoir-390-bas.png",
+      "title": "Comptoir (390 px) · bas de page (viewport réel)"
+    },
+    {
+      "file": "D3-facture-320-haut.png",
+      "title": "Facture (320 px) · haut de page (viewport réel)"
+    },
+    {
+      "file": "D3-facture-320-milieu.png",
+      "title": "Facture (320 px) · milieu de page (viewport réel)"
+    },
+    {
+      "file": "D3-facture-320-bas.png",
+      "title": "Facture (320 px) · bas de page (viewport réel)"
+    },
+    {
+      "file": "D4-01-rush-telephone-nouvelles.png",
+      "title": "Rush sur téléphone : onglet Nouvelles (26)"
+    },
+    {
+      "file": "D4-02-rush-telephone-a-remettre.png",
+      "title": "Rush sur téléphone : onglet À remettre (14)"
+    },
+    {
+      "file": "D4-03-rush-grand-ecran.png",
+      "title": "Rush sur grand écran : 50 commandes actives"
+    }
+  ]
+}

@@ -158,3 +158,23 @@ export const productName = (snap: ServiceSnapshot, formatId: string) =>
 /** Quantité affichée d'une ligne : la part refusée au comptoir (D56) n'en fait plus partie. */
 export const shownQty = (l: ServiceLine): number =>
   l.status === 'refused' ? l.qty : l.qty - (l.refusedQty ?? 0);
+
+/**
+ * Quantités d'une ligne, selon leur pertinence (remise progressive, rupture, annulation) : jamais « 12 × »
+ * seul quand 6 sont déjà remises. « Restantes » = acceptées non encore remises (toujours réservées).
+ */
+export function qtyFacts(l: ServiceLine): { key: string; label: string; n: number }[] {
+  const refused = l.refusedQty ?? 0;
+  const accepted = l.status === 'pending' || l.status === 'refused' ? 0 : l.qty - refused;
+  const out: { key: string; label: string; n: number }[] = [
+    { key: 'ordered', label: 'commandées', n: l.qty },
+  ];
+  if (accepted > 0 && accepted !== l.qty)
+    out.push({ key: 'accepted', label: 'acceptées', n: accepted });
+  if (refused > 0) out.push({ key: 'refused', label: 'refusées', n: refused });
+  if (l.cancelledQty > 0) out.push({ key: 'cancelled', label: 'annulées', n: l.cancelledQty });
+  if (l.deliveredQty > 0) out.push({ key: 'delivered', label: 'remises', n: l.deliveredQty });
+  if (l.status === 'accepted' && l.reservedQty > 0)
+    out.push({ key: 'left', label: 'restantes', n: l.reservedQty });
+  return out.length === 1 ? [] : out;
+}

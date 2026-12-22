@@ -31,7 +31,7 @@ import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
 import { lineAmount, lineState, linesOf, orderState, shownQty, tabPlace } from '../lib/view.ts';
 import { CounterFavoritesEditor, categoriesOf, FAV, itemsOf, useFavorites } from './favorites.tsx';
 import { CancelApproveDialog } from './cancel-approve.tsx';
-import { AgePill, OrderActions, RushBoard, useNow, useRush } from './counter-actions.tsx';
+import { AgePill, OrderActions, QtyFacts, RushBoard, useNow, useRush } from './counter-actions.tsx';
 import { AppShell, useGuard } from './home.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
 
@@ -418,17 +418,7 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
                   {l.decidedByName && l.status !== 'pending' && (
                     <span>par {plainName(l.decidedByName)}</span>
                   )}
-                  {(l.refusedQty ?? 0) > 0 && l.status !== 'refused' && (
-                    <span>
-                      {String(l.refusedQty)} refusée{(l.refusedQty ?? 0) > 1 ? 's' : ''}
-                    </span>
-                  )}
-                  {l.reservedQty > 0 && l.deliveredQty > 0 && (
-                    <span>
-                      {String(l.deliveredQty)} remise{l.deliveredQty > 1 ? 's' : ''} ·{' '}
-                      {String(l.reservedQty)} à remettre
-                    </span>
-                  )}
+                  <QtyFacts line={l} />
                   {l.refuseReason && <span>Motif : {l.refuseReason}</span>}
                 </span>
               </div>
