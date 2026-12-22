@@ -272,8 +272,10 @@ export async function productSave(
     overrides: string[];
     central_name: string | null;
     central_category: string | null;
+    central_subcategory: string | null;
   }>(
-    `SELECT p.stock_unit, p.volume_ml, p.overrides, ci.name AS central_name, ci.category AS central_category
+    `SELECT p.stock_unit, p.volume_ml, p.overrides, ci.name AS central_name, ci.category AS central_category,
+            ci.subcategory AS central_subcategory
        FROM club.product p LEFT JOIN platform.catalog_item ci ON ci.id = p.catalog_item_id
       WHERE p.club_id = $1 AND p.id = $2`,
     [ctx.clubId, p.productId],
@@ -294,12 +296,19 @@ export async function productSave(
   const centralCategory = old?.central_category ?? null;
   if (centralName !== null && p.name !== centralName) overrides.add('name');
   if (centralCategory !== null && p.category !== centralCategory) overrides.add('category');
+  if (
+    centralCategory !== null &&
+    p.subcategory !== undefined &&
+    p.subcategory !== (old?.central_subcategory ?? null)
+  )
+    overrides.add('category');
   await ctx.c.query(
-    `INSERT INTO club.product (club_id, id, name, category, stock_unit, volume_ml, active, barcode)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+    `INSERT INTO club.product (club_id, id, name, category, stock_unit, volume_ml, active, barcode, subcategory)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $11)
      ON CONFLICT (club_id, id) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category,
        active = EXCLUDED.active, overrides = $9,
-       barcode = CASE WHEN $10 THEN EXCLUDED.barcode ELSE club.product.barcode END`,
+       barcode = CASE WHEN $10 THEN EXCLUDED.barcode ELSE club.product.barcode END,
+       subcategory = CASE WHEN $12 THEN EXCLUDED.subcategory ELSE club.product.subcategory END`,
     [
       ctx.clubId,
       p.productId,
@@ -311,6 +320,8 @@ export async function productSave(
       p.barcode ?? null,
       [...overrides],
       p.barcode !== undefined,
+      p.subcategory ?? null,
+      p.subcategory !== undefined,
     ],
   );
   await ctx.audit('product.save', 'product', p.productId, { name: p.name, active: p.active });

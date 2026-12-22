@@ -39,6 +39,59 @@ export function QtyFacts({ line }: { line: ServiceLine }) {
   );
 }
 
+/**
+ * Planche 04 : stock du frigo du comptoir avant et après le geste (unités de stock). Accepter réserve du
+ * libre ; remettre sort du physique et du réservé ; le libre ne bouge pas à la remise (D16).
+ */
+export function FridgeTable({
+  line,
+  accept = 0,
+  deliver,
+}: {
+  line: ServiceLine;
+  accept?: number;
+  deliver: number;
+}) {
+  const snap = useService().snap as ServiceSnapshot;
+  const it = snap.catalog.find((c) => c.formatId === line.formatId);
+  if (!it?.stockHere) return null;
+  const k = it.unitsOut ?? 1;
+  const { free, reserved } = it.stockHere;
+  const rows = [
+    ['Avant', free + reserved, reserved, free],
+    [
+      'Après remise',
+      free + reserved - deliver * k,
+      reserved + accept * k - deliver * k,
+      free - accept * k,
+    ],
+  ] as const;
+  return (
+    <table className="nx-fridge" data-fridge>
+      <thead>
+        <tr>
+          <th scope="col">Stock du frigo</th>
+          <th scope="col">Physique</th>
+          <th scope="col">Réservé</th>
+          <th scope="col">Libre</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, ...v]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            {v.map((x, i) => (
+              <td key={i} className="nx-num">
+                {String(Math.max(0, x))}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n > 1 ? many : one}`;
 /** Motif du manque : « rupture » seulement s'il ne reste rien ; sinon « stock insuffisant » et le disponible. */
 const shortReason = (counter: string, free: number) =>
@@ -500,47 +553,46 @@ export function OrderActions({ order, lines, compact }: Props) {
             const a = avail.get(l.lineId);
             const q = qtys[l.lineId] ?? 0;
             return (
-              <div
-                key={l.lineId}
-                className="nx-qline"
-                data-short={(a ?? Infinity) < openQty(l) || undefined}
-              >
-                <span className="nx-qline__name">
-                  {l.name}
-                  <span className="nx-qline__sub">
-                    {plural(openQty(l), 'demandée', 'demandées')}
-                    {a !== null && a !== undefined
-                      ? ` · ${plural(a, 'disponible', 'disponibles')}`
-                      : ''}
+              <div key={l.lineId} className="nx-stack" style={{ gap: 8 }}>
+                <div className="nx-qline" data-short={(a ?? Infinity) < openQty(l) || undefined}>
+                  <span className="nx-qline__name">
+                    {l.name}
+                    <span className="nx-qline__sub">
+                      {plural(openQty(l), 'demandée', 'demandées')}
+                      {a !== null && a !== undefined
+                        ? ` · ${plural(a, 'disponible', 'disponibles')}`
+                        : ''}
+                    </span>
                   </span>
-                </span>
-                <span className="nx-qline__steps">
-                  <span className="nx-qline__step">
-                    <span className="nx-qline__sub">Acceptées</span>
-                    <Stepper
-                      editable
-                      label={`Quantité acceptée · ${l.name}`}
-                      value={q}
-                      min={0}
-                      max={openQty(l)}
-                      onChange={(v) => {
-                        setQtys((s) => ({ ...s, [l.lineId]: v }));
-                        setNow((s) => ({ ...s, [l.lineId]: Math.min(s[l.lineId] ?? 0, v) }));
-                      }}
-                    />
+                  <span className="nx-qline__steps">
+                    <span className="nx-qline__step">
+                      <span className="nx-qline__sub">Acceptées</span>
+                      <Stepper
+                        editable
+                        label={`Quantité acceptée · ${l.name}`}
+                        value={q}
+                        min={0}
+                        max={openQty(l)}
+                        onChange={(v) => {
+                          setQtys((s) => ({ ...s, [l.lineId]: v }));
+                          setNow((s) => ({ ...s, [l.lineId]: Math.min(s[l.lineId] ?? 0, v) }));
+                        }}
+                      />
+                    </span>
+                    <span className="nx-qline__step">
+                      <span className="nx-qline__sub">Remises maintenant</span>
+                      <Stepper
+                        editable
+                        label={`Remises maintenant · ${l.name}`}
+                        value={Math.min(now[l.lineId] ?? 0, q)}
+                        min={0}
+                        max={q}
+                        onChange={(v) => setNow((s) => ({ ...s, [l.lineId]: v }))}
+                      />
+                    </span>
                   </span>
-                  <span className="nx-qline__step">
-                    <span className="nx-qline__sub">Remises maintenant</span>
-                    <Stepper
-                      editable
-                      label={`Remises maintenant · ${l.name}`}
-                      value={Math.min(now[l.lineId] ?? 0, q)}
-                      min={0}
-                      max={q}
-                      onChange={(v) => setNow((s) => ({ ...s, [l.lineId]: v }))}
-                    />
-                  </span>
-                </span>
+                </div>
+                <FridgeTable line={l} accept={q} deliver={Math.min(now[l.lineId] ?? 0, q)} />
               </div>
             );
           })}
@@ -588,19 +640,29 @@ export function OrderActions({ order, lines, compact }: Props) {
       >
         <div className="nx-stack" style={{ textAlign: 'left' }}>
           {toDeliver.map((l) => (
-            <div key={l.lineId} className="nx-qline">
-              <span className="nx-qline__name">
-                {l.name}
-                <QtyFacts line={l} />
-              </span>
-              <Stepper
-                editable
-                label={`Quantité remise · ${l.name}`}
-                value={qtys[l.lineId] ?? 0}
-                min={0}
-                max={l.reservedQty}
-                onChange={(v) => setQtys((s) => ({ ...s, [l.lineId]: v }))}
-              />
+            <div key={l.lineId} className="nx-stack" style={{ gap: 8 }}>
+              <div className="nx-qline">
+                <span className="nx-qline__name">
+                  {plural(l.reservedQty, `${l.name} réservée`, `${l.name} réservées`)}
+                  <QtyFacts line={l} />
+                </span>
+                <span className="nx-qline__step">
+                  <span className="nx-qline__sub">À remettre maintenant</span>
+                  <Stepper
+                    editable
+                    label={`Quantité remise · ${l.name}`}
+                    value={qtys[l.lineId] ?? 0}
+                    min={0}
+                    max={l.reservedQty}
+                    onChange={(v) => setQtys((s) => ({ ...s, [l.lineId]: v }))}
+                  />
+                </span>
+              </div>
+              <p className="nx-rest" data-rest>
+                <span>Reste à récupérer</span>
+                <b className="nx-num">{String(l.reservedQty - (qtys[l.lineId] ?? 0))}</b>
+              </p>
+              <FridgeTable line={l} deliver={qtys[l.lineId] ?? 0} />
             </div>
           ))}
           <p>Le reste demeure réservé jusqu’à sa remise ou son annulation.</p>

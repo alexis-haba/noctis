@@ -388,7 +388,7 @@ try {
     .first()
     .waitFor();
   await shot(gp, 'L1-10a-reception-avec-ecart', 'Gérant : montant compté, écart signalé');
-  await gp.getByRole('button', { name: /^Confirmer la réception/ }).click();
+  await gp.getByRole('button', { name: /^Confirmer [0-9]/ }).click();
   const tr = await (async () => {
     for (let i = 0; i < 40; i++) {
       const r = await one<{ status: string; variance: string | number }>(

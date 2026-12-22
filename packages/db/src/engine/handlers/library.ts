@@ -14,6 +14,7 @@ interface Central {
   id: string;
   name: string;
   category: string;
+  subcategory: string | null;
   stock_unit: string;
   volume_ml: number | null;
   format_label: string;
@@ -23,7 +24,7 @@ interface Central {
 }
 /** D69 : seules les fiches du pays de l'établissement sont proposées et adoptables. */
 const IN_COUNTRY = `ci.countries @> ARRAY[(SELECT k.country FROM platform.club k WHERE k.id = club.current_club_id())]`;
-const CENTRAL = `SELECT ci.id, ci.name, ci.category, ci.stock_unit, ci.volume_ml, ci.format_label, ci.units_out,
+const CENTRAL = `SELECT ci.id, ci.name, ci.category, ci.subcategory, ci.stock_unit, ci.volume_ml, ci.format_label, ci.units_out,
                         ci.version, (SELECT min(code) FROM platform.catalog_barcode b WHERE b.item_id = ci.id) AS barcode
                    FROM platform.catalog_item ci`;
 
@@ -88,8 +89,8 @@ export async function catalogAdopt(
     const code = c.barcode && !codeTaken.some((t) => t.barcode === c.barcode) ? c.barcode : null;
     await ctx.c.query(
       `INSERT INTO club.product (club_id, id, name, category, stock_unit, volume_ml, active, catalog_item_id,
-                                 catalog_version, barcode)
-       VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, $9)`,
+                                 catalog_version, barcode, subcategory)
+       VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10)`,
       [
         ctx.clubId,
         it.productId,
@@ -100,6 +101,7 @@ export async function catalogAdopt(
         c.id,
         c.version,
         code,
+        c.subcategory,
       ],
     );
     await ctx.c.query(
@@ -168,10 +170,11 @@ export async function catalogRefresh(
   const prod = await ctx.one<{
     name: string;
     category: string;
+    subcategory: string | null;
     overrides: string[];
     catalog_item_id: string | null;
   }>(
-    'SELECT name, category, overrides, catalog_item_id FROM club.product WHERE club_id = $1 AND id = $2',
+    'SELECT name, category, subcategory, overrides, catalog_item_id FROM club.product WHERE club_id = $1 AND id = $2',
     [ctx.clubId, p.productId],
     'Produit',
   );
@@ -180,7 +183,10 @@ export async function catalogRefresh(
     (await ctx.q<Central>(`${CENTRAL} WHERE ci.id = $1`, [prod.catalog_item_id]))[0] ??
     fail('NOT_FOUND', 'Fiche introuvable');
   const name = prod.overrides.includes('name') ? prod.name : c.name;
-  const category = prod.overrides.includes('category') ? prod.category : c.category;
+  const keepCat = prod.overrides.includes('category');
+  const category = keepCat ? prod.category : c.category;
+  // D73 : la sous-catégorie suit la catégorie ; une catégorie personnalisée garde sa sous-catégorie locale.
+  const subcategory = keepCat ? prod.subcategory : c.subcategory;
   if (name !== prod.name) {
     const dup = await ctx.q(
       'SELECT 1 FROM club.product WHERE club_id = $1 AND lower(name) = lower($2) AND id <> $3',
@@ -189,14 +195,18 @@ export async function catalogRefresh(
     if (dup.length) fail('VALIDATION', `Un produit porte déjà le nom « ${name} »`);
   }
   await ctx.c.query(
-    `UPDATE club.product SET name = $3, category = $4, catalog_version = $5 WHERE club_id = $1 AND id = $2`,
-    [ctx.clubId, p.productId, name, category, c.version],
+    `UPDATE club.product SET name = $3, category = $4, catalog_version = $5, subcategory = $6
+      WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, p.productId, name, category, c.version, subcategory],
   );
   await ctx.audit('catalog.refresh', 'product', p.productId, {
     version: c.version,
     kept: prod.overrides,
   });
-  return { nightId: null, result: { productId: p.productId, name, category, version: c.version } };
+  return {
+    nightId: null,
+    result: { productId: p.productId, name, category, subcategory, version: c.version },
+  };
 }
 
 /**

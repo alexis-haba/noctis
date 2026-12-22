@@ -4,6 +4,7 @@
 // Tout passe par la boîte d'envoi : la commande est « Sur ce téléphone » puis « Envoyée » tant que le
 // serveur ne l'a pas reçue ; les prix affichés sont indicatifs, le prix est figé par le serveur (D17).
 import { ProductThumb } from './product-thumb.tsx';
+import { TabMoveCard } from './tab-move.tsx';
 import { allocatePayment, changeDue, fg, moneyPosition } from '@noctis/domain';
 import { displayPrice, type ServiceSnapshot, type ServiceTab } from '@noctis/sync/service';
 import {
@@ -906,6 +907,7 @@ function TabDetail() {
           </p>
         )}
       </Card>
+      {tab && <TabMoveCard tab={tab} />}
       {pendingPay.length > 0 && (
         <Banner tone="pending" title="Encaissement pas encore confirmé">
           {fgText(

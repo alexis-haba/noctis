@@ -150,7 +150,8 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Dépense, avance de frais | Sortie de caisse | `expense`, `expense_advance` |
 | Écart | Manquant, différence | `variance` |
 | Clôture (provisoire, définitive) | Fermeture, fin de service | `closing` |
-| Relève | Passation | `handover` |
+| Relève | Passation | `handover` (`shift_handover`) |
+| Sous-catégorie | Sous-famille | `subcategory` |
 | Régularisation | Rectification | `adjustment` |
 | Contre-passation | Annulation comptable | `reversal` |
 | Registre | Journal des mouvements | `ledger` |

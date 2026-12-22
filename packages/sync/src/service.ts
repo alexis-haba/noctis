@@ -60,6 +60,8 @@ export interface CatalogItem {
   productId: string;
   name: string;
   category: string;
+  /** D73 : sous-catégorie facultative (recherche, filtres, rapports). */
+  subcategory?: string;
   format: string;
   /** Absente : vignette typographique (initiales, teinte par catégorie). */
   photo?: PhotoRef | null;
@@ -68,6 +70,10 @@ export interface CatalogItem {
   freeUnits: number | null;
   /** Unités libres par comptoir ouvert ou non (rupture au comptoir choisi par le serveur). */
   freeByCounter: Record<string, number>;
+  /** Planche 04 : stock du comptoir du gérant, en unités de stock (libre et réservé). */
+  stockHere?: { free: number; reserved: number };
+  /** Unités de stock sorties par format vendu (figé, D52). */
+  unitsOut?: number;
 }
 
 export interface ServiceLine extends BillLine {
@@ -163,7 +169,7 @@ export interface CancelRequestView {
 
 export interface TransferView {
   id: string;
-  kind: 'cash_handover' | 'safe_deposit';
+  kind: 'cash_handover' | 'safe_deposit' | 'shift_handover';
   declaredBy: string;
   declaredByName: string;
   toShiftId: string | null;
@@ -227,6 +233,8 @@ export interface CounterSummary {
 }
 
 export interface Supervision {
+  /** D73 : boissons servies par catégorie et sous-catégorie (facultative). */
+  byCategory: { category: string; subcategory: string | null; servedFg: number; units: number }[];
   /** Ventes du registre (boissons remises). */
   salesFg: number;
   /** Contrôle indépendant : boissons remises recalculées depuis les lignes (doit égaler salesFg). */
@@ -252,6 +260,39 @@ export interface Supervision {
   /** Remises d'argent déclarées, pas encore comptées ; remises reçues avec un écart. */
   transfersPending: number;
   transfersToReview: number;
+}
+
+/** Planche 08 : stock du comptoir tenu (emplacements, magasins, réceptions envoyées non confirmées). */
+export interface CounterStock {
+  locations: { id: string; name: string; kind: string }[];
+  storerooms: { id: string; name: string }[];
+  incoming: {
+    transferId: string;
+    productId: string;
+    productName: string;
+    qty: number;
+    fromName: string;
+    toLocationId: string;
+    sentBy: string;
+    sentByName: string;
+    sentAt: string;
+  }[];
+}
+
+/** Planche 09 : relève au comptoir ; le comptage de l'entrant arrive avec sa confirmation (D6). */
+export interface HandoverView {
+  id: string;
+  counterId: string;
+  kind: 'normal' | 'provisional' | 'forced';
+  reason: string | null;
+  outgoingName: string;
+  incomingName: string;
+  incomingId: string;
+  expectedFg: number;
+  outgoingCountFg: number;
+  incomingCountFg: number | null;
+  status: string;
+  at: string;
 }
 
 export interface ServiceCaps {
@@ -292,6 +333,10 @@ export interface ServiceSnapshot {
   tabShares: TabShareView[];
   rescueDeclarations: RescueDeclarationView[];
   transfers: TransferView[];
+  /** Planche 08 : seulement pour le titulaire d'un comptoir. */
+  counterStock?: CounterStock;
+  /** Planche 09 : relèves de la soirée (responsables et titulaires). */
+  handovers?: HandoverView[];
   payments: PaymentView[];
   /** Serveur : espèces détenues et à remettre (D33). */
   position: { heldFg: number; inTransitFg: number } | null;

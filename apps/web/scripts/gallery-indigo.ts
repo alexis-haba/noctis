@@ -4,6 +4,8 @@
 // Usage : node apps/web/scripts/gallery-indigo.ts   (après pnpm demo:indigo avant / apres)
 //         node apps/web/scripts/gallery-indigo.ts corrections   (après apres2 et demo:rapprochement :
 //         avant/après les corrections, avec les résultats du rapprochement financier)
+//         node apps/web/scripts/gallery-indigo.ts lot2   (galerie consolidée : corrections, nouvelles
+//         interfaces par rôle et format, scénario lot2d et rapprochement financier)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -11,8 +13,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 const DIR = join(ROOT, 'docs/tests/indigo');
-const FIX = process.argv[2] === 'corrections';
-const NAME = FIX ? 'NOCTIS_Indigo_corrections' : 'NOCTIS_Indigo_captures_avant_apres';
+const LOT2 = process.argv[2] === 'lot2';
+const FIX = LOT2 || process.argv[2] === 'corrections';
+const NAME = LOT2
+  ? 'NOCTIS_Lot2_galerie_consolidee'
+  : FIX
+    ? 'NOCTIS_Indigo_corrections'
+    : 'NOCTIS_Indigo_captures_avant_apres';
+const SCEN = join(ROOT, 'docs/tests/lot2/finalisation');
 const [PB, PA] = FIX ? ['apres', 'apres2'] : ['avant', 'apres'];
 const [LB, LA] = FIX ? ['Avant correction', 'Après correction'] : ['Avant', 'Après'];
 
@@ -113,6 +121,31 @@ const finance = (() => {
 </article><article><h3>Rapprochement indépendant (SQL brut, depuis les écritures)</h3>${out}</article></section>`;
 })();
 
+/** Lot 2 : planches 04 à 10 et scénarios métier, joués dans l'application (pnpm demo:lot2d). */
+const scenario = (() => {
+  const json = join(SCEN, 'scenario-lot2d.json');
+  if (!LOT2 || !existsSync(json)) return '';
+  const r = JSON.parse(readFileSync(json, 'utf8')) as {
+    when: string;
+    ok: boolean;
+    steps: string[];
+    shots: { file: string; title: string }[];
+  };
+  const checks = r.steps
+    .filter((x) => x.startsWith('✔'))
+    .map((x) => `<p class="chk">${esc(x)}</p>`)
+    .join('');
+  const shots = r.shots
+    .map(
+      (x) =>
+        `<figure class="one"><figcaption>${esc(x.title)}</figcaption><img loading="lazy" alt="${esc(x.title)}" src="data:image/png;base64,${readFileSync(join(SCEN, x.file)).toString('base64')}"></figure>`,
+    )
+    .join('');
+  return `<section class="role" data-role="lot2"><h2>Lot 2 · planches 04 à 10 et scénarios métier</h2>
+<article><h3>Vérifications du scénario (${r.ok ? 'réussi' : 'en échec'}, ${esc(r.when.slice(0, 16).replace('T', ' '))} UTC)</h3>${checks}</article>
+<article><h3>Écrans du scénario</h3><div class="grid">${shots}</div></article></section>`;
+})();
+
 const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NOCTIS · ${FIX ? 'Corrections Nuit Indigo' : 'Refonte Nuit Indigo · avant / après'}</title>
@@ -129,18 +162,20 @@ article{margin:0 0 24px;padding:16px;border:1px solid var(--l);border-radius:16p
 figure{margin:0}figcaption{margin-bottom:4px;font-weight:700;color:var(--v)}img{display:block;width:100%;height:auto;border:1px solid var(--l);border-radius:10px}
 .pair[data-format=telephone] .cols{grid-template-columns:repeat(2,minmax(0,390px))}
 .none{display:grid;place-items:center;min-height:160px;border:1px dashed var(--l);border-radius:10px;color:var(--m)}
-.hide{display:none}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:8px 0 12px;font-size:.9rem}th,td{padding:6px 10px;border-bottom:1px solid var(--l);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}.chk{margin:2px 0}code{color:var(--g)}
+.hide{display:none}.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:8px 0 12px;font-size:.9rem}th,td{padding:6px 10px;border-bottom:1px solid var(--l);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}.chk{margin:2px 0}code{color:var(--g)}.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.one img{max-height:900px;object-fit:contain;object-position:top}
 </style></head><body>
-<header><h1>NOCTIS · ${FIX ? 'Corrections' : 'Refonte'} <span>Nuit Indigo</span> · ${FIX ? 'chiffres, comptoir, responsive' : 'avant / après'}</h1>
+<header><h1>NOCTIS · ${LOT2 ? 'Lot 2 · galerie consolidée ·' : FIX ? 'Corrections' : 'Refonte'} <span>Nuit Indigo</span> · ${FIX ? 'chiffres, comptoir, responsive' : 'avant / après'}</h1>
 <p class="meta">Captures réelles de l’application (Prestige Club en pleine activité : commandes nombreuses, ruptures, trois comptoirs, tables VIP, encaissements, écarts). ${LB} : ${esc(before.when.slice(0, 16).replace('T', ' '))} UTC · ${LA.toLowerCase()} : ${esc(after.when.slice(0, 16).replace('T', ' '))} UTC. Aucun mot de passe ni secret visible. Document local, non publié.</p>
 <nav aria-label="Filtres"><span>Rôle :</span>
-<button data-r="" aria-pressed="true">Tous</button>${Object.entries(ROLES)
+<button data-r="" aria-pressed="true">Tous</button>${LOT2 ? '<button data-r="lot2" aria-pressed="false">Lot 2</button>' : ''}${FIX ? '<button data-r="finance" aria-pressed="false">Finances</button>' : ''}${Object.entries(
+  ROLES,
+)
   .map(([r, l]) => `<button data-r="${r}" aria-pressed="false">${esc(l)}</button>`)
   .join('')}
 <span style="margin-left:12px">Format :</span><button data-f="" aria-pressed="true">Tous</button>${FORMATS.map(
   (f) => `<button data-f="${f}" aria-pressed="false">${esc(FORMAT_LABEL[f] ?? f)}</button>`,
 ).join('')}</nav></header>
-<main>${finance}${body}</main>
+<main>${scenario}${finance}${body}</main>
 <script>
 let r='',f='';const apply=()=>{document.querySelectorAll('.role').forEach(s=>s.classList.toggle('hide',!!r&&s.dataset.role!==r));
 document.querySelectorAll('.pair').forEach(p=>p.classList.toggle('hide',!!f&&p.dataset.format!==f));
@@ -166,5 +201,6 @@ execFileSync(process.platform === 'win32' ? 'C:\\Windows\\System32\\tar.exe' : '
   PA,
   `${NAME}.html`,
   ...(FIX ? ['audit', '-C', join(ROOT, 'docs/tests/lot2'), 'rapprochement'] : []),
+  ...(LOT2 ? ['finalisation'] : []),
 ]);
 console.info(`Galerie : ${htmlPath}\nArchive : ${zipPath}`);

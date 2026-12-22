@@ -1,5 +1,12 @@
 // Routes HTTP de l'étape 0.9–0.10. Corps validés par zod ; secrets uniquement dans le corps, jamais dans l'URL.
-import { listCategories, listMarkets, publishMarketVersion, saveCategory } from './markets.ts';
+import {
+  listCategories,
+  listMarkets,
+  listSubcategories,
+  publishMarketVersion,
+  saveCategory,
+  saveSubcategory,
+} from './markets.ts';
 import {
   Body,
   Controller,
@@ -46,6 +53,7 @@ import { MaintenanceGuard, MaintenanceService } from './maintenance.ts';
 import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
 import { serviceSnapshot, serviceStamp } from './service.reads.ts';
+import { closingView } from './closing.reads.ts';
 import { nextWake } from './wake.ts';
 import {
   auditClub,
@@ -605,6 +613,13 @@ export class ClubController {
    * Lot 1 : réveil des appareils. Attente longue (25 s au plus) jusqu'à ce que le tampon de version du club
    * change ; l'appareil relit alors la vue de service. Sans réponse, la synchronisation régulière prend le relais.
    */
+  /** Planche 10 : clôture provisoire (dernière soirée non verrouillée, même après la fin du service). */
+  @Get('closing')
+  async closing(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    return closingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+  }
+
   @Get('service/wait')
   async serviceWait(@Auth() auth: AuthContext, @Query('stamp') stamp?: string) {
     const ctx = await this.clubs.context(auth);
@@ -732,7 +747,10 @@ export class PlatformController {
   @Get('catalog/categories')
   async categories(@Auth() auth: AuthContext) {
     await this.staff(auth, ['owner', 'support']);
-    return { categories: await listCategories(this.pool) };
+    return {
+      categories: await listCategories(this.pool),
+      subcategories: await listSubcategories(this.pool),
+    };
   }
 
   @Post('catalog/categories')
@@ -740,6 +758,14 @@ export class PlatformController {
   async categorySave(@Auth() auth: AuthContext, @Body() body: unknown) {
     await this.staff(auth, ['owner']);
     return saveCategory(this.pool, auth.accountId, body);
+  }
+
+  /** D73 : sous-catégories facultatives (création, renommage, ordre, mise en sommeil). */
+  @Post('catalog/subcategories')
+  @HttpCode(200)
+  async subcategorySave(@Auth() auth: AuthContext, @Body() body: unknown) {
+    await this.staff(auth, ['owner']);
+    return saveSubcategory(this.pool, auth.accountId, body);
   }
 
   /** D71 : configuration par pays, versionnée ; la Guinée reste le seul pays ouvert. */

@@ -38,6 +38,7 @@ import { uuidv7 } from '../lib/device.ts';
 import { useListState } from '../lib/list-state.ts';
 import { go } from '../lib/router.tsx';
 import { count } from '../lib/text.ts';
+import { categoryChips, categoryLabel, categoryText, inCategory } from '../lib/categories.ts';
 import { fgText, useService } from '../lib/service.tsx';
 import type { PhotoRef } from '@noctis/sync/service';
 import { useSession } from '../lib/session.tsx';
@@ -69,6 +70,7 @@ interface Config {
     id: string;
     name: string;
     category: string;
+    subcategory: string | null;
     stockUnit: 'bottle' | 'can' | 'unit';
     volumeMl: number | null;
     active: boolean;
@@ -441,6 +443,7 @@ interface ProductDraft {
   id: string;
   name: string;
   category: string;
+  subcategory: string;
   stockUnit: 'bottle' | 'can' | 'unit';
   volume: string;
   barcode: string;
@@ -485,8 +488,9 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
   );
   const list = cfg.products.filter(
     (p) =>
-      (category === 'all' || p.category === category) &&
-      p.name.toLowerCase().includes(query.trim().toLowerCase()),
+      inCategory(p, category) &&
+      (p.name.toLowerCase().includes(query.trim().toLowerCase()) ||
+        categoryText(p).includes(query.trim().toLowerCase())),
   );
   const shown = pageOf(list, page, size);
   const current = cfg.products.find((p) => p.id === sel) ?? shown[0] ?? null;
@@ -501,6 +505,7 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
         productId: product.id,
         name: product.name.trim(),
         category: product.category.trim(),
+        subcategory: product.subcategory.trim() || null,
         stockUnit: product.stockUnit,
         ...(vol > 0 ? { volumeMl: vol } : {}),
         ...(product.barcode !== product.barcode0
@@ -576,7 +581,8 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
               setProduct({
                 id: uuidv7(),
                 name: '',
-                category: category === 'all' ? '' : category,
+                category: category === 'all' ? '' : (category.split(' / ')[0] ?? ''),
+                subcategory: category.split(' / ')[1] ?? '',
                 stockUnit: 'bottle',
                 volume: '',
                 barcode: '',
@@ -605,11 +611,7 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
         }}
         items={[
           { value: 'all', label: 'Toutes', count: cfg.products.length },
-          ...categories.map((c) => ({
-            value: c,
-            label: c,
-            count: cfg.products.filter((p) => p.category === c).length,
-          })),
+          ...categoryChips(cfg.products, category, categories),
         ]}
       />
       <div className="nx-split">
@@ -632,7 +634,7 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
                     <span>
                       <span className="nx-orow__title">{p.name}</span>
                       <span className="nx-orow__sub" style={{ display: 'block' }}>
-                        {p.category}
+                        {categoryLabel(p)}
                         {p.volumeMl ? ` · ${volumeText(p.volumeMl)}` : ''}
                         {p.active ? '' : ' · désactivé'}
                       </span>
@@ -781,6 +783,7 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
                           id: current.id,
                           name: current.name,
                           category: current.category,
+                          subcategory: current.subcategory ?? '',
                           stockUnit: current.stockUnit,
                           volume: current.volumeMl ? String(current.volumeMl) : '',
                           barcode: current.barcode ?? '',
@@ -825,6 +828,25 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
               list="nx-categories"
               placeholder="Ex. : Bières"
             />
+            <TextField
+              label="Sous-catégorie (facultatif)"
+              value={product.subcategory}
+              onValue={(v) => setProduct({ ...product, subcategory: v })}
+              maxLength={40}
+              list="nx-subcategories"
+              placeholder="Ex. : Vermouth"
+            />
+            <datalist id="nx-subcategories">
+              {[
+                ...new Set(
+                  cfg.products
+                    .filter((p) => p.category === product.category.trim() && p.subcategory)
+                    .map((p) => p.subcategory ?? ''),
+                ),
+              ].map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
             <datalist id="nx-categories">
               {categories.map((c) => (
                 <option key={c} value={c} />

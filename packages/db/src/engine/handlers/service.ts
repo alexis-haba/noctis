@@ -1105,6 +1105,25 @@ export async function tabTransfer(
   });
   const to = p.toMemberId ?? t.holder_member_id;
   const table = p.toTableId ?? t.table_id;
+  if (to === t.holder_member_id && table === t.table_id)
+    fail('VALIDATION', 'Ni nouveau titulaire, ni nouvelle table');
+  if (p.toMemberId && p.toMemberId !== t.holder_member_id) {
+    // S13 : le repreneur est un membre actif du service (serveur ou gérant), jamais un compte parti.
+    const r = await ctx.q<{ role: string }>(
+      `SELECT role FROM club.member_role_period
+        WHERE club_id = $1 AND member_id = $2 AND valid @> $3::timestamptz`,
+      [ctx.clubId, p.toMemberId, ctx.at],
+    );
+    if (!r.some((x) => ['waiter', 'manager', 'head_manager'].includes(x.role)))
+      fail('VALIDATION', 'Repreneur inconnu ou inactif');
+  }
+  if (p.toTableId && p.toTableId !== t.table_id) {
+    const tb = await ctx.q<{ active: boolean }>(
+      'SELECT active FROM club.venue_table WHERE club_id = $1 AND id = $2',
+      [ctx.clubId, p.toTableId],
+    );
+    if (!tb[0]?.active) fail('VALIDATION', 'Table inconnue ou désactivée');
+  }
   await ctx.c.query(
     'UPDATE club.tab SET holder_member_id = $3, table_id = $4 WHERE club_id = $1 AND id = $2',
     [ctx.clubId, t.id, to, table],

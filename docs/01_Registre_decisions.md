@@ -84,7 +84,8 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D70 | Catégories officielles du catalogue central, personnalisables par le Super Admin | ✅ | 2026-12-22 |
 | D71 | Configuration par pays versionnée (devise, fuseau, formats monétaires, tarifs, catalogue) ; Guinée seule ouverte | ✅ (préparation) | 2026-12-22 |
 | D72 | Indicateurs d'argent : servi, accepté non remis, en attente et encaissé jamais mélangés ; rapprochement indépendant | ✅ | 2026-12-22 |
-| D73 | Martini classé selon le produit exact (vermouth, vin mousseux) | 🟡 (à confirmer) | 2026-12-22 |
+| D73 | Neuf catégories conservées, sous-catégories facultatives et configurables (Martini selon le produit exact) | ✅ | 2026-12-22 |
+| D74 | Relève au comptoir : deux comptages, argent en transit au nom du sortant, saisies tardives gardées à leur auteur | 🟡 (application de S12, à confirmer) | 2026-12-22 |
 
 ---
 
@@ -742,8 +743,21 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - Le calcul se fait dans `packages/domain` (`moneyPosition`). Le paiement est imputé d'abord au servi. On contrôle aussi « ventes du registre = servi recalculé depuis les lignes » : un écart s'affiche en erreur.
 - `pnpm demo:rapprochement` refait un rapprochement indépendant en SQL brut, par comptoir et par établissement, à partir des écritures sources. Il vérifie les ventes contre le servi, les paiements contre les lignes, les espèces contre caisse + serveurs + transit + écarts, et l'équilibre de chaque écriture. Il échoue au premier écart.
 
-### D73 · Martini selon le produit exact 🟡
-*Demandée par le fondateur le 22/12/2026.*
-- Un **vermouth** (Martini Bianco, Rosso, Extra Dry, Rosato) est un vin aromatisé : il va en **Vins**. La fiche de départ Martini Bianco 1 l y reste.
-- Un **vin mousseux** Martini (Asti, Prosecco, Brut) va en **Vins**, avec « mousseux » dans le nom de la fiche. Il ne va **jamais en Champagnes**, catégorie réservée à l'appellation.
-- À confirmer par le fondateur : faut-il une catégorie officielle « Vins mousseux » distincte ? Le Super Admin peut déjà la créer (D70) sans changer le code.
+### D73 · Sous-catégories facultatives et configurables ✅
+*Validée par le fondateur le 22/12/2026.*
+- Les **neuf catégories principales** actuelles restent inchangées (D70).
+- Le Super Admin crée, renomme, ordonne, met en sommeil et réactive des **sous-catégories** par catégorie. Une sous-catégorie n'est jamais supprimée : elle est mise en sommeil, et l'historique est conservé.
+- Une sous-catégorie est **facultative** sur une fiche centrale comme sur un produit du club. À l'adoption, elle suit la catégorie. Une mise à jour centrale ne remplace pas une catégorie personnalisée par le club.
+- Classement : Malta Guinness → **Softs** ; Baileys → **Liqueurs / Crème** ; Martini Bianco → **Vins / Vermouth** ; Martini mousseux → **Vins / Mousseux**. Un mousseux ne va jamais en Champagnes.
+- Usage : recherche (bibliothèque, catalogue, vente directe), filtres (bibliothèque, réglages) et rapports (ventes servies par catégorie puis sous-catégorie, en supervision).
+- La prise de commande garde les seules catégories principales et rien n'y est chargé en plus : la commande reste aussi rapide.
+
+### D74 · Relève au comptoir (S12, planche 09) 🟡
+*Application de S12, des invariants 12 et 13 et de D6 ; même règle que la remise d'argent.*
+- **Qui fait la relève** : le titulaire, ou un gérant principal ou un patron s'il fait une relève forcée. La relève forcée exige un **motif** et reste journalisée. L'entrant est un gérant ou un gérant principal qui ne tient pas déjà un comptoir.
+- **Premier comptage** : le sortant compte sa caisse à l'aveugle. Un écart est à son nom.
+- **Transit** : l'argent compté passe en transit, **au nom du sortant**, jusqu'à ce que l'entrant le recompte et confirme. Un nouvel écart est alors « à examiner », au nom du sortant. Les deux comptages restent distincts et ne sont jamais corrigés en silence.
+- **Ce qui reste en place** : les factures, les lignes réservées et les montants dus restent au comptoir. L'entrant remet ce que le sortant avait accepté. Les décisions, les remises et les paiements passés gardent leur auteur.
+- **Saisie tardive** : une saisie faite hors ligne par le sortant avant la relève, et reçue après, est appliquée à son heure réelle et en son nom. Son argent reste dans l'**ancien tiroir**, jamais dans la caisse de l'entrant. La clôture le signale (« arrivés après comptage · à remettre »).
+- **Ce qui ne change pas** : une relève ne change ni les prix figés ni le vendeur, et n'efface ni dette ni écart.
+- **Factures d'un serveur sortant** (S13) : un gérant les confie à un collègue, facture par facture, avec un motif. Le reste dû suit la facture. L'argent déjà encaissé reste chez le serveur qui l'a reçu, et les statistiques gardent le vendeur réel.

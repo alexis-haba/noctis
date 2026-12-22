@@ -362,6 +362,72 @@ describe('D68 · enrichissement du catalogue', () => {
     expect(after).toEqual({ photo_id: photoId, catalog_version: 3 });
   });
 
+  it('D73 : sous-catégorie adoptée, suivie par la mise à jour centrale, conservée si personnalisée', async () => {
+    const a = new Device(A.id, A.owner);
+    const [it] = await sql<{ id: string }>(
+      admin,
+      `INSERT INTO platform.catalog_item (name, category, subcategory, stock_unit, volume_ml, format_label, units_out)
+       VALUES ($1, 'Vins', 'Vermouth', 'bottle', 1000, 'Bouteille', 1) RETURNING id`,
+      [`Vermouth test ${tag}`],
+    );
+    const itemId = it?.id ?? '';
+    const productId = newId();
+    await ok(
+      app,
+      a.op('catalog.adopt', { items: [{ catalogItemId: itemId, productId, formatId: newId() }] }),
+    );
+    const read = async () =>
+      (
+        await sql<{ subcategory: string | null; overrides: string[] }>(
+          admin,
+          'SELECT subcategory, overrides FROM club.product WHERE club_id = $1 AND id = $2',
+          [A.id, productId],
+        )
+      )[0];
+    expect((await read())?.subcategory).toBe('Vermouth');
+    // Mise à jour centrale : la sous-catégorie suit.
+    await sql(
+      admin,
+      "UPDATE platform.catalog_item SET subcategory = 'Mousseux', version = version + 1 WHERE id = $1",
+      [itemId],
+    );
+    await ok(app, a.op('catalog.refresh', { productId }));
+    expect((await read())?.subcategory).toBe('Mousseux');
+    // Personnalisée par le club : conservée ensuite ; absente du produit.save, elle reste inchangée.
+    await ok(
+      app,
+      a.op('product.save', {
+        productId,
+        name: `Vermouth test ${tag}`,
+        category: 'Vins',
+        subcategory: 'Apéritif maison',
+        stockUnit: 'bottle',
+        volumeMl: 1000,
+        active: true,
+      }),
+    );
+    await ok(
+      app,
+      a.op('product.save', {
+        productId,
+        name: `Vermouth test ${tag}`,
+        category: 'Vins',
+        stockUnit: 'bottle',
+        volumeMl: 1000,
+        active: true,
+      }),
+    );
+    await sql(
+      admin,
+      "UPDATE platform.catalog_item SET subcategory = 'Vermouth', version = version + 1 WHERE id = $1",
+      [itemId],
+    );
+    await ok(app, a.op('catalog.refresh', { productId }));
+    const last = await read();
+    expect(last?.subcategory).toBe('Apéritif maison');
+    expect(last?.overrides).toContain('category');
+  });
+
   it('photo proposée par un gérant : en attente, acceptée ou refusée par le gérant principal', async () => {
     const productId = newId();
     const gp = new Device(P.id, P.headManager);

@@ -209,6 +209,32 @@ describe('vue de service', () => {
     const gp2 = await snap(gp);
     expect(gp2.myCounter).toMatchObject({ toCollectFg: 0, reservedFg: sup.reservedFg });
   });
+
+  it('planches 08 à 10 : stock du comptoir, journal des relèves, contrôles de clôture réservés au gérant principal', async () => {
+    const g = await snap(gp);
+    // Stock au comptoir tenu : physique = libre + réservé (planche 04 / 08).
+    const coca = g.catalog.find((c) => c.stockHere && c.stockHere.reserved > 0)!;
+    expect(coca.stockHere!.reserved).toBeGreaterThan(0);
+    expect(g.counterStock?.locations.length).toBeGreaterThan(0);
+    expect(g.handovers).toEqual([]);
+    // Le serveur ne voit ni le stock du comptoir ni les relèves.
+    const w = await snap(w1);
+    expect(w.counterStock).toBeUndefined();
+    const denied = await call(t, 'GET', '/club/closing', { token: w1.accessToken });
+    expect(denied.status).toBe(403);
+    const r = await call(t, 'GET', '/club/closing', { token: gp.accessToken });
+    expect(r.status).toBe(200);
+    const v = r.body as {
+      counters: { id: string; open: boolean; count: unknown }[];
+      controls: Record<string, number>;
+      caps: { endService: boolean; closeProvisional: boolean };
+    };
+    expect(v.counters.find((c) => c.id === counter.id)).toMatchObject({ open: true, count: null });
+    // Une ligne acceptée non remise et une encore en attente bloquent la clôture (contrôle affiché).
+    expect(v.controls['linesOpen']).toBeGreaterThan(0);
+    expect(v.controls['lateCash']).toBe(0);
+    expect(v.caps).toEqual({ endService: true, closeProvisional: false });
+  });
 });
 
 describe('réveil des appareils', () => {

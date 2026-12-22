@@ -23,12 +23,14 @@ import { fgText, useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
 import { ProductThumb } from './product-thumb.tsx';
+import { categoryChips, categoryLabel, categoryText, inCategory } from '../lib/categories.ts';
 
 export interface LibraryItem {
   id: string;
   name: string;
   brand: string | null;
   category: string;
+  subcategory?: string | null;
   stockUnit: 'bottle' | 'can' | 'unit';
   volumeMl: number | null;
   packaging: string | null;
@@ -145,11 +147,11 @@ export function LibraryDialog({
     const code = digits(q);
     return (items ?? []).filter(
       (i) =>
-        (category === 'all' || i.category === category) &&
+        inCategory(i, category) &&
         (!q ||
           i.name.toLowerCase().includes(q) ||
           (i.brand ?? '').toLowerCase().includes(q) ||
-          i.category.toLowerCase().includes(q) ||
+          categoryText(i).includes(q) ||
           (code.length >= 4 && i.barcodes.some((b) => b.includes(code)))),
     );
   }, [items, query, category]);
@@ -290,11 +292,7 @@ export function LibraryDialog({
             onChange={setCategory}
             items={[
               { value: 'all', label: 'Toutes', count: items?.length ?? 0 },
-              ...categories.map((c) => ({
-                value: c,
-                label: c,
-                count: (items ?? []).filter((i) => i.category === c).length,
-              })),
+              ...categoryChips(items ?? [], category, categories),
             ]}
           />
         )}
@@ -315,7 +313,7 @@ export function LibraryDialog({
           {shown.map((i) => {
             const done = adopted.includes(i.id);
             const dup = duplicates[i.id];
-            const desc = [i.brand, `${i.category}${volume(i.volumeMl)}`, i.packaging]
+            const desc = [i.brand, `${categoryLabel(i)}${volume(i.volumeMl)}`, i.packaging]
               .filter(Boolean)
               .join(' · ');
             return (

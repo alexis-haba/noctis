@@ -4589,3 +4589,257 @@ button.nx-place {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+/* D73 : sous-catégories sous leur catégorie (Super Admin). */
+.nx-catlist .nx-subcats {
+  flex-basis: 100%;
+  display: grid;
+  gap: var(--nx-s2);
+  padding: var(--nx-s2) 0 var(--nx-s2) var(--nx-s4);
+  border-left: 2px solid var(--nx-violet-400);
+}
+.nx-subcats .nx-catlist li {
+  min-height: 48px;
+  background: var(--nx-midnight-850);
+}
+.nx-bars li[data-sub] {
+  min-height: 40px;
+  padding-left: var(--nx-s4);
+  font-size: var(--nx-fs-sm);
+  color: var(--nx-text-muted);
+}
+/* Planche 04 : remise progressive, reste à récupérer et stock du frigo avant/après. */
+.nx-rest {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+  padding: var(--nx-s2) var(--nx-s3);
+  border: 1px solid var(--nx-mint);
+  border-radius: var(--nx-r-md);
+  color: var(--nx-mint);
+  font-weight: 800;
+}
+.nx-rest b {
+  font-size: var(--nx-fs-lg);
+}
+.nx-fridge {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  font-size: var(--nx-fs-sm);
+}
+.nx-fridge th,
+.nx-fridge td {
+  padding: 6px var(--nx-s2);
+  border-bottom: 1px solid var(--nx-line);
+  text-align: right;
+}
+.nx-fridge th:first-child {
+  text-align: left;
+}
+.nx-fridge thead th {
+  color: var(--nx-text-muted);
+  font-weight: 700;
+}
+.nx-fridge tbody tr:last-child > * {
+  border-bottom: 0;
+}
+/* Planches 08 à 10 : stock du comptoir, relève, clôture provisoire. */
+.nx-ops-split {
+  display: grid;
+  gap: var(--nx-s5);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 1100px) {
+  .nx-ops-split {
+    grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr);
+  }
+}
+.nx-stocktable {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 6px;
+}
+.nx-stocktable thead th {
+  padding: var(--nx-s2) var(--nx-s3);
+  color: var(--nx-text-muted);
+  font-size: var(--nx-fs-sm);
+  text-align: right;
+}
+.nx-stocktable thead th:first-child,
+.nx-stocktable tbody th {
+  text-align: left;
+}
+.nx-stocktable tbody tr {
+  cursor: pointer;
+}
+.nx-stocktable tbody > tr > * {
+  padding: var(--nx-s2) var(--nx-s3);
+  border-block: 1px solid var(--nx-line);
+  background: var(--nx-midnight-800);
+  text-align: right;
+  font-weight: 800;
+}
+.nx-stocktable tbody > tr > :first-child {
+  border-left: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md) 0 0 var(--nx-r-md);
+}
+.nx-stocktable tbody > tr > :last-child {
+  border-right: 1px solid var(--nx-line);
+  border-radius: 0 var(--nx-r-md) var(--nx-r-md) 0;
+}
+.nx-stocktable tbody tr[data-selected] > * {
+  border-color: var(--nx-violet-400);
+  background: rgb(124 58 237 / 0.18);
+}
+.nx-stocktable__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nx-handover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nx-s3);
+}
+.nx-handover__who {
+  display: grid;
+  gap: 4px;
+  padding: var(--nx-s4);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background: var(--nx-midnight-800);
+  font-size: var(--nx-fs-lg);
+}
+.nx-handover__tag {
+  font-size: var(--nx-fs-sm);
+  font-weight: 800;
+  color: var(--nx-amber);
+}
+.nx-handover__who[data-in] .nx-handover__tag {
+  color: var(--nx-mint);
+}
+@media (max-width: 599px) {
+  .nx-handover {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nx-handover > svg {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+}
+.nx-checks {
+  display: grid;
+  gap: var(--nx-s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.nx-checks li {
+  display: flex;
+  align-items: center;
+  gap: var(--nx-s3);
+  min-height: 48px;
+  padding: var(--nx-s2) var(--nx-s3);
+  border: 1px solid var(--nx-amber);
+  border-radius: var(--nx-r-md);
+  color: var(--nx-amber);
+  font-weight: 700;
+}
+.nx-checks li[data-ok] {
+  border-color: var(--nx-line);
+  color: var(--nx-text);
+}
+.nx-checks li[data-ok] svg {
+  color: var(--nx-mint);
+}
+.nx-kv--big dd {
+  font-size: var(--nx-fs-xl);
+  font-weight: 800;
+}
+.nx-gold {
+  color: var(--nx-gold, #f4c45a);
+}
+.nx-h3 {
+  margin: var(--nx-s2) 0 0;
+  font-size: var(--nx-fs-lg);
+}
+
+/* Journal des relèves (planche 09) : noms jamais coupés, montants en liste. */
+.nx-hjournal {
+  display: grid;
+  gap: var(--nx-s2);
+  padding: var(--nx-s3) var(--nx-s4);
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-md);
+  background: var(--nx-midnight-800);
+}
+.nx-hjournal__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nx-s2);
+}
+.nx-hjournal__head .nx-badge {
+  margin-left: auto;
+}
+.nx-hjournal p {
+  margin: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.nx-orow--icon {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+/* Stock du comptoir sur téléphone : les quatre colonnes restent visibles, sans défilement horizontal. */
+@media (max-width: 560px) {
+  .nx-stocktable tbody > tr > *,
+  .nx-stocktable thead th {
+    padding: var(--nx-s2) 6px;
+  }
+  .nx-stocktable .nx-ptile {
+    display: none;
+  }
+  .nx-stocktable__name {
+    gap: 0;
+  }
+}
+/* Audit responsive : outils de catégories, ajout de sous-catégorie et actions longues ne débordent jamais. */
+.nx-catlist__tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+.nx-catlist .nx-subcats {
+  min-width: 0;
+  max-width: 100%;
+}
+.nx-subcats .nx-row {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.nx-subcats .nx-row > div {
+  flex: 1 1 160px !important;
+  min-width: 0 !important;
+}
+.nx-actions > .nx-btn {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (min-width: 900px) {
+  .nx-actions > .nx-btn--block {
+    flex: 1 1 auto;
+  }
+}

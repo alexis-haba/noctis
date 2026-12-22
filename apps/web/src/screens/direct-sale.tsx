@@ -68,7 +68,7 @@ export function DirectSale() {
   const category = catPick && categories.includes(catPick) ? catPick : favIds.length ? FAV : 'Tout';
   const q = norm(query.trim());
   const shown = q
-    ? items.filter((i) => norm(`${i.name} ${i.category}`).includes(q))
+    ? items.filter((i) => norm(`${i.name} ${i.category} ${i.subcategory ?? ''}`).includes(q))
     : itemsOf(items, category, favIds, freqIds);
   const free = (it: CatalogItem) => it.freeByCounter[shift.counterId] ?? it.freeUnits;
   const price = (it: CatalogItem) => displayPrice(it, null) ?? 0;

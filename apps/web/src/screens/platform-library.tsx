@@ -12,6 +12,7 @@ import {
   Icon,
   ListItem,
   Segmented,
+  SelectField,
   TextField,
   useToast,
 } from '@noctis/ui';
@@ -23,7 +24,7 @@ import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
 import type { LibraryItem } from './catalog-library.tsx';
 import { ProductThumb } from './product-thumb.tsx';
-import { CategoryOptions, useCategories } from './platform-markets.tsx';
+import { CategoryOptions, subsOf, useCategories } from './platform-markets.tsx';
 
 type Unit = LibraryItem['stockUnit'];
 interface Draft {
@@ -31,6 +32,7 @@ interface Draft {
   name: string;
   brand: string;
   category: string;
+  subcategory: string;
   stockUnit: Unit;
   volume: string;
   packaging: string;
@@ -45,6 +47,7 @@ const blank: Draft = {
   name: '',
   brand: '',
   category: '',
+  subcategory: '',
   stockUnit: 'bottle',
   volume: '',
   packaging: '',
@@ -88,6 +91,7 @@ export function LibraryCard() {
         i.name.toLowerCase().includes(q) ||
         (i.brand ?? '').toLowerCase().includes(q) ||
         i.category.toLowerCase().includes(q) ||
+        (i.subcategory ?? '').toLowerCase().includes(q) ||
         i.barcodes.some((b) => b.includes(q))),
   );
 
@@ -135,6 +139,7 @@ export function LibraryCard() {
         name: draft.name.trim(),
         brand: draft.brand.trim() || null,
         category: draft.category.trim(),
+        subcategory: draft.subcategory || null,
         stockUnit: draft.stockUnit,
         ...(vol > 0 ? { volumeMl: vol } : {}),
         packaging: draft.packaging.trim() || null,
@@ -252,7 +257,7 @@ export function LibraryCard() {
                 title={i.name}
                 subtitle={[
                   i.brand,
-                  `${i.category}${i.volumeMl ? ` · ${volumeText(i.volumeMl)}` : ''}`,
+                  `${i.category}${i.subcategory ? ` / ${i.subcategory}` : ''}${i.volumeMl ? ` · ${volumeText(i.volumeMl)}` : ''}`,
                   i.packaging,
                   i.formatLabel,
                   i.barcodes.length ? count(i.barcodes.length, 'code-barres', 'codes-barres') : '',
@@ -274,6 +279,7 @@ export function LibraryCard() {
                           name: i.name,
                           brand: i.brand ?? '',
                           category: i.category,
+                          subcategory: i.subcategory ?? '',
                           stockUnit: i.stockUnit,
                           volume: i.volumeMl ? String(i.volumeMl) : '',
                           packaging: i.packaging ?? '',
@@ -348,9 +354,36 @@ export function LibraryCard() {
               label="Catégorie"
               value={draft.category}
               list="nx-central-categories"
-              onValue={(v) => setDraft({ ...draft, category: v.slice(0, 40) })}
+              onValue={(v) =>
+                setDraft({
+                  ...draft,
+                  category: v.slice(0, 40),
+                  // La sous-catégorie n'a de sens que sous sa catégorie.
+                  subcategory: v === draft.category ? draft.subcategory : '',
+                })
+              }
             />
             <CategoryOptions id="nx-central-categories" list={categories.list} />
+            {(subsOf(categories.subs, draft.category.trim()).length > 0 || draft.subcategory) && (
+              <SelectField
+                label="Sous-catégorie (facultatif)"
+                value={draft.subcategory}
+                onChange={(v) => setDraft({ ...draft, subcategory: v })}
+                options={[
+                  { value: '', label: 'Aucune' },
+                  ...subsOf(categories.subs, draft.category.trim()).map((x) => ({
+                    value: x.name,
+                    label: x.name,
+                  })),
+                  ...(draft.subcategory &&
+                  !subsOf(categories.subs, draft.category.trim()).some(
+                    (x) => x.name === draft.subcategory,
+                  )
+                    ? [{ value: draft.subcategory, label: `${draft.subcategory} (en sommeil)` }]
+                    : []),
+                ]}
+              />
+            )}
             <Segmented
               label="Unité de stock"
               value={draft.stockUnit}
@@ -749,6 +782,8 @@ const ALIASES: Record<string, string> = {
   produit: 'nom',
   name: 'nom',
   category: 'categorie',
+  subcategory: 'sous_categorie',
+  'sous-categorie': 'sous_categorie',
   unite_de_stock: 'unite',
   contenance: 'contenance_ml',
   'contenance_(ml)': 'contenance_ml',

@@ -23,21 +23,35 @@ export interface Category {
   sort: number;
   active: boolean;
 }
+/** D73 : sous-catégorie facultative, rattachée à une catégorie officielle. */
+export interface Subcategory extends Category {
+  category: string;
+}
 
 /** Catégories officielles, pour l'ordre et les suggestions du formulaire de fiche. */
 export function useCategories() {
   const s = useSession();
   const [list, setList] = useState<Category[]>([]);
+  const [subs, setSubs] = useState<Subcategory[]>([]);
   const load = () =>
     s
-      .call<{ categories: Category[] }>('/platform/catalog/categories')
-      .then((r) => setList(r.categories))
+      .call<{ categories: Category[]; subcategories: Subcategory[] }>(
+        '/platform/catalog/categories',
+      )
+      .then((r) => {
+        setList(r.categories);
+        setSubs(r.subcategories);
+      })
       .catch(() => undefined);
   useEffect(() => {
     void load();
   }, []);
-  return { list, reload: load };
+  return { list, subs, reload: load };
 }
+
+/** Sous-catégories actives d'une catégorie, dans l'ordre (formulaire de fiche, filtres). */
+export const subsOf = (subs: Subcategory[], category: string) =>
+  subs.filter((x) => x.category === category && x.active).sort((a, b) => a.sort - b.sort);
 
 /** Liste de suggestions liée au champ « Catégorie » (attribut list). */
 export function CategoryOptions({ id, list }: { id: string; list: Category[] }) {
@@ -55,8 +69,9 @@ export function CategoryOptions({ id, list }: { id: string; list: Category[] }) 
 export function CategoriesCard() {
   const s = useSession();
   const toast = useToast();
-  const { list, reload } = useCategories();
+  const { list, subs, reload } = useCategories();
   const [name, setName] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function save(c: Category) {
     setBusy(true);
@@ -89,6 +104,15 @@ export function CategoriesCard() {
               <strong>{c.name}</strong>
               {!c.active && <Badge tone="neutral">En sommeil</Badge>}
               <span className="nx-catlist__tools">
+                <Button
+                  size="md"
+                  variant="ghost"
+                  icon={open === c.name ? 'chevronUp' : 'chevronDown'}
+                  aria-expanded={open === c.name}
+                  onClick={() => setOpen(open === c.name ? null : c.name)}
+                >
+                  Sous-catégories ({subs.filter((x) => x.category === c.name).length})
+                </Button>
                 <button
                   type="button"
                   className="nx-iconbtn"
@@ -116,6 +140,13 @@ export function CategoriesCard() {
                   {c.active ? 'Mettre en sommeil' : 'Réactiver'}
                 </Button>
               </span>
+              {open === c.name && (
+                <SubcategoryPanel
+                  category={c.name}
+                  list={subs.filter((x) => x.category === c.name).sort((a, b) => a.sort - b.sort)}
+                  reload={reload}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -136,6 +167,149 @@ export function CategoriesCard() {
         </div>
       </div>
     </Card>
+  );
+}
+
+/**
+ * D73 : sous-catégories d'une catégorie : création, renommage (les fiches suivent, nouvelle version),
+ * ordre et mise en sommeil. Jamais supprimées ; toujours facultatives sur une fiche.
+ */
+function SubcategoryPanel({
+  category,
+  list,
+  reload,
+}: {
+  category: string;
+  list: Subcategory[];
+  reload: () => Promise<void>;
+}) {
+  const s = useSession();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState('');
+  const [edit, setEdit] = useState<{ from: string; to: string } | null>(null);
+  async function save(x: Subcategory & { previousName?: string }) {
+    setBusy(true);
+    try {
+      await s.call('/platform/catalog/subcategories', x);
+      await reload();
+      return true;
+    } catch (e) {
+      toast('error', errorText(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  const move = (i: number, d: -1 | 1) => {
+    const a = list[i];
+    const b = list[i + d];
+    if (!a || !b) return;
+    void save({ ...a, sort: b.sort }).then(() => save({ ...b, sort: a.sort }));
+  };
+  return (
+    <div className="nx-subcats" data-subcats={category}>
+      {list.length === 0 && (
+        <p className="nx-subtle">Aucune sous-catégorie : elles sont facultatives.</p>
+      )}
+      <ul className="nx-catlist">
+        {list.map((x, i) => (
+          <li key={x.name} data-off={!x.active || undefined}>
+            {edit?.from === x.name ? (
+              <span
+                className="nx-row nx-row--wrap"
+                style={{ gap: 8, flex: 1, alignItems: 'flex-end' }}
+              >
+                <span style={{ flex: 1, minWidth: 160 }}>
+                  <TextField
+                    label={`Renommer « ${x.name} »`}
+                    value={edit.to}
+                    maxLength={40}
+                    onValue={(v) => setEdit({ from: x.name, to: v })}
+                  />
+                </span>
+                <Button
+                  disabled={busy || edit.to.trim().length === 0}
+                  onClick={() =>
+                    void save({ ...x, name: edit.to.trim(), previousName: x.name }).then(
+                      (ok) => ok && setEdit(null),
+                    )
+                  }
+                >
+                  Enregistrer
+                </Button>
+                <Button variant="ghost" onClick={() => setEdit(null)}>
+                  Annuler
+                </Button>
+              </span>
+            ) : (
+              <>
+                <span>{x.name}</span>
+                {!x.active && <Badge tone="neutral">En sommeil</Badge>}
+                <span className="nx-catlist__tools">
+                  <button
+                    type="button"
+                    className="nx-iconbtn"
+                    aria-label={`Monter ${x.name}`}
+                    disabled={busy || i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    <Icon name="chevronUp" />
+                  </button>
+                  <button
+                    type="button"
+                    className="nx-iconbtn"
+                    aria-label={`Descendre ${x.name}`}
+                    disabled={busy || i === list.length - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    <Icon name="chevronDown" />
+                  </button>
+                  <Button
+                    size="md"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setEdit({ from: x.name, to: x.name })}
+                  >
+                    Renommer
+                  </Button>
+                  <Button
+                    size="md"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void save({ ...x, active: !x.active })}
+                  >
+                    {x.active ? 'Mettre en sommeil' : 'Réactiver'}
+                  </Button>
+                </span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      <div className="nx-row nx-row--wrap" style={{ gap: 12, alignItems: 'flex-end' }}>
+        <div style={{ flex: 1, minWidth: 180 }}>
+          <TextField
+            label={`Nouvelle sous-catégorie de ${category}`}
+            value={name}
+            maxLength={40}
+            onValue={setName}
+          />
+        </div>
+        <Button
+          icon="plus"
+          disabled={busy || name.trim().length === 0}
+          onClick={() => {
+            const sort = Math.max(0, ...list.map((c) => c.sort)) + 10;
+            void save({ category, name: name.trim(), sort, active: true }).then(
+              (ok) => ok && setName(''),
+            );
+          }}
+        >
+          Ajouter
+        </Button>
+      </div>
+    </div>
   );
 }
 

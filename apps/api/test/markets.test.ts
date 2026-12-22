@@ -188,3 +188,99 @@ describe('D71 · configuration par pays', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('D73 · sous-catégories facultatives', () => {
+  it('classement validé : Baileys en Liqueurs / Crème, Martini Bianco en Vins / Vermouth, Malta en Softs', async () => {
+    const r = await call(t, 'GET', '/platform/catalog/categories', { token: tokens.support });
+    const subs = (r.body['subcategories'] as { category: string; name: string }[]).map(
+      (x) => `${x.category}/${x.name}`,
+    );
+    expect(subs).toEqual(
+      expect.arrayContaining(['Liqueurs/Crème', 'Vins/Vermouth', 'Vins/Mousseux']),
+    );
+    const items = await t.admin.query<{
+      name: string;
+      category: string;
+      subcategory: string | null;
+    }>(
+      `SELECT name, category, subcategory FROM platform.catalog_item
+        WHERE name IN ('Baileys Original 70 cl', 'Martini Bianco 1 l', 'Malta Guinness 33 cl') ORDER BY name`,
+    );
+    expect(items.rows).toEqual([
+      { name: 'Baileys Original 70 cl', category: 'Liqueurs', subcategory: 'Crème' },
+      { name: 'Malta Guinness 33 cl', category: 'Softs', subcategory: null },
+      { name: 'Martini Bianco 1 l', category: 'Vins', subcategory: 'Vermouth' },
+    ]);
+  });
+
+  it('création, renommage (les fiches suivent, nouvelle version), sommeil ; support en lecture seule', async () => {
+    const name = `Rosé ${newId().slice(-6)}`;
+    const body = { category: 'Vins', name, sort: 90, active: true };
+    expect(
+      (await call(t, 'POST', '/platform/catalog/subcategories', { token: tokens.support, body }))
+        .status,
+    ).toBe(403);
+    expect(
+      (await call(t, 'POST', '/platform/catalog/subcategories', { token: tokens.owner, body }))
+        .status,
+    ).toBe(200);
+    // Fiche rattachée, puis renommage de la sous-catégorie.
+    const item = await call(t, 'POST', '/platform/catalog', {
+      token: tokens.owner,
+      body: {
+        name: `Vin test ${newId().slice(-6)}`,
+        category: 'Vins',
+        subcategory: name,
+        stockUnit: 'bottle',
+        volumeMl: 750,
+        formatLabel: 'Bouteille',
+        unitsOut: 1,
+        active: true,
+      },
+    });
+    expect(item.status).toBe(200);
+    const id = String(item.body['id']);
+    const v0 =
+      (
+        await t.admin.query<{ version: number }>(
+          'SELECT version FROM platform.catalog_item WHERE id = $1',
+          [id],
+        )
+      ).rows[0]?.version ?? 0;
+    const renamed = `${name} sec`;
+    const rn = await call(t, 'POST', '/platform/catalog/subcategories', {
+      token: tokens.owner,
+      body: { ...body, name: renamed, previousName: name },
+    });
+    expect(rn.status).toBe(200);
+    const after = (
+      await t.admin.query<{ subcategory: string; version: number }>(
+        'SELECT subcategory, version FROM platform.catalog_item WHERE id = $1',
+        [id],
+      )
+    ).rows[0];
+    expect(after).toEqual({ subcategory: renamed, version: v0 + 1 });
+    // Mise en sommeil : plus proposée sur une nouvelle fiche ; jamais supprimée.
+    await call(t, 'POST', '/platform/catalog/subcategories', {
+      token: tokens.owner,
+      body: { ...body, name: renamed, active: false },
+    });
+    const refused = await call(t, 'POST', '/platform/catalog', {
+      token: tokens.owner,
+      body: {
+        name: `Vin test ${newId().slice(-6)}`,
+        category: 'Vins',
+        subcategory: renamed,
+        stockUnit: 'bottle',
+        volumeMl: 750,
+        formatLabel: 'Bouteille',
+        unitsOut: 1,
+        active: true,
+      },
+    });
+    expect(refused.status).toBe(400);
+    await expect(
+      t.admin.query('DELETE FROM platform.catalog_subcategory WHERE name = $1', [renamed]),
+    ).rejects.toThrow();
+  });
+});

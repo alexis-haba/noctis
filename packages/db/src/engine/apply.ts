@@ -51,6 +51,7 @@ import {
   nightPlannedEnd,
   clubPlannedEndSet,
   shiftClose,
+  shiftHandover,
   shiftOpen,
 } from './handlers/night.ts';
 import {
@@ -102,6 +103,7 @@ const HANDLERS: Record<OperationType, Handler> = {
   'night.close_final': nightCloseFinal,
   'shift.open': shiftOpen,
   'shift.close': shiftClose,
+  'shift.handover': shiftHandover,
   'stock.receive': stockReceive,
   'stock.transfer.send': stockTransferSend,
   'stock.transfer.receive': stockTransferReceive,

@@ -311,6 +311,7 @@ await role('2-gerant-comptoir', 'prestigeGerant2', 'Prestige Club', [
   { id: '03-remises-argent', title: 'Gérant · remises d’argent', go: open('/comptoir?f=money') },
   { id: '04-vente-directe', title: 'Gérant · vente directe', go: open('/comptoir/vente') },
   { id: '05-accords', title: 'Gérant · accords', go: open('/accords') },
+  { id: '06-stock', title: 'Gérant · stock du comptoir (planche 08)', go: open('/comptoir/stock') },
 ]);
 await role('3-gerant-principal', 'prestigeGerant', 'Prestige Club', [
   { id: '01-comptoir', title: 'Gérant principal · mon comptoir', go: open('/comptoir?f=board') },
@@ -318,6 +319,17 @@ await role('3-gerant-principal', 'prestigeGerant', 'Prestige Club', [
   { id: '03-salle', title: 'Gérant principal · espaces et tables', go: open('/salle') },
   { id: '04-equipe', title: 'Gérant principal · équipe', go: open('/equipe') },
   { id: '05-catalogue', title: 'Gérant principal · catalogue', go: open('/reglages') },
+  {
+    id: '06-stock',
+    title: 'Gérant principal · stock du comptoir (planche 08)',
+    go: open('/comptoir/stock'),
+  },
+  {
+    id: '07-releve',
+    title: 'Gérant principal · relève (planche 09)',
+    go: open('/comptoir/releve'),
+  },
+  { id: '08-cloture', title: 'Gérant principal · clôture (planche 10)', go: open('/cloture') },
 ]);
 await role('4-patron', 'multi', 'Prestige Club', [
   { id: '01-accueil', title: 'Patron · accueil', go: open('/accueil') },
@@ -335,6 +347,19 @@ await role('5-super-admin', 'superAdmin', '', [
   },
   { id: '04-pays', title: 'Super Admin · configuration par pays', go: open('/plateforme/pays') },
   { id: '03-securite', title: 'Super Admin · sécurité', go: open('/plateforme/securite') },
+  {
+    id: '05-sous-categories',
+    title: 'Super Admin · sous-catégories (D73)',
+    go: async (p) => {
+      await nav(p, '/plateforme/catalogue');
+      await p
+        .locator('.nx-catlist li')
+        .filter({ hasText: 'Vins' })
+        .getByRole('button', { name: /^Sous-catégories/ })
+        .first()
+        .click({ timeout: 15_000 });
+    },
+  },
 ]);
 
 await browser.close();

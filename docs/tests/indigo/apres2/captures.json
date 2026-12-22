@@ -1,6 +1,6 @@
 {
   "phase": "apres2",
-  "when": "2026-12-22T15:12:09.921Z",
+  "when": "2026-12-22T16:26:27.776Z",
   "shots": [
     {
       "file": "1-serveur/01-accueil-ordinateur.png",
@@ -219,6 +219,24 @@
       "format": "telephone"
     },
     {
+      "file": "2-gerant-comptoir/06-stock-ordinateur.png",
+      "title": "Gérant · stock du comptoir (planche 08)",
+      "role": "2-gerant-comptoir",
+      "format": "ordinateur"
+    },
+    {
+      "file": "2-gerant-comptoir/06-stock-tablette.png",
+      "title": "Gérant · stock du comptoir (planche 08)",
+      "role": "2-gerant-comptoir",
+      "format": "tablette"
+    },
+    {
+      "file": "2-gerant-comptoir/06-stock-telephone.png",
+      "title": "Gérant · stock du comptoir (planche 08)",
+      "role": "2-gerant-comptoir",
+      "format": "telephone"
+    },
+    {
       "file": "3-gerant-principal/01-comptoir-ordinateur.png",
       "title": "Gérant principal · mon comptoir",
       "role": "3-gerant-principal",
@@ -305,6 +323,60 @@
     {
       "file": "3-gerant-principal/05-catalogue-telephone.png",
       "title": "Gérant principal · catalogue",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/06-stock-ordinateur.png",
+      "title": "Gérant principal · stock du comptoir (planche 08)",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/06-stock-tablette.png",
+      "title": "Gérant principal · stock du comptoir (planche 08)",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/06-stock-telephone.png",
+      "title": "Gérant principal · stock du comptoir (planche 08)",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/07-releve-ordinateur.png",
+      "title": "Gérant principal · relève (planche 09)",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/07-releve-tablette.png",
+      "title": "Gérant principal · relève (planche 09)",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/07-releve-telephone.png",
+      "title": "Gérant principal · relève (planche 09)",
+      "role": "3-gerant-principal",
+      "format": "telephone"
+    },
+    {
+      "file": "3-gerant-principal/08-cloture-ordinateur.png",
+      "title": "Gérant principal · clôture (planche 10)",
+      "role": "3-gerant-principal",
+      "format": "ordinateur"
+    },
+    {
+      "file": "3-gerant-principal/08-cloture-tablette.png",
+      "title": "Gérant principal · clôture (planche 10)",
+      "role": "3-gerant-principal",
+      "format": "tablette"
+    },
+    {
+      "file": "3-gerant-principal/08-cloture-telephone.png",
+      "title": "Gérant principal · clôture (planche 10)",
       "role": "3-gerant-principal",
       "format": "telephone"
     },
@@ -467,6 +539,24 @@
     {
       "file": "5-super-admin/03-securite-telephone.png",
       "title": "Super Admin · sécurité",
+      "role": "5-super-admin",
+      "format": "telephone"
+    },
+    {
+      "file": "5-super-admin/05-sous-categories-ordinateur.png",
+      "title": "Super Admin · sous-catégories (D73)",
+      "role": "5-super-admin",
+      "format": "ordinateur"
+    },
+    {
+      "file": "5-super-admin/05-sous-categories-tablette.png",
+      "title": "Super Admin · sous-catégories (D73)",
+      "role": "5-super-admin",
+      "format": "tablette"
+    },
+    {
+      "file": "5-super-admin/05-sous-categories-telephone.png",
+      "title": "Super Admin · sous-catégories (D73)",
       "role": "5-super-admin",
       "format": "telephone"
     }

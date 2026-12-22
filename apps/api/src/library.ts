@@ -13,6 +13,7 @@ export interface LibraryItem {
   name: string;
   brand: string | null;
   category: string;
+  subcategory: string | null;
   stockUnit: 'bottle' | 'can' | 'unit';
   volumeMl: number | null;
   packaging: string | null;
@@ -25,7 +26,7 @@ export interface LibraryItem {
   active: boolean;
 }
 
-const SELECT = `SELECT ci.id, ci.name, ci.brand, ci.category, ci.stock_unit, ci.volume_ml, ci.packaging, ci.format_label,
+const SELECT = `SELECT ci.id, ci.name, ci.brand, ci.category, ci.subcategory, ci.stock_unit, ci.volume_ml, ci.packaging, ci.format_label,
                        ci.units_out, ci.image_id, ci.version, ci.active, ci.countries,
                        coalesce((SELECT array_agg(code ORDER BY code) FROM platform.catalog_barcode b WHERE b.item_id = ci.id), '{}') AS barcodes
                   FROM platform.catalog_item ci`;
@@ -34,6 +35,7 @@ interface Row {
   name: string;
   brand: string | null;
   category: string;
+  subcategory: string | null;
   stock_unit: LibraryItem['stockUnit'];
   volume_ml: number | null;
   packaging: string | null;
@@ -50,6 +52,7 @@ const view = (x: Row): LibraryItem => ({
   name: x.name,
   brand: x.brand,
   category: x.category,
+  subcategory: x.subcategory,
   stockUnit: x.stock_unit,
   volumeMl: x.volume_ml,
   packaging: x.packaging,
@@ -82,6 +85,7 @@ const itemSchema = z.object({
   name: z.string().trim().min(1).max(80),
   brand: z.string().trim().min(1).max(60).nullable().optional(),
   category: z.string().trim().min(1).max(40),
+  subcategory: z.string().trim().min(1).max(40).nullable().optional(),
   stockUnit: z.enum(['bottle', 'can', 'unit']),
   volumeMl: z.number().int().min(1).max(20_000).optional(),
   packaging: z.string().trim().min(1).max(60).nullable().optional(),
@@ -98,9 +102,21 @@ const itemSchema = z.object({
 });
 type ItemInput = z.infer<typeof itemSchema>;
 
+/** D73 : une sous-catégorie est facultative, mais doit exister, active, sous la catégorie de la fiche. */
+export async function checkSubcategory(c: pg.PoolClient, category: string, sub: string | null) {
+  if (sub === null) return;
+  const r = await c.query(
+    'SELECT 1 FROM platform.catalog_subcategory WHERE category = $1 AND name = $2 AND active',
+    [category, sub],
+  );
+  if (!r.rowCount)
+    throw new ApiError(400, 'VALIDATION', `Sous-catégorie « ${sub} » inconnue pour ${category}`);
+}
+
 /** Création ou modification d'une fiche (unité, contenance, unités sorties figées), dans une transaction. */
 async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
   let id = b.id ?? '';
+  await checkSubcategory(c, b.category, b.subcategory ?? null);
   if (b.id) {
     const old = await c.query<Row>(`${SELECT} WHERE ci.id = $1 FOR UPDATE OF ci`, [b.id]);
     const o = old.rows[0];
@@ -122,6 +138,7 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
     const changed =
       o.name !== b.name ||
       o.category !== b.category ||
+      o.subcategory !== (b.subcategory ?? null) ||
       o.brand !== (b.brand ?? null) ||
       o.packaging !== (b.packaging ?? null) ||
       o.format_label !== b.formatLabel ||
@@ -129,7 +146,7 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
     await c.query(
       `UPDATE platform.catalog_item SET name = $2, brand = $3, category = $4, packaging = $5, format_label = $6,
               image_id = $7, active = $8, version = version + $9, countries = coalesce($10, countries),
-              updated_at = now() WHERE id = $1`,
+              subcategory = $11, updated_at = now() WHERE id = $1`,
       [
         b.id,
         b.name,
@@ -141,13 +158,14 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
         b.active,
         changed ? 1 : 0,
         b.countries ? [...new Set(b.countries)] : null,
+        b.subcategory ?? null,
       ],
     );
   } else {
     const r = await c.query<{ id: string }>(
       `INSERT INTO platform.catalog_item (name, brand, category, stock_unit, volume_ml, packaging, format_label,
-                                          units_out, image_id, active, countries)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, ARRAY['GN'])) RETURNING id`,
+                                          units_out, image_id, active, countries, subcategory)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11, ARRAY['GN']), $12) RETURNING id`,
       [
         b.name,
         b.brand ?? null,
@@ -160,6 +178,7 @@ async function writeItem(c: pg.PoolClient, b: ItemInput): Promise<string> {
         b.imageId ?? null,
         b.active,
         b.countries ? [...new Set(b.countries)] : null,
+        b.subcategory ?? null,
       ],
     );
     id = r.rows[0]?.id ?? '';
@@ -791,11 +810,18 @@ interface ImportLine {
  * une fiche nouvelle est créée ; une fiche déjà connue (même code-barres, ou même nom et contenance) n'est jamais
  * écrasée : on lui ajoute seulement les codes-barres et pays manquants. Les lignes en erreur sont ignorées et
  * rapportées. Colonnes : nom, marque, categorie, unite, contenance_ml, conditionnement, format, unites_sorties,
- * codes_barres, pays.
+ * codes_barres, pays ; sous_categorie facultative (D73).
  */
 export async function importLibrary(pool: pg.Pool, accountId: string, body: unknown) {
   const b = parse(importSchema, body);
   const all = await pool.query<Row>(SELECT);
+  const subs = new Set(
+    (
+      await pool.query<{ k: string }>(
+        "SELECT category || '|' || name AS k FROM platform.catalog_subcategory WHERE active",
+      )
+    ).rows.map((r) => r.k),
+  );
   const byKey = new Map(all.rows.map((r) => [`${r.name.toLowerCase()}|${String(r.volume_ml)}`, r]));
   const byCode = new Map(all.rows.flatMap((r) => r.barcodes.map((c) => [c, r] as const)));
   const seenKeys = new Set<string>();
@@ -809,6 +835,9 @@ export async function importLibrary(pool: pg.Pool, accountId: string, body: unkn
     if (!name || name.length > 80) messages.push('Nom obligatoire (80 caractères au plus)');
     if (!category || category.length > 40)
       messages.push('Catégorie obligatoire (40 caractères au plus)');
+    const subcategory = get('sous_categorie') || null;
+    if (subcategory && !subs.has(`${category}|${subcategory}`))
+      messages.push(`Sous-catégorie « ${subcategory} » inconnue pour ${category}`);
     const unitWord = get('unite').toLowerCase() || 'bouteille';
     const stockUnit = UNIT_WORDS[unitWord];
     if (!stockUnit) messages.push(`Unité inconnue « ${unitWord} » (bouteille, canette ou unité)`);
@@ -883,6 +912,7 @@ export async function importLibrary(pool: pg.Pool, accountId: string, body: unkn
         name,
         brand,
         category,
+        subcategory,
         stockUnit,
         ...(volumeMl !== undefined ? { volumeMl } : {}),
         packaging,

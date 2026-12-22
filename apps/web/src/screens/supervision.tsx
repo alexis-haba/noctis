@@ -1,6 +1,6 @@
 // Lot 1 — supervision de la soirée (maquette 064 ; gérant principal et patron, téléphone et grand écran, D47)
 // et salle : espaces, tables ordinaires et VIP, libres ou occupées (088/089, D46), avec leur configuration.
-import type { ServiceSnapshot, ServiceTable } from '@noctis/sync/service';
+import type { ServiceSnapshot, ServiceTable, Supervision } from '@noctis/sync/service';
 import {
   Badge,
   Banner,
@@ -27,6 +27,7 @@ import { fgText, nightTitle, plainName, timeText, useService } from '../lib/serv
 import { lineAmount, linesOf, openTabsOn, orderState, shownQty, tabPlace } from '../lib/view.ts';
 import { AppShell, useGuard } from './home.tsx';
 import { FloorPicker } from './order.tsx';
+import { WaiterTakeover } from './tab-move.tsx';
 import { NoNight, PageHead, PendingStrip, ViewBanner, WithSnap } from './service-ui.tsx';
 import { DeniedRedirect } from './access.tsx';
 import { count } from '../lib/text.ts';
@@ -455,6 +456,7 @@ function OrderSummary({ snap, orderId }: { snap: ServiceSnapshot; orderId: strin
 // ============================================================================ synthèse (étape 1.8)
 // Lecture seule. Provisoire : la clôture de caisse et de stock (comptage, écarts définitifs) vient au Lot 3.
 function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab) => void }) {
+  const [takeover, setTakeover] = useState<{ id: string; name: string } | null>(null);
   const sup = snap.supervision;
   if (!sup) return null;
   const refused = snap.lines.filter((l) => l.status === 'refused');
@@ -511,6 +513,7 @@ function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab)
             ))}
           </ul>
         </Card>
+        <CategorySales sup={sup} />
         <Card
           title={
             <span className="nx-row" style={{ gap: 10 }}>
@@ -657,10 +660,24 @@ function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab)
                     )
                   }
                 />
+                {snap.tabs.some((t) => t.status === 'open' && t.holderId === w.memberId) && (
+                  <Button
+                    variant="ghost"
+                    icon="userSwap"
+                    onClick={() => setTakeover({ id: w.memberId, name: w.name })}
+                  >
+                    Relève : confier ses factures
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
         )}
+        <WaiterTakeover
+          waiterId={takeover?.id ?? null}
+          name={takeover?.name ?? ''}
+          onClose={() => setTakeover(null)}
+        />
       </Card>
       <Card title="Argent">
         <ul className="nx-list" data-summary="money">
@@ -674,14 +691,14 @@ function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab)
           <li>
             <ListItem
               icon={<Icon name="coins" />}
-              title="Détenu par les serveurs"
+              title="Chez les serveurs, pas encore remis"
               end={<span className="nx-orow__amount">{fgText(sup.heldByWaitersFg)}</span>}
             />
           </li>
           <li>
             <ListItem
               icon={<Icon name="clock" />}
-              title="En transit"
+              title="En transit (remis, pas encore compté)"
               subtitle={count(
                 sup.transfersPending,
                 'remise déclarée, pas encore comptée',
@@ -1123,5 +1140,58 @@ function FloorConfig() {
         )}
       </ConfirmDialog>
     </div>
+  );
+}
+
+/**
+ * D73 : boissons servies par catégorie, puis par sous-catégorie quand il y en a (facultatives). Montants
+ * du serveur (servi seulement), jamais recalculés ici.
+ */
+function CategorySales({ sup }: { sup: Supervision }) {
+  const cats = new Map<
+    string,
+    { servedFg: number; units: number; subs: Supervision['byCategory'] }
+  >();
+  for (const g of sup.byCategory) {
+    const c = cats.get(g.category) ?? { servedFg: 0, units: 0, subs: [] };
+    c.servedFg += g.servedFg;
+    c.units += g.units;
+    if (g.subcategory) c.subs.push(g);
+    cats.set(g.category, c);
+  }
+  const rows = [...cats.entries()].sort((a, b) => b[1].servedFg - a[1].servedFg);
+  const top = Math.max(1, ...rows.map(([, c]) => c.servedFg));
+  return (
+    <Card
+      title={
+        <span className="nx-row" style={{ gap: 10 }}>
+          <Icon name="bottle" />
+          Ventes par catégorie
+        </span>
+      }
+    >
+      {rows.length === 0 ? (
+        <p className="nx-subtle">Aucune boisson servie pour l’instant.</p>
+      ) : (
+        <ul className="nx-bars" data-summary="categories">
+          {rows.flatMap(([name, c]) => [
+            <li key={name}>
+              <span className="nx-bars__name">{name}</span>
+              <span className="nx-bars__track" aria-hidden="true">
+                <span style={{ width: `${String(Math.round((c.servedFg / top) * 100))}%` }} />
+              </span>
+              <span className="nx-num nx-bars__value">{fgText(c.servedFg)}</span>
+            </li>,
+            ...c.subs.map((x) => (
+              <li key={`${name}/${x.subcategory ?? ''}`} data-sub>
+                <span className="nx-bars__name">› {x.subcategory}</span>
+                <span className="nx-subtle">{count(x.units, 'unité', 'unités')}</span>
+                <span className="nx-num nx-bars__value">{fgText(x.servedFg)}</span>
+              </li>
+            )),
+          ])}
+        </ul>
+      )}
+    </Card>
   );
 }

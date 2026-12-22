@@ -184,12 +184,13 @@ export async function serviceSnapshot(
       product_id: string;
       name: string;
       category: string;
+      subcategory: string | null;
       format: string;
       units_out: number | null;
       photo_id: string | null;
       image_id: string | null;
     }>(
-      `SELECT f.id AS format_id, p.id AS product_id, p.name, p.category, f.label AS format, f.units_out,
+      `SELECT f.id AS format_id, p.id AS product_id, p.name, p.category, p.subcategory, f.label AS format, f.units_out,
               p.photo_id, ci.image_id
          FROM club.sale_format f JOIN club.product p ON p.club_id = f.club_id AND p.id = f.product_id
          LEFT JOIN platform.catalog_item ci ON ci.id = p.catalog_item_id
@@ -210,15 +211,29 @@ export async function serviceSnapshot(
     );
     const counterId = mine?.id ?? counters.rows[0]?.id ?? null;
     // Stock libre de chaque comptoir (étagère et frigo) : le serveur voit la rupture au comptoir choisi.
-    const stock = await c.query<{ counter_id: string; product_id: string; s: string }>(
-      `SELECT l.counter_id, a.product_id, sum(b.balance)::bigint AS s
+    const stockAll = await c.query<{
+      counter_id: string;
+      product_id: string;
+      kind: 'stock_free' | 'stock_reserved';
+      s: string;
+    }>(
+      `SELECT l.counter_id, a.product_id, a.kind, sum(b.balance)::bigint AS s
          FROM club.stock_location l
-         JOIN club.ledger_account a ON a.club_id = l.club_id AND a.location_id = l.id AND a.kind = 'stock_free'
+         JOIN club.ledger_account a ON a.club_id = l.club_id AND a.location_id = l.id
+                                   AND a.kind IN ('stock_free', 'stock_reserved')
          JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
         WHERE l.club_id = $1 AND l.counter_id IS NOT NULL AND l.active AND l.kind IN ('counter_shelf', 'fridge')
-        GROUP BY l.counter_id, a.product_id`,
+        GROUP BY l.counter_id, a.product_id, a.kind`,
       [clubId],
     );
+    const stock = { rows: stockAll.rows.filter((r) => r.kind === 'stock_free') };
+    // Planche 04 : physique, réservé et libre au comptoir du gérant (unités de stock), avant/après remise.
+    const reservedAt = (ct: string, product: string) =>
+      stockAll.rows
+        .filter(
+          (r) => r.kind === 'stock_reserved' && r.counter_id === ct && r.product_id === product,
+        )
+        .reduce((a, r) => a + n(r.s), 0);
     const freeAt = (ct: string | null, product: string) =>
       stock.rows
         .filter((r) => r.counter_id === ct && r.product_id === product)
@@ -237,12 +252,22 @@ export async function serviceSnapshot(
       productId: f.product_id,
       name: f.name,
       category: f.category,
+      ...(f.subcategory ? { subcategory: f.subcategory } : {}),
       format: f.format,
+      unitsOut: f.units_out ?? 1,
       photo: photoRef(f.photo_id, f.image_id),
       prices: byFormat.get(f.format_id) ?? [],
       freeUnits: counterId
         ? Math.floor(freeAt(counterId, f.product_id) / (f.units_out ?? 1))
         : null,
+      ...(mine
+        ? {
+            stockHere: {
+              free: freeAt(mine.id, f.product_id),
+              reserved: reservedAt(mine.id, f.product_id),
+            },
+          }
+        : {}),
       freeByCounter: Object.fromEntries(
         counters.rows.map((ct) => [
           ct.id,
@@ -610,7 +635,7 @@ export async function serviceSnapshot(
     // ------------------------------------------------------------------ argent
     const transfers = await c.query<{
       id: string;
-      kind: 'cash_handover' | 'safe_deposit';
+      kind: 'cash_handover' | 'safe_deposit' | 'shift_handover';
       declared_by: string;
       declared_by_name: string;
       to_shift_id: string | null;
@@ -655,6 +680,99 @@ export async function serviceSnapshot(
         receivedByName: t.received_by_name,
         note: t.note,
       }));
+    // Planche 08 : emplacements du comptoir tenu, magasins, réceptions en attente (transferts envoyés).
+    if (mine) {
+      const locs = await c.query<{
+        id: string;
+        name: string;
+        kind: string;
+        counter_id: string | null;
+      }>(
+        `SELECT id, name, kind, counter_id FROM club.stock_location
+          WHERE club_id = $1 AND active AND (counter_id = $2 OR kind = 'storeroom') ORDER BY kind, name`,
+        [clubId, mine.id],
+      );
+      const here = locs.rows.filter((l) => l.counter_id === mine.id);
+      const incoming = await c.query<{
+        id: string;
+        product_id: string;
+        name: string;
+        qty_sent: number;
+        from_name: string;
+        to_location_id: string;
+        sent_by: string;
+        sent_by_name: string;
+        sent_at: Date;
+      }>(
+        `SELECT t.id, t.product_id, p.name, t.qty_sent, f.name AS from_name, t.to_location_id, t.sent_by,
+                m.display_name AS sent_by_name, t.sent_at
+           FROM club.stock_transfer t
+           JOIN club.product p ON p.club_id = t.club_id AND p.id = t.product_id
+           JOIN club.stock_location f ON f.club_id = t.club_id AND f.id = t.from_location_id
+           JOIN club.member m ON m.club_id = t.club_id AND m.id = t.sent_by
+          WHERE t.club_id = $1 AND t.status = 'sent' AND t.to_location_id = ANY($2::uuid[])
+          ORDER BY t.sent_at`,
+        [clubId, here.map((l) => l.id)],
+      );
+      base.counterStock = {
+        locations: here.map((l) => ({ id: l.id, name: l.name, kind: l.kind })),
+        storerooms: locs.rows
+          .filter((l) => l.kind === 'storeroom')
+          .map((l) => ({ id: l.id, name: l.name })),
+        incoming: incoming.rows.map((t) => ({
+          transferId: t.id,
+          productId: t.product_id,
+          productName: t.name,
+          qty: t.qty_sent,
+          fromName: t.from_name,
+          toLocationId: t.to_location_id,
+          sentBy: t.sent_by,
+          sentByName: t.sent_by_name,
+          sentAt: t.sent_at.toISOString(),
+        })),
+      };
+    }
+    // Planche 09 : journal des relèves de la soirée (sortant, entrant, deux comptages, écart).
+    if (supervise || mine) {
+      const hs = await c.query<{
+        id: string;
+        counter_id: string;
+        kind: 'normal' | 'provisional' | 'forced';
+        reason: string | null;
+        expected_cash_fg: string;
+        counted_cash_fg: string;
+        out_name: string;
+        in_name: string;
+        incoming_member_id: string;
+        declared_at: Date;
+        received: string | null;
+        status: string | null;
+      }>(
+        `SELECT h.id, h.counter_id, h.kind, h.reason, h.expected_cash_fg, h.counted_cash_fg,
+                o.display_name AS out_name, i.display_name AS in_name, h.incoming_member_id, h.declared_at,
+                t.amount_received_fg AS received, t.status
+           FROM club.shift_handover h
+           JOIN club.member o ON o.club_id = h.club_id AND o.id = h.outgoing_member_id
+           JOIN club.member i ON i.club_id = h.club_id AND i.id = h.incoming_member_id
+           LEFT JOIN club.money_transfer t ON t.club_id = h.club_id AND t.id = h.transfer_id
+          WHERE h.club_id = $1 AND h.night_id = $2 ORDER BY h.declared_at`,
+        [clubId, nightId],
+      );
+      base.handovers = hs.rows.map((h) => ({
+        id: h.id,
+        counterId: h.counter_id,
+        kind: h.kind,
+        reason: h.reason,
+        outgoingName: h.out_name,
+        incomingName: h.in_name,
+        incomingId: h.incoming_member_id,
+        expectedFg: n(h.expected_cash_fg),
+        outgoingCountFg: n(h.counted_cash_fg),
+        incomingCountFg: h.received === null ? null : n(h.received),
+        status: h.status ?? 'received',
+        at: h.declared_at.toISOString(),
+      }));
+    }
     const pays = await c.query<{
       id: string;
       tab_id: string | null;
@@ -760,7 +878,32 @@ export async function serviceSnapshot(
       const openTabs = base.tabs.filter((t) => t.status === 'open');
       const units = (ls: ServiceLine[]) => ls.reduce((a, l) => a + l.cancelledQty, 0);
       const pos = moneyPosition(allLines);
+      // D73 : rapport par catégorie et sous-catégorie (servi seulement), produits désactivés compris.
+      const cats = await c.query<{ id: string; category: string; subcategory: string | null }>(
+        'SELECT id, category, subcategory FROM club.product WHERE club_id = $1',
+        [clubId],
+      );
+      const catOf = new Map(cats.rows.map((p) => [p.id, p]));
+      const groups = new Map<string, ServiceLine[]>();
+      for (const l of allLines) {
+        const p = catOf.get(l.productId);
+        const key = `${p?.category ?? '—'}\u0000${p?.subcategory ?? ''}`;
+        groups.set(key, [...(groups.get(key) ?? []), l]);
+      }
+      const byCategory = [...groups.entries()]
+        .map(([key, ls]) => {
+          const [category = '', sub = ''] = key.split('\u0000');
+          return {
+            category,
+            subcategory: sub || null,
+            servedFg: moneyPosition(ls).servedFg,
+            units: ls.reduce((a, l) => a + l.deliveredQty, 0),
+          };
+        })
+        .filter((g) => g.servedFg > 0 || g.units > 0)
+        .sort((a, b) => b.servedFg - a.servedFg);
       const sup: Supervision = {
+        byCategory,
         salesFg: -total('sales'),
         servedFg: pos.servedFg,
         servedDueFg: pos.servedDueFg,

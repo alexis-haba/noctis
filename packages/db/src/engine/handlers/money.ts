@@ -324,7 +324,7 @@ export async function moneyTransferConfirm(
   if (t.status !== 'declared') fail('ALREADY_DONE', 'Transfert déjà confirmé');
   if (t.declared_by === ctx.actor)
     fail('SAME_PERSON', "L'émetteur ne confirme pas sa propre remise");
-  if (t.kind === 'cash_handover') {
+  if (t.kind === 'cash_handover' || t.kind === 'shift_handover') {
     const to = await ctx.one<{ shift_id: string }>(
       'SELECT shift_id FROM club.ledger_account WHERE club_id = $1 AND id = $2',
       [ctx.clubId, t.to_account_id],
@@ -376,10 +376,19 @@ export async function moneyTransferConfirm(
     ],
   );
   if (variance !== 0) {
+    // Écart au nom de celui dont l'argent était en transit (l'émetteur ; le sortant pour une relève).
+    const responsible =
+      (
+        await ctx.one<{ member_id: string | null }>(
+          'SELECT member_id FROM club.ledger_account WHERE club_id = $1 AND id = $2',
+          [ctx.clubId, t.transit_account_id],
+          'Compte',
+        )
+      ).member_id ?? t.declared_by;
     await ctx.c.query(
       `INSERT INTO club.cash_variance (club_id, night_id, account_id, amount_fg, source, source_id, responsible_member_id, ledger_tx_id)
        VALUES ($1, $2, $3, $4, 'transfer', $5, $6, $7)`,
-      [ctx.clubId, n.id, t.transit_account_id, variance, t.id, t.declared_by, tx],
+      [ctx.clubId, n.id, t.transit_account_id, variance, t.id, responsible, tx],
     );
   }
   return {

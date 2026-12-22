@@ -134,6 +134,7 @@ export class ClubService {
         id: string;
         name: string;
         category: string;
+        subcategory: string | null;
         stock_unit: string;
         volume_ml: number | null;
         active: boolean;
@@ -146,7 +147,7 @@ export class ClubService {
         central_version: number | null;
         proposed: string[];
       }>(
-        `SELECT p.id, p.name, p.category, p.stock_unit, p.volume_ml, p.active, p.catalog_item_id, p.photo_id, ci.image_id,
+        `SELECT p.id, p.name, p.category, p.subcategory, p.stock_unit, p.volume_ml, p.active, p.catalog_item_id, p.photo_id, ci.image_id,
                 p.barcode, p.overrides, p.catalog_version, ci.version AS central_version,
                 ARRAY(SELECT f.id FROM club.product_photo f
                        WHERE f.club_id = p.club_id AND f.product_id = p.id AND f.proposed
@@ -221,6 +222,7 @@ export class ClubService {
           id: x.id,
           name: x.name,
           category: x.category,
+          subcategory: x.subcategory,
           stockUnit: x.stock_unit,
           volumeMl: x.volume_ml,
           active: x.active,

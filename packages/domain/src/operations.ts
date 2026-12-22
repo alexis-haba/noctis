@@ -97,6 +97,22 @@ export const PAYLOADS = {
     previousShiftId: id.optional(),
   }),
   'shift.close': z.object({ shiftId: id, cashCountId: id, countedCashFg: fgAmount.nonnegative() }),
+  /**
+   * S12 (planche 09) : relève au comptoir. Comptage du sortant, clôture de son poste, ouverture du poste de
+   * l'entrant et remise de la caisse en transit ; l'entrant confirme avec son propre comptage
+   * (money.transfer.confirm). Relève forcée (sans le titulaire) : motif obligatoire.
+   */
+  'shift.handover': z.object({
+    handoverId: id,
+    fromShiftId: id,
+    toShiftId: id,
+    incomingMemberId: anyId,
+    cashCountId: id,
+    countedCashFg: fgAmount.nonnegative(),
+    transferId: id,
+    kind: z.enum(['normal', 'provisional', 'forced']),
+    reason: reason.optional(),
+  }),
   'stock.receive': z.object({
     receiptId: id,
     locationId: anyId,
@@ -278,6 +294,8 @@ export const PAYLOADS = {
     productId: anyId,
     name: z.string().trim().min(1).max(80),
     category: z.string().trim().min(1).max(40),
+    /** D73 : sous-catégorie facultative ; null la retire, absente la conserve. */
+    subcategory: z.string().trim().min(1).max(40).nullable().optional(),
     stockUnit: z.enum(['bottle', 'can', 'unit']),
     volumeMl: z.number().int().min(1).max(20_000).optional(),
     active: z.boolean(),

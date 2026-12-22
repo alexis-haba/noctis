@@ -79,6 +79,78 @@ export async function saveCategory(pool: pg.Pool, accountId: string, body: unkno
   });
 }
 
+// ------------------------------------------------------------------ sous-catégories (D73)
+export async function listSubcategories(pool: pg.Pool) {
+  const r = await pool.query<{ category: string; name: string; sort: number; active: boolean }>(
+    'SELECT category, name, sort, active FROM platform.catalog_subcategory ORDER BY category, sort, name',
+  );
+  return r.rows;
+}
+
+const subcategorySchema = z.object({
+  category: z.string().trim().min(1).max(40),
+  name: z.string().trim().min(1).max(40),
+  /** Renommage : nom actuel ; les fiches centrales concernées changent de version. */
+  previousName: z.string().trim().min(1).max(40).optional(),
+  sort: z.number().int().min(0).max(10_000),
+  active: z.boolean(),
+});
+
+export async function saveSubcategory(pool: pg.Pool, accountId: string, body: unknown) {
+  const b = parse(subcategorySchema, body);
+  return tx(pool, async (c) => {
+    const cat = await c.query('SELECT 1 FROM platform.catalog_category WHERE name = $1', [
+      b.category,
+    ]);
+    if (!cat.rowCount) throw new ApiError(400, 'VALIDATION', 'Catégorie inconnue');
+    const key = b.previousName ?? b.name;
+    const before = (
+      await c.query<{ sort: number; active: boolean }>(
+        'SELECT sort, active FROM platform.catalog_subcategory WHERE category = $1 AND name = $2 FOR UPDATE',
+        [b.category, key],
+      )
+    ).rows[0];
+    if (b.previousName && !before) throw notFound();
+    if (b.previousName && b.previousName !== b.name) {
+      const clash = await c.query(
+        'SELECT 1 FROM platform.catalog_subcategory WHERE category = $1 AND name = $2',
+        [b.category, b.name],
+      );
+      if (clash.rowCount)
+        throw new ApiError(400, 'VALIDATION', `« ${b.name} » existe déjà dans ${b.category}`);
+      await c.query(
+        `UPDATE platform.catalog_subcategory SET name = $3, sort = $4, active = $5, updated_at = now()
+          WHERE category = $1 AND name = $2`,
+        [b.category, b.previousName, b.name, b.sort, b.active],
+      );
+      await c.query(
+        `UPDATE platform.catalog_item SET subcategory = $3, version = version + 1, updated_at = now()
+          WHERE category = $1 AND subcategory = $2`,
+        [b.category, b.previousName, b.name],
+      );
+    } else {
+      await c.query(
+        `INSERT INTO platform.catalog_subcategory (category, name, sort, active) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (category, name) DO UPDATE SET sort = EXCLUDED.sort, active = EXCLUDED.active,
+           updated_at = now()`,
+        [b.category, b.name, b.sort, b.active],
+      );
+    }
+    await audit(
+      c,
+      accountId,
+      before ? 'catalog.subcategory.update' : 'catalog.subcategory.create',
+      'catalog_subcategory',
+      `${b.category}/${b.name}`,
+      {
+        before: before ? { name: key, ...before } : null,
+        after: { name: b.name, sort: b.sort, active: b.active },
+      },
+    );
+    return { category: b.category, name: b.name, sort: b.sort, active: b.active };
+  });
+}
+
 // ------------------------------------------------------------------ pays (D71)
 interface VersionRow {
   id: string;

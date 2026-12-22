@@ -366,6 +366,24 @@ export async function shiftClose(
     nightId: s.night_id,
     assigned: s.holder_member_id === ctx.actor,
   });
+  const r = await countAndClose(ctx, s, p.cashCountId, p.countedCashFg);
+  return {
+    nightId: s.night_id,
+    result: { expectedFg: r.expectedFg, countedFg: r.countedFg, varianceFg: r.varianceFg },
+  };
+}
+
+/**
+ * Comptage de caisse d'un poste puis clôture : l'écart avec l'attendu (registre) devient un écart à
+ * examiner au nom du titulaire, jamais effacé. Droits vérifiés par l'appelant.
+ */
+async function countAndClose(
+  ctx: OpContext,
+  s: { id: string; night_id: string; holder_member_id: string },
+  cashCountId: string,
+  countedCashFg: number,
+) {
+  const p = { cashCountId, countedCashFg };
   const drawer = await ctx.ledger.account('drawer', { shift: s.id });
   const variance = await ctx.ledger.account('cash_variance', { night: s.night_id });
   await ctx.ledger.lock(drawer, variance);
@@ -411,8 +429,152 @@ export async function shiftClose(
     s.id,
     ctx.at,
   ]);
+  return { expectedFg: expected, countedFg: p.countedCashFg, varianceFg: diff, drawer };
+}
+
+/**
+ * S12 (planche 09) : relève au comptoir. Le sortant (ou un responsable, relève forcée motivée) compte la
+ * caisse : son poste est clos avec ce comptage, l'entrant reçoit un nouveau poste, et l'argent compté passe
+ * « en transit » au nom du sortant jusqu'au comptage de l'entrant (money.transfer.confirm, D6).
+ * Les ventes, remises et encaissements passés restent sur le poste du sortant.
+ */
+export async function shiftHandover(
+  ctx: OpContext,
+  p: Payload<'shift.handover'>,
+): Promise<HandlerResult> {
+  const s = await ctx.one<{
+    id: string;
+    night_id: string;
+    counter_id: string;
+    holder_member_id: string;
+    closed_at: Date | null;
+  }>(
+    'SELECT id, night_id, counter_id, holder_member_id, closed_at FROM club.shift WHERE club_id = $1 AND id = $2 FOR UPDATE',
+    [ctx.clubId, p.fromShiftId],
+    'Poste',
+  );
+  if (s.closed_at) fail('ALREADY_DONE', 'Poste déjà clos : relève déjà faite');
+  const n = await ctx.night(s.night_id);
+  if (n.status !== 'operating') fail('NIGHT_NOT_OPERATING', 'Soirée non ouverte');
+  const own = s.holder_member_id === ctx.actor;
+  if (own && p.kind === 'forced') fail('VALIDATION', 'Relève forcée : réservée à un responsable');
+  if (!own && p.kind !== 'forced')
+    fail('VALIDATION', 'Relève sans le titulaire : choisir une relève forcée, motivée');
+  if (p.kind === 'forced' && !p.reason) fail('VALIDATION', 'Relève forcée : motif obligatoire');
+  if (p.incomingMemberId === s.holder_member_id)
+    fail('VALIDATION', 'L’entrant doit être un autre gérant');
+  await ctx.require('s12.passer_un_comptoir_a_un_collegue', {
+    nightId: n.id,
+    counterId: s.counter_id,
+    assigned: own,
+  });
+  // L'entrant doit pouvoir tenir ce comptoir (droit vérifié à son nom, pas à celui de l'auteur).
+  await ctx.require(
+    's41.cloturer_son_comptoir',
+    { nightId: n.id, counterId: s.counter_id, assigned: true },
+    p.incomingMemberId,
+  );
+  const busy = await ctx.q(
+    'SELECT 1 FROM club.shift WHERE club_id = $1 AND night_id = $2 AND holder_member_id = $3 AND closed_at IS NULL',
+    [ctx.clubId, n.id, p.incomingMemberId],
+  );
+  if (busy.length) fail('VALIDATION', 'L’entrant tient déjà un autre comptoir ouvert');
+  const closed = await countAndClose(ctx, s, p.cashCountId, p.countedCashFg);
+  await ctx.c.query(
+    `INSERT INTO club.shift (club_id, id, night_id, counter_id, holder_member_id, kind, opened_at,
+       previous_shift_id, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      ctx.clubId,
+      p.toShiftId,
+      n.id,
+      s.counter_id,
+      p.incomingMemberId,
+      p.kind === 'provisional' ? 'provisional' : 'regular',
+      ctx.at,
+      s.id,
+      ctx.env.id,
+    ],
+  );
+  let transferId: string | null = null;
+  if (p.countedCashFg > 0) {
+    const to = await ctx.ledger.account('drawer', { shift: p.toShiftId });
+    // En transit au nom du sortant (D6), même quand un responsable déclare la relève forcée.
+    const transit = await ctx.ledger.account('transit', {
+      member: s.holder_member_id,
+      night: n.id,
+    });
+    await ctx.ledger.lock(closed.drawer, transit);
+    const tx = await ctx.ledger.post(
+      'money_transfer_declare',
+      {
+        nightId: n.id,
+        occurredAt: ctx.at,
+        operationId: ctx.env.id,
+        source: ['money_transfer', p.transferId],
+      },
+      [
+        { account: closed.drawer, amount: -p.countedCashFg },
+        { account: transit, amount: p.countedCashFg },
+      ],
+    );
+    await ctx.c.query(
+      `INSERT INTO club.money_transfer (club_id, id, night_id, kind, from_account_id, to_account_id, transit_account_id,
+         amount_declared_fg, declared_by, declared_at, declare_tx_id, operation_id)
+       VALUES ($1, $2, $3, 'shift_handover', $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        ctx.clubId,
+        p.transferId,
+        n.id,
+        closed.drawer,
+        to,
+        transit,
+        p.countedCashFg,
+        ctx.actor,
+        ctx.at,
+        tx,
+        ctx.env.id,
+      ],
+    );
+    transferId = p.transferId;
+  }
+  await ctx.c.query(
+    `INSERT INTO club.shift_handover (club_id, id, night_id, counter_id, from_shift_id, to_shift_id,
+       outgoing_member_id, incoming_member_id, kind, reason, expected_cash_fg, counted_cash_fg, transfer_id,
+       declared_by, declared_at, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+    [
+      ctx.clubId,
+      p.handoverId,
+      n.id,
+      s.counter_id,
+      s.id,
+      p.toShiftId,
+      s.holder_member_id,
+      p.incomingMemberId,
+      p.kind,
+      p.reason ?? null,
+      closed.expectedFg,
+      p.countedCashFg,
+      transferId,
+      ctx.actor,
+      ctx.at,
+      ctx.env.id,
+    ],
+  );
+  await ctx.audit('shift.handover', 'shift', s.id, {
+    kind: p.kind,
+    toShiftId: p.toShiftId,
+    varianceFg: closed.varianceFg,
+  });
   return {
-    nightId: s.night_id,
-    result: { expectedFg: expected, countedFg: p.countedCashFg, varianceFg: diff },
+    nightId: n.id,
+    result: {
+      toShiftId: p.toShiftId,
+      expectedFg: closed.expectedFg,
+      countedFg: p.countedCashFg,
+      varianceFg: closed.varianceFg,
+      transferId,
+    },
   };
 }

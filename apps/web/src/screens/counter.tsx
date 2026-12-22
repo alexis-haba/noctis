@@ -604,6 +604,23 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
         onConfirm={() => void doPay()}
       >
         <div className="nx-stack" style={{ textAlign: 'left' }}>
+          {/* Planche 05 : la part de chaque comptoir ; seul celui-ci encaisse la sienne (D6, Standard). */}
+          <ul className="nx-checks" data-pay-split>
+            {[...new Set(tabAllLines.map((l) => l.counterId))].map((cid) => {
+              const due = tabTotals(tabAllLines.filter((l) => l.counterId === cid)).dueFg;
+              const here = cid === myCounter;
+              return (
+                <li key={cid} data-ok={here || undefined}>
+                  <Icon name={here ? 'register' : 'lock'} />
+                  <span style={{ flex: 1 }}>
+                    {snap.counters.find((c) => c.id === cid)?.name ?? 'Comptoir'}
+                    {here ? ' · ici' : ' · à régler là-bas'}
+                  </span>
+                  <span className="nx-num">{fgText(due)}</span>
+                </li>
+              );
+            })}
+          </ul>
           <TextField
             label="Montant réglé (FG)"
             inputMode="numeric"
@@ -627,7 +644,24 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
                 : undefined
             }
           />
-          <p>L’argent entre dans votre caisse.</p>
+          {given >= amount && given > 0 && (
+            <dl className="nx-kv">
+              <dt>Reçu</dt>
+              <dd className="nx-num">{fgText(given)}</dd>
+              <dt>Monnaie</dt>
+              <dd className="nx-num nx-mint">{fgText(changeDue(fg(amount), fg(given)))}</dd>
+            </dl>
+          )}
+          {othersDue > 0 && (
+            <Banner
+              tone="pending"
+              title={`${fgText(othersDue)} à régler à ${otherNames.join(', ')}`}
+              icon="alert"
+            >
+              Chaque comptoir n’encaisse que ses boissons.
+            </Banner>
+          )}
+          <p>L’argent entre dans votre caisse, en espèces.</p>
         </div>
       </ConfirmDialog>
     </Card>
@@ -662,10 +696,13 @@ function TransferDetail({ t }: { t: TransferView }) {
     }
   }
   return (
-    <Card title="Remise d’argent" action={<Badge tone="pending">En transit</Badge>}>
+    <Card
+      title={t.kind === 'shift_handover' ? 'Relève · caisse remise' : 'Remise d’argent'}
+      action={<Badge tone="pending">En transit</Badge>}
+    >
       <div className="nx-stack">
         <dl className="nx-kv">
-          <dt>Remise par</dt>
+          <dt>{t.kind === 'shift_handover' ? 'Comptée par le sortant' : 'Remise par'}</dt>
           <dd>{plainName(t.declaredByName)}</dd>
           <dt>Déclarée à</dt>
           <dd>{timeText(t.declaredAt)}</dd>
@@ -679,9 +716,10 @@ function TransferDetail({ t }: { t: TransferView }) {
           onValue={(v) => setCounted(digits(v))}
         />
         {variance !== 0 && (
-          <Banner tone="error" title={`Écart : ${fgText(variance)}`} icon="alert">
-            L’écart restera visible au nom de {plainName(t.declaredByName)} et du vôtre, à examiner.
-            Aucun montant n’est corrigé.
+          <Banner tone="pending" title={`Écart : ${fgText(variance)} · à examiner`} icon="alert">
+            {t.kind === 'shift_handover'
+              ? 'Les deux comptages restent distincts et visibles. Aucun montant n’est corrigé.'
+              : `Le client reste quitte. L’écart reste visible au nom de ${plainName(t.declaredByName)}, à examiner ; aucun montant n’est corrigé.`}
           </Banner>
         )}
         <TextField
@@ -691,9 +729,19 @@ function TransferDetail({ t }: { t: TransferView }) {
           maxLength={200}
           placeholder="Ex. : billet de 10 000 manquant"
         />
-        <Button block size="lg" icon="checkCircle" busy={busy} onClick={() => void confirm()}>
-          Confirmer la réception · {fgText(counted)}
-        </Button>
+        <div className="nx-actions">
+          <Button
+            variant="secondary"
+            icon="refresh"
+            disabled={busy || counted === t.amountDeclaredFg}
+            onClick={() => setCounted(t.amountDeclaredFg)}
+          >
+            Recompter
+          </Button>
+          <Button block size="lg" icon="checkCircle" busy={busy} onClick={() => void confirm()}>
+            Confirmer {fgText(counted)}
+          </Button>
+        </div>
       </div>
     </Card>
   );

@@ -9,6 +9,10 @@ import { SEND_STATE } from '../lib/view.ts';
 const OP_TITLE: Record<string, string> = {
   'night.open': 'Ouverture de la soirée',
   'shift.open': 'Ouverture de votre caisse',
+  'shift.handover': 'Relève du comptoir',
+  'stock.count': 'Comptage du stock',
+  'stock.receive': 'Réception de stock',
+  'tab.transfer': 'Reprise ou déplacement de facture',
   'order.create': 'Commande',
   'sale.direct': 'Vente directe',
   'line.decide': 'Décision',

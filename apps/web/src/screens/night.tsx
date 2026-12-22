@@ -644,7 +644,11 @@ function Essentials({ sup }: { sup: Supervision }) {
           value={fgText(sup.cashVarianceFg)}
           icon="alert"
           tone={sup.cashVarianceFg !== 0 ? 'negative' : undefined}
-          hint={sup.inTransitFg > 0 ? `${fgText(sup.inTransitFg)} pas encore compté` : undefined}
+          hint={
+            sup.inTransitFg > 0
+              ? `${fgText(sup.inTransitFg)} en transit, pas encore compté`
+              : undefined
+          }
         />
       </div>
       <p className="nx-subtle" style={{ marginTop: 12 }}>

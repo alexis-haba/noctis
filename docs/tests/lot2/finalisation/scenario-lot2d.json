@@ -1,0 +1,81 @@
+{
+  "when": "2026-12-22T16:32:47.700Z",
+  "ok": true,
+  "steps": [
+    "✔ S32 · Un serveur sans mission d’ouverture ne peut pas ouvrir",
+    "✔ 04 · Tableau du frigo avant/après (physique 500, réservé 32) : « Stock du frigo Physique Réservé Libre Avant 500 32 468 Après remise 496 28 468 »",
+    "✔ 04 · 4 remises sur 6 : 2 sorties du réservé, le libre ne bouge pas, 2 restent réservées",
+    "✔ 04 · Annulation d’1 unité réservée : retour au stock libre, 1 encore à remettre",
+    "✔ Deux gérants, un groupe · le Bar 1 ne remet pas une ligne du Bar 2 (RIGHT_DENIED)",
+    "✔ 05 · Encaissement par comptoir : « Bar 1 · à régler là-bas 40 000 FG Bar 2 · ici 60 000 FG »",
+    "✔ 05 · La caisse du Bar 2 reçoit 60000 FG (ses boissons) ; la part du Bar 1 reste due (avant 0, après 60000)",
+    "✔ 05 · Reste dû : la part du Bar 1 seulement",
+    "✔ 08 · Réception confirmée par un autre que l’expéditeur : +24 au libre du Bar 2",
+    "✔ 09 · Coupure : la relève reste sur le téléphone, rien n’est encore reçu",
+    "✔ 09 · Reçue au retour du réseau : attendu 60000, compté 55000, en transit au nom du sortant",
+    "✔ 09 · Écart de −5 000 FG au nom du sortant, à examiner",
+    "✔ 09 · L’entrant confirme le montant compté : la caisse est à son poste",
+    "✔ 09 · La relève ne touche pas l’argent détenu par le serveur",
+    "✔ 09 · Le serveur remet son argent à l’entrant, qui le confirme",
+    "✔ 09 · Saisie tardive du sortant : appliquée à son ancien poste, à remettre",
+    "✔ S13 · Facture reprise : nouveau titulaire, vendeur réel conservé",
+    "✔ S13 · L’argent déjà encaissé reste chez le serveur qui l’a reçu",
+    "✔ S18 · Ancienne ligne à 20000 FG (figée), nouvelle commande au prix VIP 99000 FG",
+    "✔ Table VIP · 2 groupes, une facture chacun",
+    "✔ D50 · Un second serveur n’ajoute rien sans l’accord du titulaire",
+    "✔ 10 · Contrôles : la saisie tardive est signalée (« 4 lignes encore en attente ou à remettre Remises d’argent comptées Aucun stock en transit 2 caisses ouvertes 1 écart à examiner (-5 000 FG) · reste visible 20 0 »)",
+    "✔ 10 · Fin du service enregistrée (service_ended)",
+    "Ouverture par un serveur désigné : test API service.test (« sans soirée »), règle S32.",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "P04-01-remise-partielle.png",
+      "title": "Planche 04 · Remise partielle et tableau du frigo"
+    },
+    {
+      "file": "P05-01-encaissement.png",
+      "title": "Planche 05 · Encaissement : chaque comptoir ses boissons"
+    },
+    {
+      "file": "P08-01-stock-comptoir.png",
+      "title": "Planche 08 · Stock du comptoir et réception du magasin"
+    },
+    {
+      "file": "P09-01-releve.png",
+      "title": "Planche 09 · Relève : sortant, entrant, comptage à l’aveugle"
+    },
+    {
+      "file": "P09-02-releve-hors-ligne.png",
+      "title": "Relève saisie hors ligne (sur ce téléphone)"
+    },
+    {
+      "file": "P09-03-recomptage-entrant.png",
+      "title": "Relève · l’entrant recompte la caisse remise"
+    },
+    {
+      "file": "P09-04-journal-releves.png",
+      "title": "Journal des relèves (deux comptages distincts)"
+    },
+    {
+      "file": "S13-01-reprise-factures.png",
+      "title": "S13 · Reprise des factures d’un serveur"
+    },
+    {
+      "file": "S18-01-changer-de-table.png",
+      "title": "S18 · Changer de table : prix figés, vendeur conservé"
+    },
+    {
+      "file": "P10-01-cloture-controles.png",
+      "title": "Planche 10 · Clôture : comptoirs et contrôles"
+    },
+    {
+      "file": "P10-02-terminer-service.png",
+      "title": "Terminer le service"
+    },
+    {
+      "file": "P10-03-apres-fin-service.png",
+      "title": "Clôture après la fin du service"
+    }
+  ]
+}

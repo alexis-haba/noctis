@@ -55,6 +55,10 @@ function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } 
   const synth: NavEntry = { ...sup, label: 'Synthèse' };
   const floor: NavEntry = { href: '#/salle', label: 'Espaces et tables', icon: 'table' };
   const floorShort: NavEntry = { ...floor, label: 'Salle' };
+  // Planches 08 à 10 : stock du comptoir, relève et clôture provisoire.
+  const stock: NavEntry = { href: '#/comptoir/stock', label: 'Stock', icon: 'box' };
+  const handover: NavEntry = { href: '#/comptoir/releve', label: 'Relève', icon: 'userSwap' };
+  const closing: NavEntry = { href: '#/cloture', label: 'Clôture', icon: 'checkCircle' };
   const settings: NavEntry = { href: '#/reglages', label: 'Réglages', icon: 'settings' };
   const team: NavEntry = { href: '#/equipe', label: 'Équipe', icon: 'users' };
   const sends: NavEntry = { href: '#/envois', label: 'Envois', icon: 'cloudUp' };
@@ -73,8 +77,8 @@ function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } 
     case 'manager':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, counter, floor] },
-          { title: 'Équipe', items: [accords] },
+          { title: 'Exploitation', items: [board, counter, stock, floor] },
+          { title: 'Équipe', items: [handover, accords] },
           others([settings]),
         ],
         phone: [home, counterShort, floorShort, accords, account],
@@ -82,7 +86,8 @@ function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } 
     case 'head_manager':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, counter, floor, sup] },
+          { title: 'Exploitation', items: [board, counter, stock, floor, sup] },
+          { title: 'Fin de service', items: [handover, closing] },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
         ],
