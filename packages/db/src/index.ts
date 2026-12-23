@@ -23,6 +23,7 @@ export {
 export { approvalKeyAad } from './engine/handlers/authorization.ts';
 export { localSecret, ROOT } from './config.ts';
 export { heldCashOf, lateCashOf, type HeldCash, type LateCash } from './engine/late-cash.ts';
+export { drawerLedgerOf, type DrawerLedger } from './engine/drawer-flows.ts';
 export { duplicatesIn, unqualifiedDueOf } from './engine/handlers/after-close.ts';
 export { buildFixtures, detId, type FxClub, type Fixtures } from './fixtures.ts';
 export { Device, newId } from './ops.ts';
