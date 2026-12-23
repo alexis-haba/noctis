@@ -74,6 +74,8 @@ export interface CatalogItem {
   stockHere?: { free: number; reserved: number };
   /** Unités de stock sorties par format vendu (figé, D52). */
   unitsOut?: number;
+  /** 3.4 (S21) : vente à la dose, en ml prélevés sur les bouteilles entamées. */
+  doseMl?: number;
 }
 
 export interface ServiceLine extends BillLine {

@@ -164,12 +164,13 @@ export class ClubService {
         label: string;
         kind: string;
         units_out: number | null;
+        dose_ml: number | null;
         active: boolean;
         price_fg: string | null;
         valid_from: Date | null;
         special: number;
       }>(
-        `SELECT f.id, f.product_id, f.label, f.kind, f.units_out, f.active, p.price_fg::text, p.valid_from,
+        `SELECT f.id, f.product_id, f.label, f.kind, f.units_out, f.dose_ml, f.active, p.price_fg::text, p.valid_from,
                 (SELECT count(DISTINCT coalesce(x.area_id, x.vip_section_id))::int FROM club.price x
                   WHERE x.club_id = f.club_id AND x.sale_format_id = f.id
                     AND (x.area_id IS NOT NULL OR x.vip_section_id IS NOT NULL)) AS special
@@ -247,6 +248,7 @@ export class ClubService {
           label: x.label,
           kind: x.kind,
           unitsOut: x.units_out,
+          doseMl: x.dose_ml,
           active: x.active,
           priceFg: x.price_fg === null ? null : Number(x.price_fg),
           priceSince: x.valid_from?.toISOString() ?? null,

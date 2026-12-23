@@ -282,3 +282,92 @@ export async function rulesView(pool: pg.Pool, ctx: ClubContext, at: string): Pr
     };
   });
 }
+
+export interface OpenBottleView {
+  id: string;
+  number: number;
+  productId: string;
+  product: string;
+  volumeMl: number;
+  /** Contenu théorique libre (ml), hors doses réservées pour des commandes en cours. */
+  ml: number;
+  locationId: string;
+  openedAt: string;
+  lastMeasure: { at: string; measuredMl: number; deltaMl: number } | null;
+}
+
+/** 3.4 (S21) : bouteilles entamées des emplacements que je vois, avec contenu théorique et dernière mesure. */
+export async function bottlesView(pool: pg.Pool, ctx: ClubContext, at: string) {
+  return withClub(pool, ctx.clubId, async (c) => {
+    const clubId = ctx.clubId;
+    const role = await roleAt(c, { clubId, memberId: ctx.memberId, at });
+    if (role === null || role === 'waiter') throw new ApiError(403, 'RIGHT_DENIED', 'Accès refusé');
+    const wide = role === 'owner' || role === 'partner' || role === 'head_manager';
+    const locations = (await myLocations(c, clubId, ctx.memberId, at, wide)).filter(
+      (l) => l.kind !== 'storeroom',
+    );
+    const ids = locations.map((l) => l.id);
+    const rows = (
+      await c.query<{
+        id: string;
+        number: number;
+        product_id: string;
+        product: string;
+        initial_ml: number;
+        location_id: string;
+        opened_at: Date;
+        ml: string | null;
+        m_at: Date | null;
+        m_ml: number | null;
+        m_delta: number | null;
+      }>(
+        `SELECT b.id, b.number, b.product_id, p.name AS product, b.initial_ml, b.location_id, b.opened_at,
+                (SELECT sum(bal.balance)::bigint FROM club.ledger_account a
+                   JOIN club.account_balance bal ON bal.club_id = a.club_id AND bal.account_id = a.id
+                  WHERE a.club_id = b.club_id AND a.kind = 'open_bottle' AND a.product_id = b.product_id
+                    AND a.dim_key = 'location=' || b.location_id || ';ref=' || b.id || ';unit=ml') AS ml,
+                m.at AS m_at, m.measured_ml AS m_ml, m.ml AS m_delta
+           FROM club.open_bottle b JOIN club.product p ON p.club_id = b.club_id AND p.id = b.product_id
+           LEFT JOIN LATERAL (SELECT e.at, e.measured_ml, e.ml FROM club.bottle_event e
+                               WHERE e.club_id = b.club_id AND e.bottle_id = b.id AND e.kind = 'measure'
+                               ORDER BY e.at DESC LIMIT 1) m ON true
+          WHERE b.club_id = $1 AND b.status = 'open' AND b.location_id = ANY($2::uuid[])
+          ORDER BY p.name, b.number`,
+        [clubId, ids],
+      )
+    ).rows;
+    const products = (
+      await c.query<{ id: string; name: string; volume_ml: number }>(
+        `SELECT p.id, p.name, p.volume_ml FROM club.product p
+          WHERE p.club_id = $1 AND p.active AND p.volume_ml IS NOT NULL
+            AND EXISTS (SELECT 1 FROM club.sale_format f WHERE f.club_id = p.club_id AND f.product_id = p.id
+                          AND f.active AND f.dose_ml IS NOT NULL)
+          ORDER BY p.name`,
+        [clubId],
+      )
+    ).rows;
+    const bottles: OpenBottleView[] = rows.map((b) => ({
+      id: b.id,
+      number: b.number,
+      productId: b.product_id,
+      product: b.product,
+      volumeMl: b.initial_ml,
+      ml: Number(b.ml ?? 0),
+      locationId: b.location_id,
+      openedAt: b.opened_at.toISOString(),
+      lastMeasure:
+        b.m_at && b.m_ml !== null
+          ? { at: b.m_at.toISOString(), measuredMl: b.m_ml, deltaMl: b.m_delta ?? 0 }
+          : null,
+    }));
+    return {
+      canHandle: role === 'manager' || role === 'head_manager',
+      locations: locations.map((l) => ({
+        id: l.id,
+        name: l.counter_name ? `${l.counter_name} · ${l.name}` : l.name,
+      })),
+      products: products.map((p) => ({ id: p.id, name: p.name, volumeMl: p.volume_ml })),
+      bottles,
+    };
+  });
+}

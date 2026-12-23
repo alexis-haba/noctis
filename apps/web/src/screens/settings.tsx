@@ -90,6 +90,7 @@ interface Config {
     label: string;
     kind: string;
     unitsOut: number | null;
+    doseMl: number | null;
     active: boolean;
     priceFg: number | null;
     priceSince: string | null;
@@ -460,15 +461,30 @@ interface ProductDraft {
   active: boolean;
   isNew: boolean;
 }
+const doseKind = (k: string): FormatDraft['kind'] =>
+  k === 'shot' || k === 'double' || k === 'custom' ? k : 'glass';
+
 interface FormatDraft {
   id: string;
   productId: string;
   label: string;
   units: string;
+  /** 3.4 (S21) : vente à la dose ('' = vente à l'unité). */
+  sale: 'unit' | 'dose';
+  kind: 'glass' | 'shot' | 'double' | 'custom';
+  dose: string;
+  volumeMl: number | null;
   price: string;
   active: boolean;
   isNew: boolean;
 }
+
+const DOSE_KINDS = [
+  { value: 'glass', label: 'Verre' },
+  { value: 'shot', label: 'Shot' },
+  { value: 'double', label: 'Double' },
+  { value: 'custom', label: 'Libre' },
+] as const;
 
 const amountOf = (v: string) => Number(v.replace(/\D/g, '') || '0');
 
@@ -537,7 +553,9 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
         formatId: format.id,
         productId: format.productId,
         label: format.label.trim(),
-        unitsOut: Math.max(1, Math.min(48, amountOf(format.units) || 1)),
+        ...(format.sale === 'dose'
+          ? { doseMl: amountOf(format.dose), kind: format.kind }
+          : { unitsOut: Math.max(1, Math.min(48, amountOf(format.units) || 1)) }),
         active: format.active,
       },
       `Format « ${format.label.trim()} » envoyé`,
@@ -704,9 +722,11 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
                         icon={<Icon name="bottle" />}
                         title={f.label}
                         subtitle={[
-                          f.unitsOut && f.unitsOut > 1
-                            ? `${String(f.unitsOut)} unités sorties`
-                            : '',
+                          f.doseMl
+                            ? `dose de ${String(f.doseMl)} ml`
+                            : f.unitsOut && f.unitsOut > 1
+                              ? `${String(f.unitsOut)} unités sorties`
+                              : '',
                           f.specialPrices > 0
                             ? `${String(f.specialPrices)} tarif${f.specialPrices > 1 ? 's' : ''} par espace ou carré VIP`
                             : '',
@@ -744,6 +764,10 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
                                       productId: current.id,
                                       label: f.label,
                                       units: String(f.unitsOut ?? 1),
+                                      sale: f.doseMl ? 'dose' : 'unit',
+                                      kind: doseKind(f.kind),
+                                      dose: f.doseMl ? String(f.doseMl) : '',
+                                      volumeMl: current.volumeMl,
                                       price: '',
                                       active: f.active,
                                       isNew: false,
@@ -776,6 +800,10 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
                             ? `${current.name} ${volumeText(current.volumeMl)}`
                             : current.name,
                           units: '1',
+                          sale: 'unit',
+                          kind: 'glass',
+                          dose: '',
+                          volumeMl: current.volumeMl,
                           price: '',
                           active: true,
                           isNew: true,
@@ -912,7 +940,11 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
         title={format?.isNew ? 'Nouveau format de vente' : 'Modifier le format'}
         confirmLabel="Enregistrer"
         busy={busy}
-        confirmDisabled={!format?.label.trim()}
+        confirmDisabled={
+          !format?.label.trim() ||
+          (format.sale === 'dose' &&
+            !(amountOf(format.dose) > 0 && amountOf(format.dose) <= (format.volumeMl ?? 0)))
+        }
         onCancel={() => setFormat(null)}
         onConfirm={() => void saveFormat()}
       >
@@ -924,14 +956,52 @@ function Catalog({ cfg, rights }: { cfg: Config; rights: CatalogRights }) {
               onValue={(v) => setFormat({ ...format, label: v })}
               maxLength={80}
             />
-            <TextField
-              label="Unités sorties du stock par vente"
-              inputMode="numeric"
-              value={format.units}
-              disabled={!format.isNew}
-              onValue={(v) => setFormat({ ...format, units: v.replace(/\D/g, '') })}
-              hint="Vente à l’unité. La vente au verre ou à la dose arrive au Lot 3."
-            />
+            {format.isNew && format.volumeMl !== null && (
+              <Segmented
+                label="Mode de vente"
+                value={format.sale}
+                onChange={(v) => setFormat({ ...format, sale: v })}
+                options={[
+                  { value: 'unit', label: 'À l’unité' },
+                  { value: 'dose', label: 'À la dose' },
+                ]}
+              />
+            )}
+            {format.sale === 'unit' ? (
+              <TextField
+                label="Unités sorties du stock par vente"
+                inputMode="numeric"
+                value={format.units}
+                disabled={!format.isNew}
+                onValue={(v) => setFormat({ ...format, units: v.replace(/\D/g, '') })}
+                hint={
+                  format.volumeMl === null
+                    ? 'Pour vendre au verre ou au shot, indiquez d’abord le volume de la bouteille.'
+                    : undefined
+                }
+              />
+            ) : (
+              <>
+                <Chips
+                  label="Type de dose"
+                  value={format.kind}
+                  onChange={(v) => setFormat({ ...format, kind: doseKind(v) })}
+                  items={DOSE_KINDS}
+                />
+                <TextField
+                  label="Dose servie (ml)"
+                  inputMode="numeric"
+                  value={format.dose}
+                  disabled={!format.isNew}
+                  onValue={(v) => setFormat({ ...format, dose: v.replace(/\D/g, '') })}
+                  hint={`Prélevée sur la bouteille entamée (${String(format.volumeMl ?? 0)} ml). ${
+                    amountOf(format.dose) > 0
+                      ? `${String(Math.floor((format.volumeMl ?? 0) / amountOf(format.dose)))} doses par bouteille.`
+                      : ''
+                  }`}
+                />
+              </>
+            )}
             {format.isNew && (
               <TextField
                 label="Prix de vente standard (FG)"

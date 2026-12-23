@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-23T15:45:40.881Z",
+  "when": "2026-12-23T15:59:10.262Z",
   "ok": true,
   "steps": [
     "✔ S30 · 100 livrées dont 4 cassées : 96 vendables, 4 au registre des dommages (avant envoi)",
@@ -14,6 +14,7 @@
     "✔ S28 · Rapprochés : total inchangé, écarts soldés ensemble, accord signé par la patronne",
     "✔ Recomptage : la personne qui a compté ne s’autorise pas elle-même",
     "✔ Recomptage accordé : écart initial et correction soldés ensemble, comptage initial conservé",
+    "✔ S21 · 650 ml attendus, 620 mesurés → −30 ml au registre ; aucune bouteille entière déduite (1 pleine restante)",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -64,6 +65,10 @@
     {
       "file": "S33-06-patronne-recomptage.png",
       "title": "Recomptage : la patronne voit la saisie et la correction"
+    },
+    {
+      "file": "S21-01-bouteille-entamee.png",
+      "title": "S21 · Bouteille entamée : perte et mesure en ml"
     }
   ]
 }

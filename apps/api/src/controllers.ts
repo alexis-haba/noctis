@@ -57,7 +57,7 @@ import { closingView } from './closing.reads.ts';
 import { contributionsView } from './contributions.reads.ts';
 import { interventionsView } from './interventions.reads.ts';
 import { receivingView } from './stock.reads.ts';
-import { rulesView, takeoverView } from './takeover.reads.ts';
+import { bottlesView, rulesView, takeoverView } from './takeover.reads.ts';
 import { readAttachment, storeAttachment, supplierDetail, suppliersView } from './supply.reads.ts';
 import { nextWake } from './wake.ts';
 import {
@@ -694,6 +694,13 @@ export class ClubController {
   async takeover(@Auth() auth: AuthContext) {
     const ctx = await this.clubs.context(auth);
     return takeoverView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+  }
+
+  /** 3.4 (S21) : bouteilles entamées de mes emplacements (contenu théorique, dernière mesure). */
+  @Get('stock/bottles')
+  async bottles(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    return bottlesView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
   }
 
   /** D100 : règles de gestion (définitions, valeurs par portée, historique). */

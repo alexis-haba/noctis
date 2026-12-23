@@ -132,3 +132,30 @@ describe('D101 · fournisseurs (API)', () => {
     ).toBe(404);
   });
 });
+
+describe('3.4 · bouteilles entamées', () => {
+  it('lecture par emplacement ; le patron consulte sans manipuler ; serveur refusé ; isolation', async () => {
+    const owner = await loginToClub(t, 'prestige', fx.clubs.prestige.owner);
+    const r = await call(t, 'GET', '/club/stock/bottles', { token: owner.accessToken });
+    expect(r.status).toBe(200);
+    expect(r.body['canHandle']).toBe(false);
+    const locs = r.body['locations'] as { id: string }[];
+    expect(locs.length).toBeGreaterThan(0);
+    const bottles = r.body['bottles'] as { locationId: string; ml: number; volumeMl: number }[];
+    const ids = new Set(locs.map((l) => l.id));
+    for (const b of bottles) {
+      expect(ids.has(b.locationId)).toBe(true);
+      expect(Number.isInteger(b.ml)).toBe(true);
+    }
+    const gp = await loginToClub(t, 'prestige', fx.clubs.prestige.headManager);
+    const g = await call(t, 'GET', '/club/stock/bottles', { token: gp.accessToken });
+    expect(g.body['canHandle']).toBe(true);
+    const w = await loginToClub(t, 'prestige', fx.clubs.prestige.waiters[0]!);
+    expect((await call(t, 'GET', '/club/stock/bottles', { token: w.accessToken })).status).toBe(
+      403,
+    );
+    const other = await loginToClub(t, 'baobab', fx.clubs.baobab.owner);
+    const o = await call(t, 'GET', '/club/stock/bottles', { token: other.accessToken });
+    expect((o.body['locations'] as { id: string }[]).some((l) => ids.has(l.id))).toBe(false);
+  });
+});

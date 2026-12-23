@@ -25,6 +25,7 @@ import { PageHead, ViewBanner } from './service-ui.tsx';
 import { VarianceMatch } from './stock-control.tsx';
 import { DeliveryForm } from './delivery-form.tsx';
 import { TakeoverPanel } from './takeover.tsx';
+import { BottlesPanel } from './bottles.tsx';
 
 export interface ReceivingView {
   locations: { id: string; name: string; kind: string; counterName: string | null }[];
@@ -109,6 +110,10 @@ const TITLES = {
     'Reprise du stock',
     'Prenez en charge le stock de votre emplacement : NOCTIS demande un contrôle seulement quand la situation l’exige (D99).',
   ],
+  bottles: [
+    'Bouteilles entamées',
+    'Chaque bouteille ouverte est suivie en ml : mesure du reste, transfert, perte. Un écart reste en ml.',
+  ],
   match: [
     'Écarts de stock',
     'Un excédent et un manquant opposés sur deux emplacements se rapprochent, avec motif et accord.',
@@ -138,7 +143,9 @@ function Deliveries() {
   const toast = useToast();
   const [view, setView] = useState<ReceivingView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'control' | 'match' | 'new' | 'damages' | 'history'>('control');
+  const [tab, setTab] = useState<'control' | 'bottles' | 'match' | 'new' | 'damages' | 'history'>(
+    'control',
+  );
   const [busy, setBusy] = useState(false);
   const [decide, setDecide] = useState<{
     id: string;
@@ -185,6 +192,7 @@ function Deliveries() {
         onChange={(v) => setTab(v)}
         items={[
           { value: 'control', label: 'Reprise du stock' },
+          { value: 'bottles', label: 'Bouteilles entamées' },
           {
             value: 'match',
             label: `Écarts${view.variances.length ? ` · ${String(view.variances.length)}` : ''}`,
@@ -198,6 +206,7 @@ function Deliveries() {
         ]}
       />
       {tab === 'control' && <TakeoverPanel />}
+      {tab === 'bottles' && <BottlesPanel />}
       {tab === 'match' && <VarianceMatch view={view} reload={() => void load()} />}
       {tab === 'new' && <DeliveryForm view={view} reload={() => void load()} />}
       {tab === 'damages' && (

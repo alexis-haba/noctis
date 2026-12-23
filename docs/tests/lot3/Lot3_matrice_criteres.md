@@ -21,3 +21,4 @@ Légende : ✅ automatisé et vérifié · 📸 démontré dans l'application (s
 | D99   | Modes A/B/C, changement de responsable → comptage complet à l'aveugle, contrôle demandé par le patron, hors ligne « À vérifier » | ✅ `lot3-takeover.test.ts`, `apps/api/test/lot3-takeover.test.ts` · 📸 D99-01, D99-02 |
 | D100  | Règles hiérarchisées (établissement → espace → comptoir → emplacement), versionnées, journalisées, réinitialisables | ✅ `lot3-takeover.test.ts` · 📸 D100-01 |
 | 3.15  | D101 : répertoire, doublons, livraison 12 étapes, conditionnements (12×10, 24×5, 24×3), 8 quantités, factures et règlements partiels, isolation, Standard/Pro | ✅ `lot3-suppliers.test.ts`, `packages/domain/src/supply.test.ts` · 📸 S30-01 |
+| 3.4   | S21 : dose définie par produit (volume figé), vendue en ml, disponibilité = bouteilles entamées + pleines ; mesure 650 → 620 = −30 ml, aucune bouteille entière déduite | ✅ `lot3-bottles.test.ts`, `apps/api/test/lot3-takeover.test.ts` · 📸 S21-01 |

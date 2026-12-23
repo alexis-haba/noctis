@@ -1,6 +1,7 @@
 // Lot 3 · Comptes du matin, dans l'application réelle (Prestige Club, plusieurs comptoirs et serveurs) :
 //  3.2 livraison avec articles abîmés et à retourner, registre des dommages et décisions nommées ;
 //  3.3 contrôle des restes à la reprise (S33, S43), refus après mouvement, rapprochement d'écarts (S28) ;
+//  3.4 bouteille entamée suivie en ml : ouverture, perte, mesure (S21) ;
 //  (les étapes suivantes s'ajoutent ici au fil du lot).
 // Reproductible après un arrêt brutal : les soirées d'une exécution interrompue sont d'abord menées à la clôture
 // définitive par le moteur (demo-recover). Prérequis : pnpm demo:setup, API et aperçu web démarrés.
@@ -466,6 +467,93 @@ try {
   check(
     (rc?.n ?? 0) >= 2 && rc?.orig === 1,
     'Recomptage accordé : écart initial et correction soldés ensemble, comptage initial conservé',
+  );
+
+  // ---------------------------------------------------------------- 3.4 · bouteille entamée (S21)
+  // Produit au volume connu (figé) créé pour l'exécution, dose de 50 ml, 2 bouteilles reçues au Bar 1.
+  const whisky = newId();
+  const whiskyName = `Whisky maison 70 cl · ${whisky.slice(-4)}`;
+  await must(
+    ownerDev.op('product.save', {
+      productId: whisky,
+      name: whiskyName,
+      category: 'Spiritueux',
+      stockUnit: 'bottle',
+      volumeMl: 700,
+      active: true,
+    }),
+  );
+  const glass = newId();
+  await must(
+    ownerDev.op('format.save', {
+      formatId: glass,
+      productId: whisky,
+      label: 'Verre 50 ml',
+      doseMl: 50,
+      kind: 'glass',
+      active: true,
+    }),
+  );
+  await must(ownerDev.op('price.set', { priceId: newId(), saleFormatId: glass, priceFg: 60_000 }));
+  await must(
+    gpDev.op('stock.receive', {
+      receiptId: newId(),
+      locationId: bar1.shelfId,
+      lines: [{ productId: whisky, qty: 2, unitCostFg: 280_000 }],
+    }),
+  );
+  await nav(gp, '/accueil');
+  await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: 'Bouteilles entamées' }).click({ timeout: T });
+  const bp = gp.locator('[data-bottles-panel]');
+  await bp.getByRole('button', { name: 'Ouvrir une bouteille' }).click({ timeout: T * 2 });
+  const ob = dialog(gp);
+  await ob.getByLabel('Boisson').selectOption({ label: `${whiskyName} · 700 ml` });
+  await ob.getByLabel('Emplacement').selectOption(bar1.shelfId);
+  await ob.getByRole('button', { name: 'Envoyer' }).click();
+  const bottle = await until(
+    () =>
+      one<{ id: string; number: number }>(
+        `SELECT id, number FROM club.open_bottle WHERE club_id = $1 AND product_id = $2 AND status = 'open'`,
+        [fx.id, whisky],
+      ),
+    (r) => r !== undefined,
+  );
+  const brow = bp.locator(`[data-bottle="${String(bottle?.number ?? 0)}"]`);
+  await brow.getByText('700 ml restants').waitFor({ timeout: T * 2 });
+  await brow.getByRole('button', { name: /Déclarer une perte/ }).click();
+  const lo = dialog(gp);
+  await lo.getByLabel('Volume perdu (ml)').fill('50');
+  await lo.getByLabel('Motif').fill('Verre renversé au service');
+  await lo.getByRole('button', { name: 'Envoyer' }).click();
+  await brow.getByText('650 ml restants').waitFor({ timeout: T * 2 });
+  await brow.getByRole('button', { name: 'Mesurer' }).click();
+  const me = dialog(gp);
+  await me.getByRole('textbox', { name: /Reste mesuré/ }).fill('620');
+  await me.getByRole('button', { name: 'Envoyer' }).click();
+  await brow.getByText('écart -30 ml').waitFor({ timeout: T * 2 });
+  const m = await one<{ ml: number; measured: number; stock: number }>(
+    `SELECT e.ml, e.measured_ml AS measured,
+            (SELECT count(*)::int FROM club.bottle_event x WHERE x.club_id = e.club_id AND x.bottle_id = e.bottle_id
+                AND x.kind = 'open') AS stock
+       FROM club.bottle_event e WHERE e.club_id = $1 AND e.bottle_id = $2 AND e.kind = 'measure'`,
+    [fx.id, bottle?.id],
+  );
+  const full = await bal(
+    'stock_free',
+    "a.unit = 'unit' AND a.location_id = $3 AND a.product_id = $4",
+    [bar1.shelfId, whisky],
+  );
+  check(
+    m?.ml === -30 && m.measured === 620 && n(full) === 1,
+    'S21 · 650 ml attendus, 620 mesurés → −30 ml au registre ; aucune bouteille entière déduite (1 pleine restante)',
+  );
+  await bp.scrollIntoViewIfNeeded();
+  await shot(
+    gp,
+    'S21-01-bouteille-entamee',
+    'S21 · Bouteille entamée : perte et mesure en ml',
+    false,
   );
 } catch (e) {
   await k.failure();

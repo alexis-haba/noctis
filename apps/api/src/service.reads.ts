@@ -209,15 +209,17 @@ export async function serviceSnapshot(
       subcategory: string | null;
       format: string;
       units_out: number | null;
+      dose_ml: number | null;
+      volume_ml: number | null;
       photo_id: string | null;
       image_id: string | null;
     }>(
       `SELECT f.id AS format_id, p.id AS product_id, p.name, p.category, p.subcategory, f.label AS format, f.units_out,
-              p.photo_id, ci.image_id
+              f.dose_ml, p.volume_ml, p.photo_id, ci.image_id
          FROM club.sale_format f JOIN club.product p ON p.club_id = f.club_id AND p.id = f.product_id
          LEFT JOIN platform.catalog_item ci ON ci.id = p.catalog_item_id
-        WHERE f.club_id = $1 AND f.active AND p.active AND f.units_out IS NOT NULL
-        ORDER BY p.category, p.name`,
+        WHERE f.club_id = $1 AND f.active AND p.active AND (f.units_out IS NOT NULL OR (f.dose_ml IS NOT NULL AND p.volume_ml IS NOT NULL))
+        ORDER BY p.category, p.name, f.dose_ml NULLS FIRST`,
       [clubId],
     );
     const prices = await c.query<{
@@ -260,6 +262,25 @@ export async function serviceSnapshot(
       stock.rows
         .filter((r) => r.counter_id === ct && r.product_id === product)
         .reduce((a, r) => a + n(r.s), 0);
+    // 3.4 (S21) : contenu libre des bouteilles entamées de chaque comptoir, en ml.
+    const openMl = await c.query<{ counter_id: string; product_id: string; ml: string }>(
+      `SELECT l.counter_id, a.product_id, sum(b.balance)::bigint AS ml
+         FROM club.stock_location l
+         JOIN club.ledger_account a ON a.club_id = l.club_id AND a.location_id = l.id
+                                   AND a.unit = 'ml' AND a.kind = 'open_bottle'
+         JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
+        WHERE l.club_id = $1 AND l.counter_id IS NOT NULL AND l.active
+        GROUP BY l.counter_id, a.product_id`,
+      [clubId],
+    );
+    const mlAt = (ct: string, product: string) =>
+      openMl.rows
+        .filter((r) => r.counter_id === ct && r.product_id === product)
+        .reduce((a, r) => a + n(r.ml), 0);
+    const available = (ct: string, f: (typeof formats.rows)[number]) =>
+      f.dose_ml !== null && f.volume_ml !== null
+        ? Math.floor((mlAt(ct, f.product_id) + freeAt(ct, f.product_id) * f.volume_ml) / f.dose_ml)
+        : Math.floor(freeAt(ct, f.product_id) / (f.units_out ?? 1));
     const byFormat = new Map<string, PriceRule[]>();
     for (const p of prices.rows) {
       const rule: PriceRule = p.vip_section_id
@@ -277,11 +298,10 @@ export async function serviceSnapshot(
       ...(f.subcategory ? { subcategory: f.subcategory } : {}),
       format: f.format,
       unitsOut: f.units_out ?? 1,
+      ...(f.dose_ml !== null ? { doseMl: f.dose_ml } : {}),
       photo: photoRef(f.photo_id, f.image_id),
       prices: byFormat.get(f.format_id) ?? [],
-      freeUnits: counterId
-        ? Math.floor(freeAt(counterId, f.product_id) / (f.units_out ?? 1))
-        : null,
+      freeUnits: counterId ? available(counterId, f) : null,
       ...(mine
         ? {
             stockHere: {
@@ -290,12 +310,7 @@ export async function serviceSnapshot(
             },
           }
         : {}),
-      freeByCounter: Object.fromEntries(
-        counters.rows.map((ct) => [
-          ct.id,
-          Math.floor(freeAt(ct.id, f.product_id) / (f.units_out ?? 1)),
-        ]),
-      ),
+      freeByCounter: Object.fromEntries(counters.rows.map((ct) => [ct.id, available(ct.id, f)])),
     }));
 
     const base: ServiceSnapshot = {
