@@ -49,11 +49,14 @@ export class OpContext {
   /** Heure de réception par le serveur (seule heure de confiance). */
   readonly receivedAt: string;
   /** Vrai si la saisie déclarée précède nettement la réception : les droits sont revérifiés à la réception. */
-  readonly delayed: boolean;
+  /** Rejeu sur décision humaine nommée (quarantaine) : seule l’heure de saisie compte, voir after-close. */
+  delayed: boolean;
   /** Empreinte du contenu (même calcul que contentHash du domaine) : lie un accord à l'opération exacte. */
   readonly contentHash: string;
   /** Opération arrivée après la fin de service de sa soirée (D28). */
   late = false;
+  /** D76 : régularisation nommée d'une saisie reçue après la clôture définitive de cette soirée. */
+  regularizing: string | null = null;
   /** Étape 0.12 : membre dont l'appareil a transmis l'opération lue par QR (null : envoyée par son auteur). */
   relayedBy: string | null = null;
   private roleCache: permissions.Role | null | undefined;
@@ -230,7 +233,13 @@ export class OpContext {
       'Soirée',
     );
     if (mode === 'read') return n;
-    if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée clôturée définitivement');
+    if (n.status === 'closed_final' && this.regularizing === n.id) {
+      this.late = true;
+      return n;
+    }
+    // La soirée visée accompagne le refus : la quarantaine reste rattachée à sa soirée (clôture, D76).
+    if (n.status === 'closed_final')
+      fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
     if (n.status === 'operating') return n;
     if (mode === 'followup') {
       this.late = true;

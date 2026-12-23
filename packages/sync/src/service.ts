@@ -133,9 +133,14 @@ export interface TabShareView {
   requestedByName: string;
   requestedAt: string;
   note: string | null;
-  status: 'pending' | 'accepted' | 'declined';
+  status: 'pending' | 'accepted' | 'declined' | 'withdrawn';
   decidedAt: string | null;
   declineReason: string | null;
+  /** D85 : accord consigné hors ligne par ce gérant (témoin nommé). */
+  recordedByName: string | null;
+  withdrawnAt: string | null;
+  withdrawnByName: string | null;
+  withdrawReason: string | null;
 }
 
 /** D45/D51 : déclaration par code de secours (aucun effet financier), rapprochée ou « À vérifier ». */

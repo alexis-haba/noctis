@@ -7,6 +7,7 @@ import {
   Banner,
   Button,
   Card,
+  Checkbox,
   ConfirmDialog,
   EmptyState,
   Icon,
@@ -776,6 +777,7 @@ interface ClosingView {
       expectedFg: number;
       countedFg: number;
       varianceFg: number;
+      toReview: boolean;
       by: string;
       at: string;
     } | null;
@@ -808,6 +810,18 @@ interface ClosingView {
     authorName: string | null;
     occurredAt: string;
     reasonCode: string;
+    regularizable: boolean;
+    possibleDuplicates: number;
+  }[];
+  unpaid: {
+    tabId: string;
+    number: number;
+    customerLabel: string | null;
+    holderName: string;
+    dueFg: number;
+    qualifiedFg: number;
+    remainingFg: number;
+    reason: string | null;
   }[];
   blockers: Record<string, number>;
   caps: {
@@ -832,6 +846,7 @@ const BLOCKER: Record<string, [string, string]> = {
   paymentsToConfirm: ['paiement à confirmer', 'paiements à confirmer'],
   linesOpen: ['ligne en attente ou à remettre', 'lignes en attente ou à remettre'],
   quarantineOpen: ['envoi hors ligne en quarantaine', 'envois hors ligne en quarantaine'],
+  unpaidTabs: ['facture non soldée à qualifier', 'factures non soldées à qualifier'],
 };
 const REVIEW: Record<string, string> = {
   contest: 'Contestation',
@@ -844,9 +859,67 @@ const DECISIONS = [
   { value: 'staff_follow_up', label: 'Suivi avec la personne (aucune retenue automatique)' },
 ] as const;
 type Decision = (typeof DECISIONS)[number]['value'];
+/**
+ * États d'un écart, du plus avancé au moins avancé :
+ * - arbitré : décision nommée, clos ;
+ * - régularisé : recompté, la différence est inscrite au registre, l'arbitrage reste à faire ;
+ * - contesté : contesté, sans recomptage ;
+ * - constaté : aucun examen.
+ */
+const VARIANCE_STATE = {
+  arbitrated: 'Arbitré',
+  regularized: 'Recompté · à arbitrer',
+  contested: 'Contesté',
+  observed: 'Constaté · à examiner',
+} as const;
+const varianceState = (v: Variance): keyof typeof VARIANCE_STATE =>
+  v.status === 'explained'
+    ? 'arbitrated'
+    : v.reviews.some((r) => r.action === 'recount')
+      ? 'regularized'
+      : v.reviews.some((r) => r.action === 'contest')
+        ? 'contested'
+        : 'observed';
+const stateSummary = (vs: Variance[]) => {
+  const open = vs.filter((v) => v.status === 'to_review').map(varianceState);
+  const n = (k: keyof typeof VARIANCE_STATE) => open.filter((x) => x === k).length;
+  return [
+    n('observed') ? `${String(n('observed'))} constaté(s)` : '',
+    n('contested') ? `${String(n('contested'))} contesté(s)` : '',
+    n('regularized') ? `${String(n('regularized'))} recompté(s)` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+};
+/** « counting_error : motif » → « Erreur de comptage : motif ». */
+const decisionText = (e: string) => {
+  const d = DECISIONS.find((x) => e.startsWith(`${x.value} :`));
+  return d ? `${d.label} : ${e.slice(d.value.length + 3)}` : e;
+};
 type Ask = 'end' | 'close' | 'final' | null;
 type Review = { v: Variance; action: 'contest' | 'recount' | 'arbitrate' } | null;
-type Refusal = { kind: 'line' | 'quarantine'; id: string; label: string } | null;
+/** Décision nommée et motivée : refus d'une ligne ou d'une quarantaine, régularisation (D76), impayé (D83). */
+type Refusal = {
+  kind: 'line' | 'quarantine' | 'regularize' | 'unpaid';
+  id: string;
+  label: string;
+  duplicates?: number;
+  amountFg?: number;
+} | null;
+const REFUSAL_UI = {
+  line: ['Refuser', 'x', 'Journalisé avec votre nom ; aucun stock ni argent ne bouge.'],
+  quarantine: ['Refuser', 'x', 'Journalisé avec votre nom ; aucun stock ni argent ne bouge.'],
+  regularize: [
+    'Régulariser',
+    'check',
+    'La saisie est appliquée à la soirée verrouillée ; le rapport définitif reste intact, un rapport complémentaire est produit.',
+  ],
+  unpaid: [
+    'Qualifier en impayé',
+    'alert',
+    'Le reste dû devient un impayé à suivre au nom du serveur titulaire ; aucune retenue automatique.',
+  ],
+} as const;
 const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 
 export function ClosingScreen() {
@@ -873,6 +946,7 @@ function Closing() {
   const [recount, setRecount] = useState(0);
   const [decision, setDecision] = useState<Decision>('counting_error');
   const [refusal, setRefusal] = useState<Refusal>(null);
+  const [notDup, setNotDup] = useState(false);
   const load = () =>
     s
       .call<ClosingView>('/club/closing')
@@ -910,6 +984,8 @@ function Closing() {
   const openCounters = view.counters.filter((c) => c.open);
   const pending = view.lines.reduce((a, l) => a + l.pending, 0);
   const quarantine = view.blockers['quarantineOpen'] ?? 0;
+  const toQualify = view.unpaid.filter((u) => u.dueFg > 0);
+  const toQualifyFg = toQualify.reduce((a, u) => a + u.dueFg, 0);
   // Chaque contrôle en défaut mène directement à l'écran où il se résout (D74).
   const checks: { ok: boolean; label: string; go?: [string, () => void] }[] = [
     {
@@ -967,8 +1043,10 @@ function Closing() {
       ok: k.variances === 0,
       label:
         k.variances === 0
-          ? 'Aucun écart à examiner'
-          : `${count(k.variances, 'écart', 'écarts')} à examiner (${fgText(k.variancesFg)})`,
+          ? view.variances.length
+            ? `${count(view.variances.length, 'écart arbitré', 'écarts arbitrés')} · aucun à examiner`
+            : 'Aucun écart à examiner'
+          : `${count(k.variances, 'écart', 'écarts')} à examiner (${stateSummary(view.variances)})`,
       go: ['Examiner', () => jump('closing-variances')],
     },
     {
@@ -987,22 +1065,36 @@ function Closing() {
           : `${count(quarantine, 'envoi hors ligne', 'envois hors ligne')} en quarantaine`,
       go: ['Traiter', () => jump('closing-quarantine')],
     },
+    {
+      ok: toQualify.length === 0,
+      label:
+        toQualify.length === 0
+          ? view.unpaid.length
+            ? `${count(view.unpaid.length, 'impayé qualifié', 'impayés qualifiés')} · à suivre`
+            : 'Toutes les factures soldées'
+          : `${fgText(toQualifyFg)} restant dû sur ${count(toQualify.length, 'facture', 'factures')}`,
+      go: ['Traiter', () => jump('closing-unpaid')],
+    },
   ];
   const own = current && current.open && current.holderId === me;
   const blockers = Object.entries(view.blockers).filter(([, v]) => v > 0);
   const sendRefusal = () => {
     if (!refusal) return;
     const why = note.trim();
-    void run(refusal.kind === 'line' ? 'Refus envoyé' : 'Traitement envoyé', () =>
-      refusal.kind === 'line'
+    const k = refusal.kind;
+    void run(k === 'line' ? 'Refus envoyé' : 'Traitement envoyé', () =>
+      k === 'line'
         ? svc.capture('line.decide', {
             decisions: [{ lineId: refusal.id, accept: false, reason: why }],
           })
-        : svc.capture('quarantine.resolve', {
-            operationId: refusal.id,
-            resolution: 'rejected_with_reason',
-            note: why,
-          }),
+        : k === 'unpaid'
+          ? svc.capture('tab.unpaid', { caseId: uuidv7(), tabId: refusal.id, reason: why })
+          : svc.capture('quarantine.resolve', {
+              operationId: refusal.id,
+              resolution: k === 'regularize' ? 'applied_as_exception' : 'rejected_with_reason',
+              note: why,
+              ...(k === 'regularize' && refusal.duplicates ? { notDuplicate: true } : {}),
+            }),
     ).then((ok) => {
       if (ok) setRefusal(null);
       void load();
@@ -1059,7 +1151,7 @@ function Closing() {
                     <span className="nx-orow__end">
                       {c.open ? (
                         <Badge tone="violet">Caisse ouverte</Badge>
-                      ) : c.count && c.count.varianceFg !== 0 ? (
+                      ) : c.count?.toReview ? (
                         <Badge tone="pending" icon="alert">
                           À examiner
                         </Badge>
@@ -1188,17 +1280,14 @@ function Closing() {
                       ? fgText(v.amount)
                       : `${v.amount < 0 ? '−' : '+'}${count(Math.abs(v.amount), 'unité', 'unités')}`}
                   </span>
-                  {open ? (
-                    <Badge tone="pending" icon="alert">
-                      À examiner
-                    </Badge>
-                  ) : (
-                    <Badge tone="confirmed" icon="checkCircle">
-                      Arbitré
-                    </Badge>
-                  )}
+                  <Badge
+                    tone={open ? 'pending' : 'confirmed'}
+                    icon={open ? 'alert' : 'checkCircle'}
+                  >
+                    {VARIANCE_STATE[varianceState(v)]}
+                  </Badge>
                 </div>
-                {v.explanation && <p className="nx-subtle">{v.explanation}</p>}
+                {v.explanation && <p className="nx-subtle">{decisionText(v.explanation)}</p>}
                 {v.reviews.length > 0 && (
                   <ul className="nx-hjournal">
                     {v.reviews.map((r) => (
@@ -1305,8 +1394,26 @@ function Closing() {
                         </span>
                       </span>
                       <Badge tone="pending" icon="alert">
-                        Quarantaine
+                        {q.possibleDuplicates > 0 ? 'Doublon possible' : 'Quarantaine'}
                       </Badge>
+                      {view.caps.consolidate && q.regularizable && (
+                        <Button
+                          variant="secondary"
+                          icon="check"
+                          onClick={() => {
+                            setNote('');
+                            setNotDup(false);
+                            setRefusal({
+                              kind: 'regularize',
+                              id: q.operationId,
+                              label: OP_TITLE[q.type] ?? q.type,
+                              duplicates: q.possibleDuplicates,
+                            });
+                          }}
+                        >
+                          Régulariser
+                        </Button>
+                      )}
                       {view.caps.consolidate && (
                         <Button
                           variant="secondary"
@@ -1331,6 +1438,76 @@ function Closing() {
             <p className="nx-subtle">
               Rien n’est supprimé : la saisie reste au journal avec son auteur, le refus est nommé
               et motivé.
+            </p>
+          </div>
+        </Card>
+      )}
+      {view.unpaid.length > 0 && night.status !== 'operating' && (
+        <Card title="Factures non soldées">
+          <div className="nx-stack">
+            <ul className="nx-list" id="closing-unpaid" data-closing-unpaid>
+              {view.unpaid.map((u) => (
+                <li key={u.tabId} className="nx-variance">
+                  <div className="nx-variance__head">
+                    <span>
+                      <span className="nx-orow__title">
+                        Facture n°{u.number}
+                        {u.customerLabel ? ` · ${u.customerLabel}` : ''}
+                      </span>
+                      <span className="nx-orow__sub" style={{ display: 'block' }}>
+                        {plainName(u.holderName)} · titulaire
+                        {u.dueFg > 0 ? ` · reste dû ${fgText(u.dueFg)}` : ''}
+                        {u.qualifiedFg > 0 ? ` · impayé qualifié ${fgText(u.qualifiedFg)}` : ''}
+                      </span>
+                      {u.reason && (
+                        <span className="nx-orow__sub" style={{ display: 'block' }}>
+                          Motif : {u.reason}
+                        </span>
+                      )}
+                    </span>
+                    <Badge
+                      tone={u.dueFg > 0 ? 'pending' : u.remainingFg > 0 ? 'violet' : 'confirmed'}
+                      icon={u.dueFg > 0 ? 'alert' : 'check'}
+                    >
+                      {u.dueFg > 0
+                        ? 'À encaisser ou qualifier'
+                        : u.remainingFg > 0
+                          ? 'Impayé à suivre'
+                          : 'Impayé recouvré'}
+                    </Badge>
+                    {u.dueFg > 0 && (
+                      <Button
+                        variant="secondary"
+                        icon="receipt"
+                        onClick={() => go(`/facture?id=${u.tabId}`)}
+                      >
+                        Encaisser
+                      </Button>
+                    )}
+                    {u.dueFg > 0 && view.caps.consolidate && (
+                      <Button
+                        variant="secondary"
+                        icon="alert"
+                        onClick={() => {
+                          setNote('');
+                          setRefusal({
+                            kind: 'unpaid',
+                            id: u.tabId,
+                            label: `Facture n°${String(u.number)} · ${fgText(u.dueFg)}`,
+                            amountFg: u.dueFg,
+                          });
+                        }}
+                      >
+                        Qualifier en impayé
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="nx-subtle">
+              La clôture définitive attend que chaque reste dû soit encaissé ou qualifié. Un impayé
+              reste au registre, au nom du serveur titulaire, sans retenue automatique.
             </p>
           </div>
         </Card>
@@ -1454,20 +1631,38 @@ function Closing() {
       </ConfirmDialog>
       <ConfirmDialog
         open={refusal !== null}
-        icon="x"
-        title={`Refuser · ${refusal?.label ?? ''}`}
-        confirmLabel="Refuser"
-        confirmDisabled={note.trim().length < 3}
+        icon={REFUSAL_UI[refusal?.kind ?? 'line'][1]}
+        title={`${REFUSAL_UI[refusal?.kind ?? 'line'][0]} · ${refusal?.label ?? ''}`}
+        confirmLabel={REFUSAL_UI[refusal?.kind ?? 'line'][0]}
+        confirmDisabled={
+          note.trim().length < 3 ||
+          (refusal?.kind === 'regularize' && !!refusal.duplicates && !notDup)
+        }
         busy={busy}
         onCancel={() => setRefusal(null)}
         onConfirm={sendRefusal}
       >
-        <TextField
-          label="Motif"
-          value={note}
-          onValue={setNote}
-          hint="Journalisé avec votre nom ; aucun stock ni argent ne bouge."
-        />
+        <div className="nx-stack">
+          {refusal?.kind === 'regularize' && !!refusal.duplicates && (
+            <Banner tone="pending" title="Doublon possible">
+              {count(refusal.duplicates, 'saisie déjà appliquée', 'saisies déjà appliquées')} du
+              même auteur, au même contenu. Vérifiez avant de régulariser.
+            </Banner>
+          )}
+          <TextField
+            label="Motif"
+            value={note}
+            onValue={setNote}
+            hint={REFUSAL_UI[refusal?.kind ?? 'line'][2]}
+          />
+          {refusal?.kind === 'regularize' && !!refusal.duplicates && (
+            <Checkbox
+              checked={notDup}
+              onChange={setNotDup}
+              label="J’ai vérifié : ce n’est pas un doublon"
+            />
+          )}
+        </div>
       </ConfirmDialog>
       <ConfirmDialog
         open={review !== null}

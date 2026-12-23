@@ -54,6 +54,7 @@ import { KNOWN_PROVIDERS, Messaging } from './messaging.ts';
 import { RecoveryService } from './recovery.ts';
 import { serviceSnapshot, serviceStamp } from './service.reads.ts';
 import { closingView } from './closing.reads.ts';
+import { contributionsView } from './contributions.reads.ts';
 import { nextWake } from './wake.ts';
 import {
   auditClub,
@@ -618,6 +619,20 @@ export class ClubController {
   async closing(@Auth() auth: AuthContext) {
     const ctx = await this.clubs.context(auth);
     return closingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+  }
+
+  /** S67 (Lot 2) : contributions individuelles de la soirée (dernière, ou ?nightId=). */
+  @Get('contributions')
+  async contributions(@Auth() auth: AuthContext, @Query('nightId') nightId?: string) {
+    const id = nightId === undefined ? undefined : uuid.safeParse(nightId);
+    if (id && !id.success) throw notFound();
+    const ctx = await this.clubs.context(auth);
+    return contributionsView(
+      this.clubs.pool,
+      ctx,
+      new Date(this.clubs.now()).toISOString(),
+      id?.data,
+    );
   }
 
   @Get('service/wait')

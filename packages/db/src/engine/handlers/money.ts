@@ -184,7 +184,8 @@ export async function paymentConfirm(
     'Paiement',
   );
   const n = await ctx.night(pay.night_id, { mode: 'read' });
-  if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée clôturée définitivement');
+  if (n.status === 'closed_final' && ctx.regularizing !== n.id)
+    fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
   if (pay.status !== 'declared') fail('ALREADY_DONE', `Paiement déjà ${pay.status}`);
   const shift = await ctx.heldShift(n.id);
   await ctx.require('s14.confirmer_un_depot_en_caisse', {
@@ -238,7 +239,8 @@ export async function moneyTransferDeclare(
   p: Payload<'money.transfer.declare'>,
 ): Promise<HandlerResult> {
   const n = await ctx.night(p.nightId, { mode: 'read' });
-  if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée clôturée définitivement');
+  if (n.status === 'closed_final' && ctx.regularizing !== n.id)
+    fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
   let from: string;
   let to: string;
   if (p.kind === 'cash_handover') {
@@ -337,7 +339,8 @@ export async function moneyTransferConfirm(
     'Transfert',
   );
   const n = await ctx.night(t.night_id, { mode: 'read' });
-  if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée clôturée définitivement');
+  if (n.status === 'closed_final' && ctx.regularizing !== n.id)
+    fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
   if (t.status !== 'declared') fail('ALREADY_DONE', 'Transfert déjà confirmé');
   if (t.declared_by === ctx.actor)
     fail('SAME_PERSON', "L'émetteur ne confirme pas sa propre remise");
@@ -510,7 +513,8 @@ export async function expenseRecord(
   }
   if (p.nightId) {
     const n = await ctx.night(p.nightId, { mode: 'read' });
-    if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée clôturée définitivement');
+    if (n.status === 'closed_final' && ctx.regularizing !== n.id)
+      fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
   }
   await ctx.require('s24.saisir_une_depense', {
     assigned,

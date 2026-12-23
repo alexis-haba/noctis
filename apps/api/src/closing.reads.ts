@@ -2,7 +2,8 @@
 // après la fin du service (la vue de service ne porte que la soirée en exploitation) : comptoirs, comptages
 // de caisse (attendu, compté, écart), contrôles et exceptions. Lecture seule ; les écritures passent par
 // night.end_service, shift.close et night.close_provisional (applyOperation).
-import { decideFor, roleAt, withClub } from '@noctis/db';
+import { decideFor, roleAt, duplicatesIn, unqualifiedDueOf, withClub } from '@noctis/db';
+import { REGULARIZABLE_TYPES, type OperationType } from '@noctis/domain';
 import type pg from 'pg';
 import type { ClubContext } from './club.service.ts';
 import { ApiError } from './errors.ts';
@@ -20,6 +21,8 @@ export interface ClosingView {
       expectedFg: number;
       countedFg: number;
       varianceFg: number;
+      /** L'écart de ce comptage reste à examiner (non arbitré). */
+      toReview: boolean;
       by: string;
       at: string;
     } | null;
@@ -72,6 +75,22 @@ export interface ClosingView {
     authorName: string | null;
     occurredAt: string;
     reasonCode: string;
+    /** Saisie légitime reçue après la clôture définitive : régularisable (rapport complémentaire, D76). */
+    regularizable: boolean;
+    /** Saisies déjà appliquées de même auteur et de même contenu : doublon possible à écarter ou confirmer. */
+    possibleDuplicates: number;
+  }[];
+  /** Reste dû des factures (D83) : à encaisser ou à qualifier avant la définitive ; impayés déjà qualifiés, à suivre. */
+  unpaid: {
+    tabId: string;
+    number: number;
+    customerLabel: string | null;
+    holderName: string;
+    dueFg: number;
+    qualifiedFg: number;
+    /** Reste dû réel : 0 quand un impayé qualifié a été recouvré depuis (régularisation). */
+    remainingFg: number;
+    reason: string | null;
   }[];
   /** Clôture définitive : blocages restants (aucun ne se lève sans action tracée). */
   blockers: Record<string, number>;
@@ -131,6 +150,7 @@ export async function closingView(
         lines: [],
         orphanLines: [],
         quarantine: [],
+        unpaid: [],
         blockers: {},
         caps: {
           endService: false,
@@ -152,10 +172,13 @@ export async function closingView(
       counted_fg: string | null;
       counted_by: string | null;
       counted_at: Date | null;
+      to_review: boolean;
     }>(
       `SELECT ct.id, ct.name, s.id AS shift_id, s.holder_member_id AS holder_id, m.display_name AS holder_name,
               s.closed_at IS NOT NULL AS closed, cc.expected_fg, cc.counted_fg, cb.display_name AS counted_by,
-              cc.counted_at
+              cc.counted_at,
+              EXISTS (SELECT 1 FROM club.cash_variance v WHERE v.club_id = cc.club_id AND v.source = 'count'
+                         AND v.source_id = cc.id AND v.status = 'to_review') AS to_review
          FROM club.counter ct
          LEFT JOIN LATERAL (SELECT * FROM club.shift x WHERE x.club_id = ct.club_id AND x.counter_id = ct.id
                               AND x.night_id = $2 ORDER BY x.opened_at DESC LIMIT 1) s ON true
@@ -184,8 +207,9 @@ export async function closingView(
            (SELECT count(*) FROM club.money_transfer WHERE club_id = $1 AND night_id = $2 AND status = 'declared') AS "transfersInTransit",
            (SELECT count(*) FROM club.stock_transfer WHERE club_id = $1 AND night_id = $2 AND status = 'sent') AS "stockInTransit",
            (SELECT count(*) FROM club.payment WHERE club_id = $1 AND night_id = $2 AND status = 'declared') AS "paymentsToConfirm",
-           (SELECT count(*) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2) AS variances,
-           (SELECT coalesce(sum(amount_fg), 0) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2) AS "variancesFg",
+           (SELECT count(*) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2 AND status = 'to_review')
+             + (SELECT count(*) FROM club.stock_variance WHERE club_id = $1 AND night_id = $2 AND status = 'to_review') AS variances,
+           (SELECT coalesce(sum(amount_fg), 0) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2 AND status = 'to_review') AS "variancesFg",
            (SELECT count(*) FROM late) AS "lateCash",
            (SELECT coalesce(sum(balance), 0) FROM late) AS "lateCashFg"`,
         [clubId, night.id],
@@ -194,6 +218,37 @@ export async function closingView(
     const scope = { clubId, memberId: ctx.memberId, at, nightId: night.id };
     const can = async (key: string) => (await decideFor(c, scope, key, {})).allowed;
     const lock = await can('s41.consolider_et_verrouiller_la_soiree');
+    // Reste dû non qualifié (calcul du moteur) et impayés déjà qualifiés : un seul tableau, par facture.
+    const due = await unqualifiedDueOf(c, clubId, night.id);
+    const cases = (
+      await c.query<{ tab_id: string; s: number; reason: string }>(
+        `SELECT tab_id, sum(amount_fg)::bigint AS s, string_agg(reason, ' · ' ORDER BY declared_at) AS reason
+           FROM club.unpaid_case WHERE club_id = $1 AND night_id = $2 GROUP BY tab_id`,
+        [clubId, night.id],
+      )
+    ).rows;
+    const tabIds = [...new Set([...due.map((d) => d.tabId), ...cases.map((k) => k.tab_id)])];
+    const tabs = (
+      await c.query<{ id: string; number: number; customer_label: string | null; holder: string }>(
+        `SELECT t.id, t.number, t.customer_label, m.display_name AS holder
+           FROM club.tab t JOIN club.member m ON m.club_id = t.club_id AND m.id = t.holder_member_id
+          WHERE t.club_id = $1 AND t.id = ANY($2::uuid[]) ORDER BY t.number`,
+        [clubId, tabIds],
+      )
+    ).rows;
+    const unpaid = tabs.map((t) => {
+      const k = cases.find((x) => x.tab_id === t.id);
+      return {
+        tabId: t.id,
+        number: t.number,
+        customerLabel: t.customer_label,
+        holderName: t.holder,
+        dueFg: due.find((d) => d.tabId === t.id)?.dueFg ?? 0,
+        remainingFg: due.find((d) => d.tabId === t.id)?.remainingFg ?? 0,
+        qualifiedFg: n(k?.s ?? 0),
+        reason: k?.reason ?? null,
+      };
+    });
     return {
       night: {
         id: night.id,
@@ -215,6 +270,7 @@ export async function closingView(
                 expectedFg: n(r.expected_fg),
                 countedFg: n(r.counted_fg),
                 varianceFg: n(r.counted_fg) - n(r.expected_fg),
+                toReview: r.to_review,
                 by: r.counted_by ?? '',
                 at: r.counted_at.toISOString(),
               },
@@ -306,29 +362,50 @@ export async function closingView(
         counterName: r.counter,
         qty: n(r.qty),
       })),
-      quarantine: (
-        await c.query<{
-          id: string;
-          type: string;
-          author: string | null;
-          occurred_at: Date;
-          reason_code: string;
-        }>(
-          `SELECT o.id, o.type, m.display_name AS author, o.occurred_at, q.reason_code
+      quarantine: await Promise.all(
+        (
+          await c.query<{
+            id: string;
+            type: string;
+            author: string | null;
+            occurred_at: Date;
+            reason_code: string;
+            member_id: string | null;
+            payload: unknown;
+          }>(
+            `SELECT o.id, o.type, m.display_name AS author, o.occurred_at, q.reason_code, o.member_id, o.payload
              FROM club.quarantine_item q
              JOIN club.operation o ON o.club_id = q.club_id AND o.id = q.operation_id
              LEFT JOIN club.member m ON m.club_id = o.club_id AND m.id = o.member_id
             WHERE q.club_id = $1 AND o.night_id = $2 AND q.status = 'open'
             ORDER BY o.occurred_at`,
-          [clubId, night.id],
-        )
-      ).rows.map((r) => ({
-        operationId: r.id,
-        type: r.type,
-        authorName: r.author,
-        occurredAt: r.occurred_at.toISOString(),
-        reasonCode: r.reason_code,
-      })),
+            [clubId, night.id],
+          )
+        ).rows.map(async (r) => ({
+          operationId: r.id,
+          type: r.type,
+          authorName: r.author,
+          occurredAt: r.occurred_at.toISOString(),
+          reasonCode: r.reason_code,
+          regularizable:
+            r.reason_code === 'PERIOD_CLOSED' &&
+            night.status === 'closed_final' &&
+            r.member_id !== null &&
+            REGULARIZABLE_TYPES.includes(r.type as OperationType),
+          possibleDuplicates: r.member_id
+            ? (
+                await duplicatesIn(c, clubId, {
+                  id: r.id,
+                  type: r.type,
+                  member_id: r.member_id,
+                  night_id: night.id,
+                  payload: r.payload,
+                })
+              ).length
+            : 0,
+        })),
+      ),
+      unpaid,
       blockers: Object.fromEntries(
         Object.entries(
           (
@@ -344,7 +421,9 @@ export async function closingView(
               [clubId, night.id],
             )
           ).rows[0] ?? {},
-        ).map(([key, v]) => [key, n(v)]),
+        )
+          .map(([key, v]): [string, number] => [key, n(v)])
+          .concat([['unpaidTabs', unpaid.filter((u) => u.dueFg > 0).length] as [string, number]]),
       ),
       caps: {
         endService: night.status === 'operating' && lock,

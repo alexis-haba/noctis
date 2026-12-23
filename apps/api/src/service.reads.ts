@@ -487,14 +487,21 @@ export async function serviceSnapshot(
       requested_by_name: string;
       requested_at: Date;
       note: string | null;
-      status: 'pending' | 'accepted' | 'declined';
+      status: 'pending' | 'accepted' | 'declined' | 'withdrawn';
       decided_at: Date | null;
       decline_reason: string | null;
+      recorded_by_name: string | null;
+      withdrawn_at: Date | null;
+      withdrawn_by_name: string | null;
+      withdraw_reason: string | null;
     }>(
       `SELECT s.id, s.tab_id, t.number AS tab_number, t.holder_member_id AS holder_id, h.display_name AS holder_name,
               s.requested_by, r.display_name AS requested_by_name, s.requested_at, s.note, s.status, s.decided_at,
-              s.decline_reason
+              s.decline_reason, rb.display_name AS recorded_by_name, s.withdrawn_at,
+              wb.display_name AS withdrawn_by_name, s.withdraw_reason
          FROM club.tab_share s
+         LEFT JOIN club.member rb ON rb.club_id = s.club_id AND rb.id = s.recorded_by
+         LEFT JOIN club.member wb ON wb.club_id = s.club_id AND wb.id = s.withdrawn_by
          JOIN club.tab t ON t.club_id = s.club_id AND t.id = s.tab_id
          JOIN club.member h ON h.club_id = t.club_id AND h.id = t.holder_member_id
          JOIN club.member r ON r.club_id = s.club_id AND r.id = s.requested_by
@@ -516,6 +523,10 @@ export async function serviceSnapshot(
         status: x.status,
         decidedAt: iso(x.decided_at),
         declineReason: x.decline_reason,
+        recordedByName: x.recorded_by_name,
+        withdrawnAt: iso(x.withdrawn_at),
+        withdrawnByName: x.withdrawn_by_name,
+        withdrawReason: x.withdraw_reason,
       }));
     const sharedWithMe = new Set(
       shares.rows

@@ -180,7 +180,8 @@ export async function missionAssign(
     const nightId =
       p.nightId ?? fail('VALIDATION', 'Mission limitée à une soirée : soirée requise');
     const n = await ctx.night(nightId, { mode: 'read' });
-    if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée déjà clôturée');
+    if (n.status === 'closed_final')
+      fail('PERIOD_CLOSED', 'Soirée déjà clôturée', { nightId: n.id });
   }
   if (p.kind === 'replacement' && !p.replacesMemberId)
     fail('VALIDATION', 'Personne remplacée requise');

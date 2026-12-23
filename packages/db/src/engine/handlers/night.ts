@@ -8,6 +8,7 @@ import {
 } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
+import { unqualifiedDue } from './after-close.ts';
 import { expireRescue } from './rescue.ts';
 import type { HandlerResult } from './types.ts';
 
@@ -236,12 +237,13 @@ export async function closingFigures(
   };
 }
 
-async function writeReport(
+export async function writeReport(
   ctx: OpContext,
   nightId: string,
-  kind: 'provisional' | 'final',
+  kind: 'provisional' | 'final' | 'supplementary',
+  extra: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> {
-  const figures = await closingFigures(ctx, nightId);
+  const figures = { ...(await closingFigures(ctx, nightId)), ...extra };
   const exc = await ctx.one<{ by: string | null; reason: string | null }>(
     'SELECT exceptional_close_by AS by, exceptional_close_reason AS reason FROM club.night WHERE club_id = $1 AND id = $2',
     [ctx.clubId, nightId],
@@ -270,7 +272,8 @@ export async function nightCloseProvisional(
   await requireClosing(ctx, n.id, p.exceptionalReason);
   if (n.status === 'operating')
     fail('LINE_STATE', 'Terminer le service avant la clôture provisoire');
-  if (n.status === 'closed_final') fail('PERIOD_CLOSED', 'Soirée déjà clôturée définitivement');
+  if (n.status === 'closed_final')
+    fail('PERIOD_CLOSED', 'Soirée déjà clôturée définitivement', { nightId: n.id });
   if (n.status === 'service_ended') {
     await ctx.c.query(
       `UPDATE club.night SET status = 'closed_provisional', closed_provisional_at = $3, closed_provisional_by = $4
@@ -302,6 +305,8 @@ export async function nightCloseFinal(
     [ctx.clubId, n.id],
     'Contrôles',
   );
+  // D83 : aucun reste dû sans qualification (payé, crédit client autorisé ou impayé à suivre).
+  blockers['unpaid_tabs'] = (await unqualifiedDue(ctx, n.id)).length;
   if (Object.values(blockers).some((v) => v > 0))
     fail('CLOSING_BLOCKED', 'Clôture définitive bloquée', blockers);
   const report = await writeReport(ctx, n.id, 'final');
@@ -619,44 +624,4 @@ export async function shiftHandover(
       transferId,
     },
   };
-}
-
-/**
- * Clôture : refus motivé d'une saisie hors ligne mise en quarantaine, par qui consolide la soirée. L'opération
- * reçue reste au journal avec son auteur ; rien n'est supprimé (D21) ; l'élément résolu devient immuable.
- */
-export async function quarantineResolve(
-  ctx: OpContext,
-  p: Payload<'quarantine.resolve'>,
-): Promise<HandlerResult> {
-  const q =
-    (
-      await ctx.q<{ id: string; status: string; night_id: string | null }>(
-        `SELECT q.id, q.status, o.night_id FROM club.quarantine_item q
-           JOIN club.operation o ON o.club_id = q.club_id AND o.id = q.operation_id
-          WHERE q.club_id = $1 AND q.operation_id = $2 FOR UPDATE OF q`,
-        [ctx.clubId, p.operationId],
-      )
-    )[0] ?? fail('NOT_FOUND', 'Saisie en quarantaine introuvable');
-  if (q.status !== 'open') fail('ALREADY_DONE', 'Saisie déjà traitée');
-  if (q.night_id)
-    await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: q.night_id });
-  else {
-    const role = await ctx.role();
-    if (role !== 'owner' && role !== 'partner' && role !== 'head_manager')
-      fail('RIGHT_DENIED', 'Réservé au gérant principal et au patron');
-  }
-  await ctx.c.query(
-    `UPDATE club.quarantine_item SET status = 'resolved', resolution = $3, resolved_by = $4, resolved_at = $5, note = $6
-      WHERE club_id = $1 AND id = $2`,
-    [ctx.clubId, q.id, p.resolution, ctx.actor, ctx.at, p.note],
-  );
-  await ctx.audit(
-    'quarantine.resolve',
-    'quarantine_item',
-    q.id,
-    { resolution: p.resolution },
-    p.note,
-  );
-  return { nightId: q.night_id, result: { operationId: p.operationId, resolution: p.resolution } };
 }

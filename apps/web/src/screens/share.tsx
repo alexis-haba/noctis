@@ -12,6 +12,7 @@ import {
   ConfirmDialog,
   ListItem,
   Icon,
+  SelectField,
   TextField,
   useToast,
 } from '@noctis/ui';
@@ -234,25 +235,142 @@ export function ShareRequests({ tabId, className }: { tabId?: string; className?
 }
 
 /** Traçabilité : qui a demandé, qui a répondu, quand. */
+const MANAGER_ROLES = new Set(['head_manager', 'manager']);
+
+/**
+ * Historique du partage de la facture (accords, refus, retraits) et, D85 : consignation par un gérant de l'accord
+ * donné devant lui (réseau coupé), retrait motivé par le titulaire, le demandeur ou un gérant.
+ */
 export function ShareLog({ tabId }: { tabId: string }) {
-  const snap = useService().snap as ServiceSnapshot;
+  const svc = useService();
+  const toast = useToast();
+  const snap = svc.snap as ServiceSnapshot;
+  const me = snap.me.memberId;
+  const manager = MANAGER_ROLES.has(snap.me.role ?? '');
+  const tab = snap.tabs.find((t) => t.id === tabId);
   const rows = snap.tabShares.filter((s) => s.tabId === tabId && s.status !== 'pending');
-  if (rows.length === 0) return null;
+  const [ask, setAsk] = useState<'record' | { withdraw: TabShareView } | null>(null);
+  const [note, setNote] = useState('');
+  const [who, setWho] = useState('');
+  const [busy, setBusy] = useState(false);
+  const colleagues = snap.staff.filter(
+    (m) =>
+      m.role === 'waiter' &&
+      m.memberId !== tab?.holderId &&
+      !rows.some((r) => r.requestedBy === m.memberId && r.status === 'accepted'),
+  );
+  const canRecord = manager && tab?.status === 'open' && colleagues.length > 0;
+  if (rows.length === 0 && !canRecord) return null;
+  async function send() {
+    if (!ask) return;
+    setBusy(true);
+    try {
+      if (ask === 'record')
+        await svc.capture('tab.share_record', {
+          shareId: uuidv7(),
+          tabId,
+          requestedBy: who,
+          note: note.trim(),
+        });
+      else
+        await svc.capture('tab.share_withdraw', {
+          shareId: ask.withdraw.id,
+          reason: note.trim(),
+        });
+      toast(
+        'pending',
+        ask === 'record' ? 'Accord consigné · en attente du serveur' : 'Retrait enregistré',
+      );
+      setAsk(null);
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : 'Saisie impossible');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Card title="Partage de la facture">
-      <ul className="nx-stack nx-stack--sm" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {rows.map((s) => (
-          <li key={s.id} className="nx-row nx-row--between" style={{ gap: 12 }}>
-            <span>
-              {plainName(s.requestedByName)} ·{' '}
-              {s.status === 'accepted'
-                ? `accord de ${plainName(s.holderName)}`
-                : `refus de ${plainName(s.holderName)} : ${s.declineReason ?? ''}`}
-            </span>
-            <span className="nx-num">{s.decidedAt ? timeText(s.decidedAt) : ''}</span>
-          </li>
-        ))}
-      </ul>
+      <div className="nx-stack nx-stack--sm" data-share-log>
+        <ul className="nx-stack nx-stack--sm" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {rows.map((s) => (
+            <li key={s.id} className="nx-row nx-row--between" style={{ gap: 12 }}>
+              <span>
+                {plainName(s.requestedByName)} ·{' '}
+                {s.status === 'accepted' || s.status === 'withdrawn'
+                  ? `accord de ${plainName(s.holderName)}${s.recordedByName ? `, consigné par ${plainName(s.recordedByName)}` : ''}`
+                  : `refus de ${plainName(s.holderName)} : ${s.declineReason ?? ''}`}
+                {s.status === 'withdrawn' && (
+                  <span className="nx-subtle" style={{ display: 'block' }}>
+                    Retiré par {plainName(s.withdrawnByName ?? '—')}
+                    {s.withdrawnAt ? ` à ${timeText(s.withdrawnAt)}` : ''} :{' '}
+                    {s.withdrawReason ?? ''}
+                  </span>
+                )}
+              </span>
+              <span className="nx-row" style={{ gap: 8 }}>
+                <span className="nx-num">{s.decidedAt ? timeText(s.decidedAt) : ''}</span>
+                {s.status === 'accepted' &&
+                  (manager || s.holderId === me || s.requestedBy === me) && (
+                    <Button
+                      variant="secondary"
+                      icon="x"
+                      onClick={() => {
+                        setNote('');
+                        setAsk({ withdraw: s });
+                      }}
+                    >
+                      Retirer l’accord
+                    </Button>
+                  )}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {canRecord && (
+          <Button
+            variant="secondary"
+            icon="users"
+            onClick={() => {
+              setNote('');
+              setWho(colleagues[0]?.memberId ?? '');
+              setAsk('record');
+            }}
+          >
+            Consigner l’accord des deux serveurs
+          </Button>
+        )}
+      </div>
+      <ConfirmDialog
+        open={ask !== null}
+        icon={ask === 'record' ? 'users' : 'x'}
+        title={ask === 'record' ? 'Consigner un accord' : 'Retirer l’accord'}
+        confirmLabel={ask === 'record' ? 'Consigner' : 'Retirer'}
+        confirmDisabled={note.trim().length < 3 || (ask === 'record' && !who)}
+        busy={busy}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => void send()}
+      >
+        <div className="nx-stack">
+          {ask === 'record' && (
+            <SelectField
+              label={`Serveur autorisé par ${plainName(tab?.holderName ?? '')}`}
+              value={who}
+              onChange={setWho}
+              options={colleagues.map((m) => ({ value: m.memberId, label: plainName(m.name) }))}
+            />
+          )}
+          <TextField
+            label="Motif"
+            value={note}
+            onValue={setNote}
+            hint={
+              ask === 'record'
+                ? 'Les deux serveurs ont donné leur accord devant vous ; vous en êtes le témoin nommé.'
+                : 'Ce qui a été saisi avant le retrait reste valable ; la suite est refusée.'
+            }
+          />
+        </div>
+      </ConfirmDialog>
     </Card>
   );
 }

@@ -46,7 +46,6 @@ import {
 } from './handlers/money.ts';
 import {
   nightCloseFinal,
-  quarantineResolve,
   nightCloseProvisional,
   nightEndService,
   nightOpen,
@@ -66,7 +65,12 @@ import {
 import { priceSet, txReverse } from './handlers/admin.ts';
 import { memoCreate } from './handlers/memo.ts';
 import { reconcileRescue, rescueDeclare } from './handlers/rescue.ts';
-import { tabShareDecide, tabShareRequest } from './handlers/share.ts';
+import {
+  tabShareDecide,
+  tabShareRecord,
+  tabShareWithdraw,
+  tabShareRequest,
+} from './handlers/share.ts';
 import {
   areaSave,
   counterSave,
@@ -97,6 +101,8 @@ import type { HandlerResult } from './handlers/types.ts';
 
 type Handler = (ctx: OpContext, payload: never) => Promise<HandlerResult>;
 
+import { quarantineResolve, tabUnpaid } from './handlers/after-close.ts';
+
 const HANDLERS: Record<OperationType, Handler> = {
   'night.open': nightOpen,
   'night.planned_end': nightPlannedEnd,
@@ -108,7 +114,8 @@ const HANDLERS: Record<OperationType, Handler> = {
   'shift.close': shiftClose,
   'shift.handover': shiftHandover,
   'variance.review': varianceReview,
-  'quarantine.resolve': quarantineResolve,
+  'quarantine.resolve': (ctx, p) => quarantineResolve(ctx, p, HANDLERS),
+  'tab.unpaid': tabUnpaid,
   'club.storeroom_mode': clubStoreroomMode,
   'stock.receive': stockReceive,
   'stock.transfer.send': stockTransferSend,
@@ -123,6 +130,8 @@ const HANDLERS: Record<OperationType, Handler> = {
   'line.cancel_decline': lineCancelDecline,
   'tab.share_request': tabShareRequest,
   'tab.share_decide': tabShareDecide,
+  'tab.share_record': tabShareRecord,
+  'tab.share_withdraw': tabShareWithdraw,
   'rescue.declare': rescueDeclare,
   'area.save': areaSave,
   'table.save': tableSave,
@@ -343,7 +352,11 @@ export async function applyOperation(
       errorCode = err.code;
       result = { message: err.message, ...(err.detail ?? {}) };
       status = env.capturedOffline && !NEVER_QUARANTINE.has(err.code) ? 'quarantined' : 'rejected';
-      nightId = (env.payload as { nightId?: string } | null)?.nightId ?? null;
+      nightId =
+        (env.payload as { nightId?: string } | null)?.nightId ??
+        (err.code === 'PERIOD_CLOSED' && typeof err.detail?.['nightId'] === 'string'
+          ? err.detail['nightId']
+          : null);
       if (nightId) {
         const exists = await c.query('SELECT 1 FROM club.night WHERE club_id = $1 AND id = $2', [
           env.clubId,

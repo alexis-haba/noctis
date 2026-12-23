@@ -11,7 +11,7 @@ const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'docs/tests/lot2/rapprochement'));
 mkdirSync(OUT, { recursive: true });
 const db = createPool(adminUrl('dev'), 1);
-const fgText = (n: number) => `${new Intl.NumberFormat('fr-FR').format(n)} FG`;
+const fgText = (n: number) => `${new Intl.NumberFormat('fr-FR').format(n === 0 ? 0 : n)} FG`; // jamais « -0 »
 const num = (x: unknown) => Number(x ?? 0);
 
 interface Check {

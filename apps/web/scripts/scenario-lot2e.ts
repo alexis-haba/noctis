@@ -412,6 +412,51 @@ try {
     }),
   );
 
+  // ---------------------------------------------------------------- S66 (D85) : accord consigné, puis retiré
+  await nav(g, `/facture?id=${tabP}`);
+  await g.getByRole('button', { name: 'Consigner l’accord des deux serveurs' }).click();
+  await dialog(g).getByLabel('Motif').fill('Réseau coupé : accord des deux serveurs devant moi');
+  await shot(
+    g,
+    'S66-01-consigner-accord',
+    'S66 · Le gérant consigne l’accord des deux serveurs',
+    false,
+  );
+  await dialog(g).getByRole('button', { name: 'Consigner' }).click();
+  const rec = await until(
+    () =>
+      one<{ id: string; recorded_by: string | null }>(
+        "SELECT id, recorded_by FROM club.tab_share WHERE club_id = $1 AND tab_id = $2 AND status = 'accepted'",
+        [fx.id, tabP],
+      ),
+    (r) => r?.recorded_by === fx.headManager,
+  );
+  check(
+    rec?.recorded_by === fx.headManager,
+    'S66 · Accord consigné, le gérant en est le témoin nommé',
+  );
+  await nav(g, '/accueil');
+  await nav(g, `/facture?id=${tabP}`);
+  await g.getByRole('button', { name: 'Retirer l’accord' }).first().click();
+  await dialog(g).getByLabel('Motif').fill('Le groupe s’est séparé');
+  await dialog(g).getByRole('button', { name: 'Retirer' }).click();
+  const wd = await until(
+    () =>
+      one<{ s: string }>('SELECT status AS s FROM club.tab_share WHERE club_id = $1 AND id = $2', [
+        fx.id,
+        rec?.id ?? '',
+      ]),
+    (r) => r?.s === 'withdrawn',
+  );
+  check(
+    wd?.s === 'withdrawn',
+    'S66 · Accord retiré avec motif ; les saisies antérieures restent valables',
+  );
+  await nav(g, '/accueil');
+  await nav(g, `/facture?id=${tabP}`);
+  await g.locator('[data-share-log]').getByText('Retiré par').first().waitFor({ timeout: T });
+  await shot(g, 'S66-02-accord-retire', 'S66 · Historique : accord consigné puis retiré', false);
+
   // Le gérant principal passe au grand écran (une session par compte : le téléphone est remplacé).
   await k.signIn(gp, k.acc('horizonGerant'));
 
@@ -674,8 +719,50 @@ try {
     }),
   );
   await must(gpDev.op('night.close_provisional', { nightId }));
+  // D83 : aucun reste dû sans suite. Chaque facture non soldée est encaissée ou qualifiée en impayé, nommément.
   await nav(gp, '/accueil');
   await nav(gp, '/cloture');
+  await gp.locator('[data-closing-unpaid]').waitFor({ timeout: T });
+  await gp.locator('[data-closing-unpaid]').scrollIntoViewIfNeeded();
+  await shot(
+    gp,
+    'C-04a-factures-non-soldees',
+    'Factures non soldées : encaisser ou qualifier avant la définitive',
+    false,
+  );
+  for (let i = 0; i < 6; i++) {
+    const btn = gp.getByRole('button', { name: 'Qualifier en impayé' }).first();
+    if ((await btn.count()) === 0) break;
+    await btn.click();
+    await dialog(gp).getByLabel('Motif').fill('Client parti sans régler, suivi par son serveur');
+    if (i === 0)
+      await shot(gp, 'C-04b-qualifier-impaye', 'Impayé qualifié : motif et responsable', false);
+    await dialog(gp).getByRole('button', { name: 'Qualifier en impayé' }).click();
+    await dialog(gp)
+      .waitFor({ state: 'detached', timeout: T })
+      .catch(() => undefined);
+    await gp.waitForTimeout(1_500);
+    await nav(gp, '/accueil');
+    await nav(gp, '/cloture');
+    await gp.locator('[data-closing-checks]').waitFor({ timeout: T });
+  }
+  const cases = await one<{ n: number; s: number }>(
+    `SELECT count(*)::int AS n, coalesce(sum(u.amount_fg), 0)::bigint AS s
+       FROM club.unpaid_case u JOIN club.tab t ON t.club_id = u.club_id AND t.id = u.tab_id
+      WHERE u.club_id = $1 AND u.night_id = $2 AND u.responsible_member_id = t.holder_member_id`,
+    [fx.id, nightId],
+  );
+  check(
+    (cases?.n ?? 0) > 0,
+    `Clôture 4 · ${String(cases?.n ?? 0)} impayé(s) qualifié(s) (${String(cases?.s ?? 0)} FG), au nom du serveur titulaire`,
+  );
+  await gp.locator('[data-closing-unpaid]').scrollIntoViewIfNeeded();
+  await shot(
+    gp,
+    'C-04c-impayes-a-suivre',
+    'Impayés qualifiés : à suivre, plus aucun reste dû',
+    false,
+  );
   const fin = gp.getByRole('button', { name: 'Clôture définitive' }).first();
   await fin.waitFor({ timeout: T });
   await fin.click();
@@ -718,6 +805,126 @@ try {
     qr?.s === 'resolved',
     'Clôture 5 · Quarantaine traitée depuis l’écran, opération conservée au journal',
   );
+  // D76 : encaissement réel, saisi hors ligne avant la fin, reçu après la définitive (et en double depuis un 2e téléphone).
+  const debt = await one<{
+    tab_id: string;
+    holder: string;
+    due: number;
+    allocations: { lineId: string; amountFg: number }[];
+  }>(
+    `SELECT u.tab_id, t.holder_member_id AS holder, sum(x.due)::bigint AS due,
+            json_agg(json_build_object('lineId', x.id, 'amountFg', x.due)) AS allocations
+       FROM club.unpaid_case u
+       JOIN club.tab t ON t.club_id = u.club_id AND t.id = u.tab_id
+       JOIN LATERAL (
+         SELECT l.id, (l.qty - l.cancelled_qty - l.refused_qty) * (l.unit_price_fg - l.unit_discount_fg)
+                      - l.paid_fg - l.credited_fg AS due
+           FROM club.order_line l WHERE l.club_id = u.club_id AND l.tab_id = u.tab_id
+            AND l.status IN ('delivered', 'served')) x ON x.due > 0
+      WHERE u.club_id = $1 AND u.night_id = $2
+      GROUP BY u.tab_id, t.holder_member_id, u.declared_at ORDER BY u.declared_at DESC LIMIT 1`,
+    [fx.id, nightId],
+  );
+  const finalHash = async () =>
+    (
+      await one<{ h: string }>(
+        "SELECT figures_hash AS h FROM club.closing_report WHERE club_id = $1 AND night_id = $2 AND kind = 'final'",
+        [fx.id, nightId],
+      )
+    )?.h;
+  const hashBefore = await finalHash();
+  if (debt) {
+    const pay = {
+      tabId: debt.tab_id,
+      method: 'cash' as const,
+      amountFg: debt.due,
+      allocations: debt.allocations.map((a) => ({
+        lineId: a.lineId,
+        amountFg: a.amountFg,
+      })),
+    };
+    const holderDev = () => new Device(fx.id, debt.holder);
+    const p1 = await tryOp(
+      holderDev().op(
+        'payment.record',
+        { ...pay, paymentId: newId() },
+        { at: beforeEnd, offline: true },
+      ),
+    );
+    const p2 = await tryOp(
+      holderDev().op(
+        'payment.record',
+        { ...pay, paymentId: newId() },
+        { at: new Date(beforeEnd.getTime() + 5_000), offline: true },
+      ),
+    );
+    check(
+      p1.status === 'quarantined' && p2.status === 'quarantined',
+      'Clôture 6 · Encaissement hors ligne reçu après la définitive (deux téléphones) → quarantaine',
+    );
+    await nav(gp, '/accueil');
+    await nav(gp, '/cloture');
+    await gp.locator('[data-closing-quarantine]').waitFor({ timeout: T });
+    await gp.getByRole('button', { name: 'Régulariser' }).first().click();
+    await dialog(gp)
+      .getByLabel('Motif')
+      .fill('Encaissé avant la fin, téléphone reconnecté après la clôture');
+    await shot(
+      gp,
+      'C-06-regulariser',
+      'Régularisation : saisie légitime, rapport définitif intact',
+      false,
+    );
+    await dialog(gp).getByRole('button', { name: 'Régulariser' }).click();
+    const r1 = await until(
+      () =>
+        one<{ r: string | null }>(
+          'SELECT resolution AS r FROM club.quarantine_item WHERE club_id = $1 AND operation_id = $2',
+          [fx.id, p1.id],
+        ),
+      (r) => r?.r === 'applied_as_exception',
+    );
+    const supp = await one<{ n: number }>(
+      "SELECT count(*)::int AS n FROM club.closing_report WHERE club_id = $1 AND night_id = $2 AND kind = 'supplementary'",
+      [fx.id, nightId],
+    );
+    check(
+      r1?.r === 'applied_as_exception' && (supp?.n ?? 0) >= 1 && (await finalHash()) === hashBefore,
+      'Clôture 6 · Régularisée par le gérant principal : rapport complémentaire, définitif inchangé',
+    );
+    await nav(gp, '/accueil');
+    await nav(gp, '/cloture');
+    await gp.getByText('Doublon possible').first().waitFor({ timeout: T });
+    await gp.getByRole('button', { name: 'Régulariser' }).first().click();
+    await dialog(gp).getByLabel('Motif').fill('Même encaissement, second téléphone');
+    await shot(
+      gp,
+      'C-07-doublon-possible',
+      'Doublon possible : régularisation impossible sans vérification',
+      false,
+    );
+    const confirmBtn = dialog(gp).getByRole('button', { name: 'Régulariser' });
+    check(
+      await confirmBtn.isDisabled(),
+      'Clôture 6 · Doublon signalé : la régularisation exige une vérification explicite',
+    );
+    await dialog(gp).getByRole('button', { name: 'Annuler' }).click();
+    await gp.getByRole('button', { name: 'Refuser avec motif' }).first().click();
+    await dialog(gp).getByLabel('Motif').fill('Doublon de l’encaissement régularisé');
+    await dialog(gp).getByRole('button', { name: 'Refuser' }).click();
+    const r2 = await until(
+      () =>
+        one<{ r: string | null }>(
+          'SELECT resolution AS r FROM club.quarantine_item WHERE club_id = $1 AND operation_id = $2',
+          [fx.id, p2.id],
+        ),
+      (r) => r?.r === 'rejected_with_reason',
+    );
+    check(
+      r2?.r === 'rejected_with_reason',
+      'Clôture 6 · Doublon refusé avec motif, conservé au journal',
+    );
+  } else check(false, 'Clôture 6 · Aucun impayé qualifié à recouvrer');
 } catch (e) {
   await k.failure();
   await app.end();

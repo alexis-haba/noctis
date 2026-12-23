@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-23T09:12:57.836Z",
+  "when": "2026-12-23T10:28:38.818Z",
   "ok": true,
   "steps": [
     "✔ S32 · Soirée ouverte depuis l’interface par le serveur désigné",
@@ -14,19 +14,26 @@
     "✔ D74 · Trois écarts révélés après les deux validations (« Attendu 40 000 FG Comptage sortant 39 000 FG Comptage entrant 37 000 FG Écart initial (sortant − attendu) -1 000 FG Entre les deux comptages -2 000 FG Écart global (entrant − attendu) -3 000 FG »)",
     "✔ Remise partielle · après 1 remise sur 3, le reste affiché passe à 2 réservées",
     "✔ T7 · Même total à l’accueil et dans « Commandes » (75000 FG, part en attente précisée)",
+    "✔ S66 · Accord consigné, le gérant en est le témoin nommé",
+    "✔ S66 · Accord retiré avec motif ; les saisies antérieures restent valables",
     "✔ 07 · 1 unité libérée, 1 encore réservée, aucun remboursement",
     "✔ 06 · Écart de −5 000 FG au nom du serveur, à examiner ; la facture reste réglée",
     "✔ Clôture 1 · Fin du service ; saisie hors ligne postérieure reçue → quarantaine",
     "✔ Clôture 1 · Saisie hors ligne antérieure reçue après → rattachée à la soirée",
     "✔ Clôture 2 · Caisse close ; saisie hors ligne antérieure reçue → ligne sans comptoir ouvert",
     "✔ Clôture 3 · Clôture provisoire ; saisie hors ligne reçue ensuite → quarantaine",
-    "✔ Clôture · Chaque contrôle en défaut porte son action (« 1 ligne encore en attente ou à remettre Décider Remises d’argent comptées Paiements confirmés Aucun stock en transit Toutes les caisses comptées 4 écarts à examiner (-7 000 FG) Examiner Aucune saisie tardive après compta »)",
+    "✔ Clôture · Chaque contrôle en défaut porte son action (« 1 ligne encore en attente ou à remettre Décider Remises d’argent comptées Paiements confirmés Aucun stock en transit Toutes les caisses comptées 5 écarts à examiner (5 constaté(s)) Examiner Aucune saisie tardive après co »)",
     "✔ Clôture · L’argent compté qui reste au tiroir clos n’est pas signalé comme tardif",
-    "✔ Clôture 4 · 6 écart(s) arbitré(s) par l’associé, motifs journalisés",
+    "✔ Clôture 4 · 5 écart(s) arbitré(s) par l’associé, motifs journalisés",
     "✔ Clôture 4 · Pendant la résolution, saisie hors ligne antérieure → rattachée (à décider)",
+    "✔ Clôture 4 · 2 impayé(s) qualifié(s) (80000 FG), au nom du serveur titulaire",
     "✔ Clôture 5 · Soirée verrouillée, rapport définitif figé",
     "✔ Clôture 5 · Saisie hors ligne reçue après la définitive → quarantaine (jamais perdue)",
     "✔ Clôture 5 · Quarantaine traitée depuis l’écran, opération conservée au journal",
+    "✔ Clôture 6 · Encaissement hors ligne reçu après la définitive (deux téléphones) → quarantaine",
+    "✔ Clôture 6 · Régularisée par le gérant principal : rapport complémentaire, définitif inchangé",
+    "✔ Clôture 6 · Doublon signalé : la régularisation exige une vérification explicite",
+    "✔ Clôture 6 · Doublon refusé avec motif, conservé au journal",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -67,6 +74,14 @@
       "title": "Facture : même total dans « Commandes »"
     },
     {
+      "file": "S66-01-consigner-accord.png",
+      "title": "S66 · Le gérant consigne l’accord des deux serveurs"
+    },
+    {
+      "file": "S66-02-accord-retire.png",
+      "title": "S66 · Historique : accord consigné puis retiré"
+    },
+    {
       "file": "P07-01-demandes-annulation.png",
       "title": "Planche 07 · Demandes d’annulation"
     },
@@ -91,12 +106,32 @@
       "title": "Saisie tardive : refus motivé et nommé"
     },
     {
+      "file": "C-04a-factures-non-soldees.png",
+      "title": "Factures non soldées : encaisser ou qualifier avant la définitive"
+    },
+    {
+      "file": "C-04b-qualifier-impaye.png",
+      "title": "Impayé qualifié : motif et responsable"
+    },
+    {
+      "file": "C-04c-impayes-a-suivre.png",
+      "title": "Impayés qualifiés : à suivre, plus aucun reste dû"
+    },
+    {
       "file": "C-04-cloture-definitive.png",
       "title": "Clôture définitive : plus aucun blocage"
     },
     {
       "file": "C-05-quarantaine-apres-definitive.png",
       "title": "Après la définitive : la saisie reste visible et traitable"
+    },
+    {
+      "file": "C-06-regulariser.png",
+      "title": "Régularisation : saisie légitime, rapport définitif intact"
+    },
+    {
+      "file": "C-07-doublon-possible.png",
+      "title": "Doublon possible : régularisation impossible sans vérification"
     }
   ]
 }

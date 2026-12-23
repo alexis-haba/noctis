@@ -7,7 +7,7 @@
 //         node apps/web/scripts/gallery-indigo.ts lot2   (galerie consolidée : corrections, nouvelles
 //         interfaces par rôle et format, scénario lot2d et rapprochement financier)
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -195,10 +195,36 @@ const htmlPath = join(DIR, `${NAME}.html`);
 writeFileSync(htmlPath, html);
 const zipPath = join(DIR, `${NAME}.zip`);
 if (existsSync(zipPath)) rmSync(zipPath);
+// Captures d'échec (_echec-*) : obsolètes dès que tous les scénarios réussissent ; jamais livrées dans l'archive.
+const scenarioRuns = ['scenario-lot2d.json', 'scenario-lot2e.json'].map((x) => join(SCEN, x));
+if (
+  LOT2 &&
+  scenarioRuns.every(
+    (x) => existsSync(x) && (JSON.parse(readFileSync(x, 'utf8')) as { ok: boolean }).ok,
+  )
+)
+  for (const x of readdirSync(SCEN)) if (x.startsWith('_echec-')) rmSync(join(SCEN, x));
+// Documents de validation joints à l'archive : registre (D75 et suivantes), matrice des critères, résultats des tests.
+const DOCS = join(ROOT, 'docs/tests/lot2');
+const docs = LOT2
+  ? [
+      '-C',
+      join(ROOT, 'docs'),
+      '01_Registre_decisions.md',
+      '-C',
+      DOCS,
+      ...[
+        'Lot2_matrice_criteres.md',
+        'Lot2_decisions_D75_D85.md',
+        'Lot2_resultats_tests.md',
+      ].filter((x) => existsSync(join(DOCS, x))),
+    ]
+  : [];
 // Archive ZIP : captures avant/après par rôle, index et galerie (outil tar de Windows 10+, format zip).
 execFileSync(process.platform === 'win32' ? 'C:\\Windows\\System32\\tar.exe' : 'tar', [
   '-a',
   '-c',
+  '--exclude=_echec-*',
   '-f',
   zipPath,
   '-C',
@@ -208,5 +234,6 @@ execFileSync(process.platform === 'win32' ? 'C:\\Windows\\System32\\tar.exe' : '
   `${NAME}.html`,
   ...(FIX ? ['audit', '-C', join(ROOT, 'docs/tests/lot2'), 'rapprochement'] : []),
   ...(LOT2 ? ['finalisation'] : []),
+  ...docs,
 ]);
 console.info(`Galerie : ${htmlPath}\nArchive : ${zipPath}`);

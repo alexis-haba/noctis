@@ -23,14 +23,14 @@ Abréviations des preuves :
 | 1 | Contrôle n° 2 (S19) : le gérant principal annule une ligne qu'il a lui-même acceptée | Terminé | `dom:permissions/controls.test.ts` (n° 2) · `db:lot2-cancel` (gérant d'origine, successeur) · lot2e P07 (demande puis validation dans l'interface) |
 | 2 | Contrôle n° 5 (S32) : caisse provisoire du serveur désigné sous mission de vente | Terminé | `db:lot2-s32` (refus sans mission, ventes, reprise, fin de mission, comptage du stock transmis) · lot2e S32-01/02, D74-01 à 03 (ouverture de la soirée, ouverture de la caisse, reprise par le gérant) |
 | 3 | Contrôle n° 8 (S66) : ajout à la facture d'un collègue avec son accord | Terminé | `db:lot1-shared` (D50 : silence, accord, refus) · `dom:controls.test.ts` n° 7 et 8 · scénario lot1c |
-| 4 | T02 : VIP 03, deux comptoirs, ajout refusé → facture séparée, annulation par le mauvais gérant refusée puis acceptée | Partiel | Chaque élément est testé séparément (`db:lot1-shared` refus et facture distincte ; `db:lot1-shared` D6 ; `db:lot2-cancel` gérant d'origine). Il n'existe pas encore de test unique qui enchaîne toute la recette T02. |
+| 4 | T02 : VIP 03, deux comptoirs, ajout refusé → facture séparée, annulation par le mauvais gérant refusée puis acceptée | Terminé | `db:lot2-t02` enchaîne toute la recette : ajout refusé avec motif, facture séparée sur la même table VIP, deux comptoirs, soldes distincts au prix VIP figé (2 unités et 1 unité), annulation refusée au gérant du Bar 2 puis acceptée par le gérant d’origine (1 unité et 1 unité). |
 | 5 | Annulation par le gérant principal seulement s'il a accepté la ligne ou remplace officiellement | Terminé | `db:lot2-cancel` (« après la fin de son poste, son successeur valide ; un autre gérant, non ») · `db:rights` (D32) |
 | 6 | Un remplacement expiré ne laisse aucun droit | Terminé | `db:rights` « une mission expirée ne laisse aucun droit résiduel » |
 | 7 | S18 : déplacer un groupe de VIP 05 sans toucher l'autre | Terminé | `db:lot2-transfer` S18 · lot2d (table VIP à plusieurs groupes, changement de table) |
 | 8 | S34 : hausse à minuit sans effet sur une ligne de 23 h 55 | Terminé | `db:lot2-transfer` (prix figés) · `db:lot1-config` (S34) · `db:rights` (prix programmé : Pro seulement) |
-| 9 | S64 : 10 bouteilles du Super VIP à 30 000 FG retirées au Plein air → 300 000 FG, stock du Plein air | Partiel | Tarif par espace en vigueur (`service.ts`, tarif VIP > espace > général) ; sortie au comptoir de la commande. Il manque le test chiffré de la recette S64. |
+| 9 | S64 : 10 bouteilles du Super VIP à 30 000 FG retirées au Plein air → 300 000 FG, stock du Plein air | Terminé | `db:lot2-s64` : tarif de l'espace du client à 30 000 FG, ligne à 300 000 FG, stock libre du comptoir de plein air −10, stock des autres comptoirs inchangé. |
 | 10 | S65 : 100 / 24 réservées / 12 remises → 88 physiques, 12 réservées, 76 libres | Terminé | `dom:stock.test.ts` · `db:lot2-counter` (remise progressive) · lot2d P04 (tableau du frigo) · lot2e R-01 (reste mis à jour après une remise partielle : 2 sur 3) |
-| 11 | S66 : sans réponse, aucun ajout ; **hors ligne, le gérant consigne l'accord des deux serveurs** | Partiel | En ligne : terminé (`db:lot1-shared`). La consignation hors ligne par le gérant et le retrait d'un accord sont **manquants** (D50 les laisse au Lot 2). |
+| 11 | S66 : sans réponse, aucun ajout ; **hors ligne, le gérant consigne l'accord des deux serveurs** | Terminé (D85 à valider) | En ligne : `db:lot1-shared`. Hors ligne : `db:lot2-s66` (accord consigné par le gérant, témoin nommé ; refusé aux deux serveurs concernés ; commande arrivée avant l'accord rejouée ; retrait motivé, saisies antérieures valables, suivantes refusées) · lot2e S66-01, S66-02. |
 | 12 | S12 : qui tenait le comptoir avant et après, avec les deux comptages | Terminé | `db:lot2-handover` (normale, forcée, saisie tardive) · `db:lot2-d74` · `api:service.test` (lecture à l'aveugle) · lot2d P09, lot2e D74-01 à 03 |
 | 13 | S13 : facture de 300 000 FG payée 100 000 reprise avec 200 000 à percevoir, vendeur conservé | Terminé | `db:lot2-transfer` S13 · lot2d S13-01 |
 | 14 | S32 : ventes attribuées à leur auteur ; la reprise met fin à la mission sans licence | Terminé | `db:lot2-s32` · lot2e |
@@ -58,14 +58,17 @@ Abréviations des preuves :
 | Boutons et navigation fixe sur téléphone pendant le défilement | Terminé | lot2e D74-01b (bouton au-dessus de la barre fixe, positions mesurées) |
 | Planches 06 et 07 | Terminé | lot2e P06-01 (75 000 déclarés, 70 000 comptés → écart −5 000 « à examiner », client à jour), P07-01, P07-02 (conséquences avant validation) |
 | Ouverture par le serveur désigné depuis l'interface | Terminé | lot2e S32-01 (et lot1) |
-| Partage hors ligne de facture (S66, consignation par le gérant) | Manquant | Voir le critère n° 11. |
-| Partage des performances (S67) | Manquant / à arbitrer | D50 le place au Lot 2, mais la feuille de route le place en 7.10. |
+| Partage hors ligne de facture (S66, consignation par le gérant, retrait d'accord) | Terminé (D85 à valider) | Voir le critère n° 11. |
+| Contributions individuelles (S67, périmètre du Lot 2) | Terminé (D84 à valider) | `dom:contributions.test` : vente créditée à son auteur après reprise, ajout partagé et relève ; remise partielle ; annulation ; vente directe hors classement ; propriété « somme = ventes ». `api:service.test` (étendue s45 : équipe ou soi-même). Supervision → Serveurs : carte « Contributions de la soirée ». Partage 70/30, défis et primes : Lot 7.10 Pro. |
+| Reste dû à la clôture définitive (impayés) | Terminé (D83 à valider) | `db:lot2-after-close` (définitive bloquée, qualification réservée à s41, ALREADY_DONE, responsable = titulaire, aucune dette du personnel) · lot2e C-04a à C-04c. |
+| Saisies légitimes reçues après la définitive | Terminé (D76 à valider) | `db:lot2-after-close` : régularisation, rapport complémentaire, rapport définitif inchangé (empreinte), doublon possible signalé puis refusé, commande non régularisable · lot2e C-06, C-07. |
+| États des écarts (constaté, contesté, recompté, arbitré) | Terminé (corrigé) | Le contrôle de clôture ne compte que les écarts « à examiner ». Chaque écart affiche son état et sa décision en clair (lot2e C-02, C-05). |
 | Paiement sur plusieurs comptoirs selon la formule | Partiel | Standard terminé (D6). En Pro, l'encaissement global d'une facture multi-comptoirs n'a pas de test dédié. |
 | Clôture définitive et rapports | Partiel | Clôture définitive terminée. Les rapports (C1/C2, consultation) relèvent du Lot 3. |
 
 ## Décisions métier restantes
 
-Les décisions D75 à D82 sont dans le registre, chacune avec une recommandation :
+Les décisions D75 à D85 sont dans le registre, chacune avec une recommandation. Le tableau de synthèse est dans `Lot2_decisions_D75_D85.md` :
 - écart non arbitré ;
 - quarantaine ;
 - argent tardif sans caisse ouverte ;
@@ -73,4 +76,7 @@ Les décisions D75 à D82 sont dans le registre, chacune avec une recommandation
 - supervision à l'aveugle ;
 - ligne arrivée après la fermeture ;
 - caisse valant affectation ;
-- soirées multiples à clôturer.
+- soirées multiples à clôturer ;
+- impayés qualifiés (D83) ;
+- contributions du Lot 2 (D84) ;
+- accord consigné et retrait d'accord (D85).

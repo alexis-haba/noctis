@@ -96,14 +96,19 @@ export const PAYLOADS = {
     decision: z.enum(['counting_error', 'accepted_loss', 'staff_follow_up']).optional(),
   }),
   /**
-   * Clôture : traitement nommé d'une saisie hors ligne mise en quarantaine. L'opération reste au journal ;
-   * seul le refus motivé est ouvert ici (l'application après coup reste à décider, D76).
+   * Traitement nommé d'une saisie hors ligne mise en quarantaine. L'opération reste au journal. Refus motivé ;
+   * rejeu quand sa cause est levée (accord arrivé après elle, D85) ; régularisation après la définitive (D76).
    */
   'quarantine.resolve': z.object({
     operationId: id,
-    resolution: z.enum(['rejected_with_reason']),
+    /** D76 : refus motivé, ou régularisation nommée d'une saisie légitime reçue après la clôture définitive. */
+    resolution: z.enum(['rejected_with_reason', 'applied', 'applied_as_exception']),
     note: reason,
+    /** Doublon possible détecté : la régularisation exige que la personne confirme qu'il n'en est pas un. */
+    notDuplicate: z.boolean().optional(),
   }),
+  /** D83 : reste dû d'une facture servie qualifié en impayé à suivre (motif, nommé) ; la créance reste au registre. */
+  'tab.unpaid': z.object({ caseId: id, tabId: id, reason }),
   // D32 : exceptionalReason = clôture exceptionnelle par le patron, faute de responsable habilité.
   'night.end_service': z.object({ nightId: id, exceptionalReason: reason.optional() }),
   'night.close_provisional': z.object({ nightId: id, exceptionalReason: reason.optional() }),
@@ -261,6 +266,10 @@ export const PAYLOADS = {
   }),
   /** D50 (S66) : le titulaire répond explicitement ; un refus porte un motif (le demandeur ouvre sa facture). */
   'tab.share_decide': z.object({ shareId: id, accept: z.boolean(), reason: reason.optional() }),
+  /** D85 (S66) : hors ligne, un gérant consigne l'accord donné devant lui par le titulaire et le demandeur. */
+  'tab.share_record': z.object({ shareId: id, tabId: id, requestedBy: id, note: reason }),
+  /** D85 (S66) : retrait d'un accord ; les saisies capturées avant le retrait restent valables. */
+  'tab.share_withdraw': z.object({ shareId: id, reason }),
   /**
    * D45/D51 : déclaration par code de secours, hors ligne, quand ni la caméra ni le réseau ne sont là.
    * Aucun effet financier ni de stock : elle est seulement rapprochée de la saisie signée d'origine.
@@ -637,6 +646,21 @@ export function codeBoundEnvelope(env: OperationEnvelope): OperationEnvelope {
 }
 
 /** Codes de résultat stables, traduits côté interface (jamais de donnée personnelle dans un message). */
+/**
+ * D76 : saisies régularisables après la clôture définitive. Seuls des faits déjà accomplis (argent reçu, boisson
+ * remise ou servie, vente directe, dépense, crédit accordé) ; jamais ce qui ouvrirait un état à suivre sur une soirée
+ * verrouillée (commande en attente, caisse, transfert, stock à réceptionner).
+ */
+export const REGULARIZABLE_TYPES: readonly OperationType[] = [
+  'payment.record',
+  'payment.confirm',
+  'line.deliver',
+  'line.serve',
+  'sale.direct',
+  'expense.record',
+  'credit.grant',
+];
+
 export const ERROR_CODES = [
   'VALIDATION',
   'IDEMPOTENCY_CONFLICT',
@@ -657,6 +681,8 @@ export const ERROR_CODES = [
   'PRICE_MISSING',
   'ALREADY_DONE',
   'SAME_PERSON',
+  /** D76 : saisie semblable déjà appliquée ; la régularisation demande une confirmation explicite. */
+  'POSSIBLE_DUPLICATE',
   'CLOSING_BLOCKED',
   'IMMUTABLE',
   'CLOCK_SKEW',

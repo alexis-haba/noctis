@@ -20,7 +20,8 @@ import {
   TextField,
   useToast,
 } from '@noctis/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSession } from '../lib/session.tsx';
 import { uuidv7 } from '../lib/device.ts';
 import { go } from '../lib/router.tsx';
 import { fgText, nightTitle, plainName, timeText, useService } from '../lib/service.tsx';
@@ -279,6 +280,7 @@ function Supervision() {
           )}
         </Card>
       )}
+      {tab === 'waiters' && <ContributionsCard />}
       {tab === 'money' && (
         <Card title="Remises d’argent">
           {snap.transfers.length === 0 ? (
@@ -1192,6 +1194,77 @@ function CategorySales({ sup }: { sup: Supervision }) {
             )),
           ])}
         </ul>
+      )}
+    </Card>
+  );
+}
+
+interface ContributionsView {
+  scope: 'all' | 'counters' | 'own';
+  totalSalesFg: number;
+  members: {
+    memberId: string;
+    name: string;
+    salesFg: number;
+    directSalesFg: number;
+    pendingFg: number;
+    deliveredQty: number;
+    collectedFg: number;
+  }[];
+}
+
+/**
+ * S67 (Lot 2) : contributions individuelles, lues sur le serveur (chiffres confirmés). Chaque vente est créditée une
+ * fois à qui a pris la commande, même après reprise de facture, ajout chez un collègue ou relève du comptoir.
+ */
+function ContributionsCard() {
+  const s = useSession();
+  const svc = useService();
+  const [view, setView] = useState<ContributionsView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    s.call<ContributionsView>('/club/contributions')
+      .then((v) => {
+        setView(v);
+        setError(null);
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Lecture impossible'));
+  }, [svc.snap]);
+  return (
+    <Card title="Contributions de la soirée">
+      {error && !view ? (
+        <p className="nx-subtle">Lecture impossible hors connexion : {error}</p>
+      ) : !view ? (
+        <p className="nx-subtle">Lecture…</p>
+      ) : (
+        <div className="nx-stack" data-contributions>
+          <p className="nx-subtle">
+            Ventes remises : {fgText(view.totalSalesFg)}
+            {view.scope === 'counters' ? ' · comptoirs que vous tenez' : ''} · chaque vente comptée
+            une fois, au nom de qui a pris la commande.
+          </p>
+          <ul className="nx-list">
+            {view.members.map((m) => (
+              <li key={m.memberId}>
+                <ListItem
+                  icon={<Icon name="user" />}
+                  title={plainName(m.name)}
+                  subtitle={[
+                    `Ventes ${fgText(m.salesFg)}`,
+                    m.directSalesFg
+                      ? `ventes directes ${fgText(m.directSalesFg)} (hors classement)`
+                      : '',
+                    m.pendingFg ? `${fgText(m.pendingFg)} à remettre` : '',
+                    m.deliveredQty ? count(m.deliveredQty, 'unité remise', 'unités remises') : '',
+                    m.collectedFg ? `encaissé ${fgText(m.collectedFg)}` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </Card>
   );

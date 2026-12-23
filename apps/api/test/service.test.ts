@@ -252,6 +252,26 @@ describe('vue de service', () => {
     expect(v.orphanLines).toEqual([]);
     expect(v.quarantine).toEqual([]);
     expect(Array.isArray(v.variances) && Array.isArray(v.late)).toBe(true);
+    // D83 : le reste dû est compté (encaisser ou qualifier) ; pas encore bloquant tant que le service court.
+    expect(typeof v.blockers['unpaidTabs']).toBe('number');
+  });
+
+  it('S67 (Lot 2) : contributions par auteur, total exact ; le serveur ne voit que sa part', async () => {
+    type C = {
+      scope: string;
+      totalSalesFg: number;
+      members: { memberId: string; salesFg: number; directSalesFg: number; deliveredQty: number }[];
+    };
+    const all = (await call(t, 'GET', '/club/contributions', { token: gp.accessToken })).body as C;
+    expect(all.scope).toBe('all');
+    expect(all.members.reduce((a, m) => a + m.salesFg + m.directSalesFg, 0)).toBe(all.totalSalesFg);
+    const mine = (await call(t, 'GET', '/club/contributions', { token: w1.accessToken })).body as C;
+    expect(mine.scope).toBe('own');
+    expect(mine.members.every((m) => m.memberId === w1.memberId)).toBe(true);
+    const bad = await call(t, 'GET', '/club/contributions?nightId=pas-un-id', {
+      token: gp.accessToken,
+    });
+    expect(bad.status).toBe(404);
   });
 });
 

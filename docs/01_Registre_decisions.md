@@ -782,7 +782,16 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 Constat : la clôture définitive se bloque sur les postes ouverts, l'argent et le stock en transit, les paiements à confirmer, les lignes ouvertes et la quarantaine (D28). Un écart non arbitré **ne la bloque pas** : il reste visible, au nom de son titulaire, et reste arbitrable après le verrouillage. **Recommandation** : garder ce comportement (l'arbitrage peut demander un entretien le lendemain).
 
 ### D76 · Traitement de la quarantaine 🟡
-Constat : une saisie reçue hors période reste au journal ; le gérant principal la **refuse avec motif** depuis la clôture (`quarantine.resolve`), y compris après la définitive. « Appliquer » ou « appliquer à titre d'exception » rouvrirait une soirée verrouillée. **Recommandation** : l'application après coup se fera par une écriture de correction sur la soirée suivante (Lot 3), jamais en rouvrant la soirée verrouillée.
+Mis en œuvre (demande du fondateur, 23/12/2026) ; à valider. Une saisie hors ligne mise en quarantaine reste au journal, avec son auteur. Le gérant principal (s41) ou le patron la traite depuis l'écran de clôture, y compris après la définitive :
+- **refus motivé** : nommé, sans aucun mouvement ;
+- **rejeu**, quand la cause du blocage est levée (par exemple un accord arrivé après la commande, D85) : droits, états et montants revérifiés à l'heure de la saisie, au nom de son auteur ;
+- **régularisation** d'une saisie légitime reçue après la clôture définitive. Elle n'est permise que pour des faits déjà accomplis : argent reçu, paiement confirmé, boisson remise ou servie, vente directe, dépense, crédit accordé. Elle est refusée pour une commande, une caisse ou un transfert, qui ouvriraient un état à suivre sur une soirée verrouillée. Effets :
+  - la saisie est rejouée au nom et à l'heure de son auteur ;
+  - le **rapport définitif initial n'est jamais réécrit** : un **rapport complémentaire** versionné le cite (empreinte), avec la saisie, l'auteur, le décideur et le motif.
+- **Doublons** : une saisie de même auteur, de même type et de même contenu, déjà appliquée ou régularisée sur la soirée, est signalée « Doublon possible ». La régularisation exige alors une vérification explicite ; sinon on la refuse avec motif.
+- La décision nommée remplace le second contrôle « à la réception » des saisies anciennes (RIGHTS_CHANGED) ; le contrôle à l'heure de saisie demeure.
+
+Tests : `lot2-after-close` (régularisation, doublon, rapport intact) et `lot2-s66` (rejeu). Scénario lot2e C-05 à C-07.
 
 ### D77 · Argent arrivé après comptage sans caisse ouverte 🟡
 Constat : l'argent reçu dans un tiroir déjà compté reste au nom de son ancien titulaire, qui le remet à une caisse ouverte (`fromShiftId`). Si toutes les caisses sont closes, rien ne bloque aujourd'hui la définitive. **Recommandation** : bloquer la définitive tant que cet argent n'est ni remis ni déposé au coffre (dépôt prévu au Lot 3).
@@ -801,3 +810,35 @@ Pendant son poste, le titulaire d'une caisse compte et réceptionne le stock des
 
 ### D82 · Soirées multiples à clôturer 🟡
 L'écran de clôture présente la soirée la plus récente non verrouillée (ou verrouillée avec une quarantaine ouverte). Une soirée plus ancienne restée non clôturée n'y est plus visible dès qu'une nouvelle est ouverte. **À décider** : liste des soirées à clôturer (proposé au Lot 3 avec les rapports).
+
+### D83 · Aucun reste dû sans qualification à la clôture définitive 🟡
+Constat (Club Horizon, soirée lot2e) : 80 000 FG restaient dus après la définitive, sur deux factures servies et non soldées :
+- facture n°1 : 3 Guinness, 60 000 FG, serveur titulaire ;
+- facture n°3 : 1 Guinness, 20 000 FG, serveur désigné, après une annulation partielle.
+
+Rien ne bloquait la définitive. Règle mise en œuvre :
+- la définitive est **bloquée** tant qu'une facture garde un reste dû non qualifié (blocage « facture non soldée à qualifier ») ;
+- l'écran de clôture liste chaque facture (numéro, titulaire, reste dû) avec deux actions : **Encaisser**, ou **Qualifier en impayé** (s41, motif obligatoire) ;
+- l'impayé (`club.unpaid_case`, inaltérable) est **à suivre**, au nom du serveur titulaire, sans aucune retenue automatique (D8). La créance reste au registre ;
+- un paiement reçu ensuite, et régularisé (D76), solde la ligne : l'impayé apparaît alors « recouvré ».
+
+**À décider** : le recouvrement après clôture (sur une soirée suivante, ou par le patron) et le suivi des impayés dans les rapports (Lot 3).
+
+### D84 · Partage des performances : périmètre du Lot 2 🟡
+Mis en œuvre selon la consigne du fondateur. Au Lot 2 :
+- chaque vente remise est créditée **une seule fois** à **qui a pris la commande** (`contributions`, dans le domaine). Cela vaut après une reprise de facture, un ajout chez un collègue avec accord, une relève de comptoir ou une remise partielle ;
+- les remises physiques restent au nom de qui les a faites, et l'argent au nom de qui l'a reçu ;
+- une annulation retire la contribution ;
+- une vente directe est comptée dans le total mais exclue du classement (S45) ;
+- la somme des contributions égale les ventes de la soirée (test par propriétés) ;
+- lecture selon le droit s45 : le patron et le gérant principal voient toute l'équipe, le gérant ses comptoirs, le serveur sa seule part.
+
+Réservés au Lot 7.10 Pro : partage paramétrable (70/30), classements avancés, défis, objectifs, primes et analyses de progression.
+
+### D85 · Accord consigné hors ligne et retrait d'un accord (S66) 🟡
+Mis en œuvre ; à valider :
+- **Accord consigné** : réseau coupé, un gérant (gérant principal ou gérant) consigne l'accord donné devant lui par le titulaire et le demandeur (`tab.share_record`, motif). Le titulaire reste l'auteur de l'accord ; le gérant en est le témoin nommé. Aucun des deux serveurs ne consigne son propre accord.
+- **Ordre d'arrivée** : une commande capturée après l'accord, mais reçue avant lui, part en quarantaine. Le gérant principal la **rejoue** ensuite (D76).
+- **Retrait** (`tab.share_withdraw`, motif) : par le titulaire, le demandeur ou un gérant. Les saisies capturées avant le retrait restent valables ; celles d'après sont refusées. Au-delà de 60 s entre saisie et réception, elles partent « À vérifier » (règle du point C). Une nouvelle demande reste possible.
+
+**À confirmer** : le droit de consigner est fixé ici au rôle de gérant. La matrice des permissions n'a pas de ligne pour ce geste : faut-il l'y ajouter ?
