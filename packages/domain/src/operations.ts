@@ -480,8 +480,42 @@ export const PAYLOADS = {
     formatId: anyId,
     productId: anyId,
     label: z.string().trim().min(1).max(80),
-    unitsOut: z.number().int().min(1).max(48),
+    /** Vente à l'unité : unités de stock sorties. Exclusif de doseMl. */
+    unitsOut: z.number().int().min(1).max(48).optional(),
+    /** 3.4 (S21) : vente à la dose (verre, shot, double, format libre), en ml entiers. */
+    doseMl: z.number().int().min(1).max(5000).optional(),
+    kind: z.enum(['glass', 'shot', 'double', 'custom']).optional(),
     active: z.boolean(),
+    /** S21 : définir une dose relève du patron (gérant principal sur accord). */
+    authorization: authorizationSchema.optional(),
+  }),
+  /** 3.4 (D88) : tolérance de mesure d'une bouteille, versionnée, 0 ml par défaut. */
+  'product.pour_tolerance': z.object({
+    settingId: id,
+    productId: anyId,
+    toleranceMl: z.number().int().min(0).max(200),
+    authorization: authorizationSchema.optional(),
+  }),
+  /** 3.4 (S21, D88) : ouverture nommée d'une bouteille (sinon ouverte à la première dose servie). */
+  'bottle.open': z.object({ bottleId: id, productId: anyId, locationId: anyId }),
+  /** 3.4 : transfert d'une bouteille entamée vers un autre comptoir (contenu non réservé). */
+  'bottle.transfer': z.object({ transferId: id, bottleId: anyId, toLocationId: anyId }),
+  /** 3.4 : mesure d'une bouteille entamée (clôture, reprise, relève) ; 0 ml = bouteille terminée. */
+  'bottle.measure': z.object({
+    measureId: id,
+    bottleId: anyId,
+    measuredMl: z.number().int().nonnegative(),
+    note: z.string().trim().max(200).optional(),
+  }),
+  /** 3.4 : sortie hors vente d'un volume (renversé, cassé, évaporé, consommation interne, offert). */
+  'bottle.loss': z.object({
+    lossId: id,
+    bottleId: anyId,
+    ml: z.number().int().min(1).max(5000),
+    cause: z.enum(['spilled', 'broken', 'internal', 'offered', 'evaporation']),
+    reason: z.string().trim().min(3).max(300),
+    /** Interne ou offert : accord nominatif (S22), bénéficiaire dans le motif. */
+    authorization: authorizationSchema.optional(),
   }),
   'sale.direct': z.object({
     orderId: id,

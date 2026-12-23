@@ -110,6 +110,8 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D96 | Rapports selon droits, délégations et isolation ; PDF détaillé et synthétique, téléphone et impression | ✅ | 2026-12-23 |
 | D97 | Relève exceptionnelle : patron, associé habilité ou remplaçant désigné (mission datée) ; aucune auto-validation ; espèces en transit jusqu’à réception | ✅ | 2026-12-23 |
 | D98 | Bouteilles conservées pour un client (payées, gardées à l’établissement) : hors stock commercial, fiche client, numéro de bouteille, volume restant, historique des retraits ; formule Pro proposée | ⏳ | 2026-12-23 |
+| D99 | Reprise du stock à la prise en charge : modes A (automatique), B (intelligente, défaut), C (strict) ; réglage patron par établissement, comptoir ou emplacement ; ouverture de soirée ≠ prise en charge du stock ; reprise jamais une entrée ; aucun manquant d’origine incertaine imputé | ✅ | 2026-12-23 |
+| D100 | Règles de gestion configurables par le patron (établissement > espace > comptoir > emplacement), valeurs recommandées, versionnées et journalisées ; invariants, sécurité et formule non contournables | ✅ | 2026-12-23 |
 
 ---
 
@@ -912,7 +914,7 @@ Base : [12_Decisions_D86_D97.md](12_Decisions_D86_D97.md). Les ajustements du fo
 - **Complément (remboursement entre comptoirs)** : la caisse qui a réellement encaissé peut rembourser directement, après autorisation, une consommation servie par un autre comptoir, sans attendre sa fermeture. L'annulation, le retour physique et le remboursement restent trois gestes distincts.
 - **Références** : les retenues sur salaire relèvent de D18 ; D8 concerne la billetterie.
 
-### Compléments de l'étape 3.3 ✅ (validés le 23/12/2026)
+### Compléments de l'étape 3.3 ✅ (validés le 23/12/2026, modes remplacés par D99)
 
 - **Contrôle des restes** : mode strict (par défaut : avant tout mouvement) ou flexible, réglé par le patron et versionné. En mode flexible, un contrôle tardif exceptionnel est possible : motif obligatoire, journalisé, mouvements nets de la soirée reconstitués ; son écart est marqué « période indéterminée ».
 - **Attribution** : un écart de reprise revient à la dernière soirée qui a mouvementé l'emplacement ; sans elle, il reste « indéterminé ». Jamais d'attribution arbitraire à une ancienne soirée.
@@ -930,3 +932,26 @@ Une bouteille entièrement payée par un client et conservée à l'établissemen
 - **Contrôle** : inventaire des bouteilles gardées distinct du stock ; écart = examen, jamais imputé automatiquement.
 - **Périmètre proposé : Pro** (proposition du fondateur, retenue comme recommandation) : valeur forte pour les établissements VIP ; en Standard, la vente d'une bouteille entière reste possible, sans garde.
 - **À trancher** : durée de garde par défaut, sort d'une bouteille non réclamée, garde par espace VIP ou réserve centrale.
+
+### D99 · Reprise du stock à la prise en charge ✅ (validée le 23/12/2026)
+
+Remplace les modes « strict / flexible » des compléments 3.3 (harmonisation : strict → mode C ; flexible → contrôle tardif motivé, conservé comme procédure exceptionnelle des modes A et B).
+
+- **Mode A · Reprise automatique** : NOCTIS reprend les quantités du dernier comptage de clôture validé, plus les mouvements intervenus depuis. Actions : confirmer la reprise, signaler une différence ; comptage volontaire toujours possible.
+- **Mode B · Reprise intelligente (défaut)** : contrôles décidés selon la situation, produit par produit quand c'est possible (contrôle ciblé) :
+  même gérant sans incident → reprise automatique ; changement de responsable → recomptage à l'aveugle ; écart précédent non résolu → produits concernés ; mouvement pendant la fermeture → produits concernés ; frigo signalé ouvert pendant la fermeture → recomptage complet ; aucun comptage fiable → recomptage obligatoire ; contrôle demandé par le patron (y compris contrôle surprise programmé, non annoncé) → recomptage obligatoire ; synchronisation précédente incomplète → vérification avant reprise.
+- **Mode C · Contrôle strict** : comptage à l'aveugle obligatoire à chaque prise en charge ; aucune vente ni approvisionnement de l'emplacement avant validation, sauf procédure exceptionnelle autorisée et journalisée.
+- **Configuration** : trois modes dès Standard ; mode par défaut de l'établissement, personnalisable par comptoir ou emplacement (D100) ; changements versionnés et journalisés ; le gérant ne change pas les règles sans autorisation ; les règles appliquées sont conservées avec chaque prise en charge.
+- **Ouverture ≠ prise en charge** : ouvrir la soirée n'attribue aucun stock. Une caisse provisoire (S32) ne prend en charge que le stock de son comptoir ; les autres attendent leur responsable ; l'arrivée du gérant suit la relève (D74).
+- **Reprise ≠ entrée** : jamais une livraison, un achat ni une duplication ; coût de revient inchangé. Recette : 32 repris, +48 livrés = 80, −55 remis = 25 théoriques, 24 comptés → −1 à examiner.
+- **Traçabilité** : responsable précédent et nouveau, heure, dernier comptage physique, mode appliqué, produits recomptés, quantités reprises sans vérification, anomalies, mouvements entre les deux services. Une reprise automatique n'est pas une preuve de présence physique ; aucun manquant d'origine incertaine n'est imputé à l'ancien ou au nouveau responsable.
+- **Hors ligne** : reprise depuis le dernier état fiable connu, données potentiellement obsolètes signalées, une seule prise en charge par emplacement (la seconde est refusée), aucun double mouvement, mouvements tardifs traités explicitement, saisies locales conservées.
+- **Bouteilles** : les bouteilles entamées sont reprises individuellement (volume restant, emplacement, dernier contrôle) ; entières, entamées, réservées, endommagées et bouteilles de clients (D98) sont distinguées.
+
+### D100 · Règles de gestion configurables ✅ (validée le 23/12/2026)
+
+- Espace « Règles de gestion » dans les réglages du patron, organisé par domaine (stock, caisse, service…).
+- Hiérarchie : établissement → espace → comptoir → emplacement ; chaque niveau hérite tant qu'il n'est pas personnalisé.
+- Pour chaque règle : explication simple, valeur recommandée, conséquences, valeur actuelle, retour à la valeur recommandée.
+- Modifications sensibles versionnées et journalisées (auteur, date, ancienne et nouvelle valeur) ; prise d'effet immédiate ou à la prochaine soirée selon la règle (une soirée ouverte garde ses règles, D22).
+- Valeurs recommandées prêtes à l'emploi ; aucun choix opérationnel propre à une seule boîte codé en dur. Invariants financiers, sécurité, limites d'abonnement et intégrité restent non contournables.

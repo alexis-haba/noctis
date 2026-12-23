@@ -68,7 +68,7 @@ export async function clubStoreroomMode(
  * jamais au magasin central (sans comptoir) ni aux autres comptoirs. Un retrait explicite prime : une
  * affectation à cet emplacement terminée pendant le poste l'emporte jusqu'à la fin de ce poste.
  */
-async function holdsLocation(ctx: OpContext, locationId: string): Promise<boolean> {
+export async function holdsLocation(ctx: OpContext, locationId: string): Promise<boolean> {
   const r = await ctx.q(
     `SELECT 1 FROM club.stock_location l
        JOIN club.shift s ON s.club_id = l.club_id AND s.counter_id = l.counter_id
@@ -82,7 +82,7 @@ async function holdsLocation(ctx: OpContext, locationId: string): Promise<boolea
   return r.length > 0;
 }
 
-async function assignedTo(ctx: OpContext, locationId: string): Promise<boolean> {
+export async function assignedTo(ctx: OpContext, locationId: string): Promise<boolean> {
   const at = async (t: string) =>
     (
       await ctx.q(

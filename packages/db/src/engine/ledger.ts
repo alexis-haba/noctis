@@ -27,7 +27,8 @@ export type AccountKind =
   | 'stock_loss'
   | 'stock_unexplained'
   | 'open_bottle'
-  | 'stock_external';
+  | 'stock_external'
+  | 'bottle_conversion';
 
 const NON_NEGATIVE = new Set<AccountKind>([
   'drawer',
@@ -40,6 +41,7 @@ const NON_NEGATIVE = new Set<AccountKind>([
   'stock_reserved',
   'stock_transit',
   'stock_quarantine',
+  'open_bottle',
 ]);
 
 export interface Dims {
@@ -69,16 +71,23 @@ export class Ledger {
   }
 
   /** Résout (ou crée) un compte. Les dimensions forment une clé canonique stable. */
-  async account(kind: AccountKind, dims: Dims, productId?: string): Promise<string> {
-    const dimKey = Object.entries(dims)
+  async account(
+    kind: AccountKind,
+    dims: Dims,
+    productId?: string,
+    /** 3.4 : comptes de produit en ml (bouteilles entamées, doses), distincts des comptes en unités. */
+    measure: 'unit' | 'ml' = 'unit',
+  ): Promise<string> {
+    const base = Object.entries(dims)
       .filter(([, v]) => v !== undefined)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, v]) => `${k}=${String(v)}`)
       .join(';');
+    const dimKey = measure === 'ml' ? (base ? `${base};unit=ml` : 'unit=ml') : base;
     const key = `${kind}|${dimKey}|${productId ?? ''}`;
     const hit = this.cache.get(key);
     if (hit) return hit;
-    const unit = productId === undefined ? 'FG' : 'unit';
+    const unit = productId === undefined ? 'FG' : measure;
     const r = await this.c.query<{ id: string }>(
       `WITH ins AS (
          INSERT INTO club.ledger_account (club_id, kind, unit, product_id, dim_key, non_negative,

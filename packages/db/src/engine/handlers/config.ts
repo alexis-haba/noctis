@@ -1,6 +1,7 @@
 // D46 : espaces et tables (ordinaires et VIP). Création ou modification par le journal d'opérations ;
 // rien n'est supprimé (des factures y renvoient) : on désactive. Une table qui porte une facture ouverte
 // ne se désactive pas, ni l'espace qui la contient.
+import { checkAuthorization } from './authorization.ts';
 import type { Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
@@ -333,25 +334,62 @@ export async function formatSave(
   p: Payload<'format.save'>,
 ): Promise<HandlerResult> {
   await ctx.require(PRODUCTS, {});
-  const product = await ctx.one<{ active: boolean }>(
-    'SELECT active FROM club.product WHERE club_id = $1 AND id = $2',
+  const product = await ctx.one<{ active: boolean; volume_ml: number | null }>(
+    'SELECT active, volume_ml FROM club.product WHERE club_id = $1 AND id = $2',
     [ctx.clubId, p.productId],
     'Produit',
   );
+  if ((p.unitsOut === undefined) === (p.doseMl === undefined))
+    fail('VALIDATION', 'Format : soit des unités sorties, soit une dose en ml', {
+      field: 'doseMl',
+    });
+  if (p.doseMl !== undefined) {
+    // 3.4 (S21) : définir une dose relève du patron (gérant principal sur accord) ; la bouteille a un volume connu.
+    await checkAuthorization(
+      ctx,
+      's21.definir_les_doses_par_produit',
+      p.authorization ?? { mode: 'own', by: ctx.actor },
+      {},
+    );
+    if (product.volume_ml === null)
+      fail('VALIDATION', 'Définir d’abord le volume de la bouteille (ml)', { field: 'doseMl' });
+    if (p.doseMl > (product.volume_ml ?? 0))
+      fail('VALIDATION', 'Dose supérieure au volume de la bouteille', { field: 'doseMl' });
+  }
   if (!product.active && p.active) fail('VALIDATION', 'Produit désactivé : réactivez-le d’abord');
   if (await nameTaken(ctx, 'sale_format', 'label', p.label, p.formatId))
     fail('VALIDATION', 'Un format porte déjà ce nom');
-  const before = await ctx.q<{ product_id: string; units_out: number | null }>(
-    'SELECT product_id, units_out FROM club.sale_format WHERE club_id = $1 AND id = $2',
-    [ctx.clubId, p.formatId],
-  );
+  const before = await ctx.q<{
+    product_id: string;
+    units_out: number | null;
+    dose_ml: number | null;
+  }>('SELECT product_id, units_out, dose_ml FROM club.sale_format WHERE club_id = $1 AND id = $2', [
+    ctx.clubId,
+    p.formatId,
+  ]);
   const old = before[0];
-  if (old && (old.product_id !== p.productId || old.units_out !== p.unitsOut))
-    fail('VALIDATION', 'Produit et unités sorties sont figés : créez un nouveau format');
+  if (
+    old &&
+    (old.product_id !== p.productId ||
+      old.units_out !== (p.unitsOut ?? null) ||
+      old.dose_ml !== (p.doseMl ?? null))
+  )
+    fail('VALIDATION', 'Produit, unités sorties et dose sont figés : créez un nouveau format');
+  const kind = p.doseMl === undefined ? 'unit' : (p.kind ?? 'custom');
   await ctx.c.query(
-    `INSERT INTO club.sale_format (club_id, id, product_id, label, kind, units_out, active) VALUES ($1, $2, $3, $4, 'unit', $5, $6)
+    `INSERT INTO club.sale_format (club_id, id, product_id, label, kind, units_out, dose_ml, active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (club_id, id) DO UPDATE SET label = EXCLUDED.label, active = EXCLUDED.active`,
-    [ctx.clubId, p.formatId, p.productId, p.label, p.unitsOut, p.active],
+    [
+      ctx.clubId,
+      p.formatId,
+      p.productId,
+      p.label,
+      kind,
+      p.unitsOut ?? null,
+      p.doseMl ?? null,
+      p.active,
+    ],
   );
   await ctx.audit('format.save', 'sale_format', p.formatId, { label: p.label, active: p.active });
   return { nightId: null, result: { formatId: p.formatId, created: !old } };

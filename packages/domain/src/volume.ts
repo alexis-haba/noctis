@@ -26,3 +26,30 @@ export function measureVariance(theoreticalMl: number, measuredMl: number, toler
   const diff = ml(measuredMl) - ml(theoreticalMl);
   return { diffMl: diff, withinTolerance: Math.abs(diff) <= toleranceMl };
 }
+
+/**
+ * D88 : prélèvement d'un volume sur les bouteilles entamées, les plus anciennes d'abord (les restes mesurés passent
+ * avant toute nouvelle bouteille). Renvoie la part prise sur chaque bouteille et le manque éventuel.
+ */
+export function allocateFifo(
+  bottles: readonly { id: string; ml: number }[],
+  needMl: number,
+): { allocations: { id: string; ml: number }[]; shortMl: number } {
+  let rest = ml(needMl);
+  const allocations: { id: string; ml: number }[] = [];
+  for (const b of bottles) {
+    if (rest === 0) break;
+    const take = Math.min(ml(b.ml), rest);
+    if (take > 0) {
+      allocations.push({ id: b.id, ml: take });
+      rest -= take;
+    }
+  }
+  return { allocations, shortMl: rest };
+}
+
+/** Nombre de bouteilles neuves à ouvrir pour couvrir un manque (jamais de volume négatif). */
+export function bottlesToOpen(shortMl: number, volumeMl: number): number {
+  if (ml(volumeMl) === 0) throw new VolumeError('Volume de bouteille inconnu');
+  return Math.ceil(ml(shortMl) / volumeMl);
+}

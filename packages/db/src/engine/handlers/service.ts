@@ -1,5 +1,6 @@
 // Service : factures, commandes, décisions, remises physiques, annulations, ventes directes.
 // D16 : réservation à l'acceptation, sortie à la remise physique ; D17 : prix et coût figés.
+import { keptBottleEntries, recordPours, releaseDoses, reserveDoses } from './bottles.ts';
 import type { CancelOutcome, Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
@@ -31,13 +32,15 @@ interface LineRow {
   credit_released_fg: number;
   cost_fg: number;
   units_out: number | null;
+  /** 3.4 : vente à la dose (ml) ; exclusif de units_out. */
+  dose_ml: number | null;
   waiter_member_id: string;
   captured_offline: boolean;
 }
 
 const LINE_SELECT = `SELECT l.id, l.order_id, l.night_id, l.tab_id, l.counter_id, l.product_id, l.sale_format_id, l.qty,
     l.unit_price_fg, l.unit_discount_fg, l.status, l.decided_by, l.reserved_qty, l.delivered_qty, l.cancelled_qty, l.refused_qty,
-    l.paid_fg, l.credited_fg, l.refunded_fg, l.credit_released_fg, l.cost_fg, f.units_out, o.waiter_member_id, o.captured_offline
+    l.paid_fg, l.credited_fg, l.refunded_fg, l.credit_released_fg, l.cost_fg, f.units_out, f.dose_ml, o.waiter_member_id, o.captured_offline
   FROM club.order_line l
   JOIN club.sale_format f ON f.club_id = l.club_id AND f.id = l.sale_format_id
   JOIN club.service_order o ON o.club_id = l.club_id AND o.id = l.order_id`;
@@ -53,6 +56,8 @@ export async function lockLine(ctx: OpContext, lineId: string): Promise<LineRow>
 
 /** Quantité encore ouverte d'une ligne : ni annulée ni refusée (D56). */
 export const openQty = (l: LineRow): number => l.qty - l.cancelled_qty - l.refused_qty;
+/** Quantité de stock par unité vendue : unités (bouteilles) ou ml (dose, 3.4). */
+const perUnit = (l: LineRow): number => l.units_out ?? l.dose_ml ?? 1;
 
 /** Emplacement de service d'un comptoir (étagère ou frigo). */
 async function counterLocation(ctx: OpContext, counterId: string): Promise<string> {
@@ -85,7 +90,6 @@ async function priceFor(
     [ctx.clubId, saleFormatId, ctx.at, scope.vipSectionId, scope.areaId],
   );
   const price = r[0] ?? fail('PRICE_MISSING', 'Aucun tarif en vigueur pour ce format');
-  if (price.units_out === null) fail('VALIDATION', 'Vente à la dose : prévue au lot 3 (S21)');
   return price;
 }
 
@@ -264,6 +268,9 @@ async function reserve(
   offline: boolean,
 ): Promise<Entry[]> {
   const loc = await counterLocation(ctx, line.counter_id);
+  // 3.4 (S21) : à la dose, le volume est pris sur les bouteilles entamées (restes d'abord).
+  if (line.units_out === null)
+    return reserveDoses(ctx, line, loc, qty * (line.dose_ml ?? 0), offline);
   const free = await ctx.ledger.account('stock_free', { location: loc }, line.product_id);
   const reserved = await ctx.ledger.account('stock_reserved', { location: loc }, line.product_id);
   const unexplained = await ctx.ledger.account(
@@ -272,7 +279,7 @@ async function reserve(
     line.product_id,
   );
   await ctx.ledger.lock(free, reserved, unexplained);
-  const units = qty * (line.units_out ?? 1);
+  const units = qty * line.units_out;
   const b = await ctx.ledger.balance(free);
   const entries: Entry[] = [];
   const short = units - b.qty;
@@ -368,18 +375,27 @@ async function deliverLine(
   receivable: string,
 ): Promise<number> {
   const loc = await counterLocation(ctx, line.counter_id);
-  const reserved = await ctx.ledger.account('stock_reserved', { location: loc }, line.product_id);
+  const measure = line.units_out === null ? 'ml' : 'unit';
+  const reserved = await ctx.ledger.account(
+    'stock_reserved',
+    { location: loc },
+    line.product_id,
+    measure,
+  );
   const out = await ctx.ledger.account(
     'stock_out',
     { night: line.night_id, counter: line.counter_id },
     line.product_id,
+    measure,
   );
   const sales = await ctx.ledger.account('sales', {
     night: line.night_id,
     counter: line.counter_id,
   });
-  const units = qty * (line.units_out ?? 1);
+  const units = qty * perUnit(line);
   const move = await ctx.ledger.moveStock(reserved, out, units);
+  // 3.4 : la dose versée est tracée sur la bouteille d'où vient sa réservation (coût au volume sorti).
+  if (measure === 'ml') await recordPours(ctx, line, units);
   const amount = qty * (line.unit_price_fg - line.unit_discount_fg);
   const tx = await ctx.ledger.post(
     'delivery',
@@ -564,6 +580,7 @@ async function outcomeTarget(
   line: LineRow,
   outcome: CancelOutcome,
   place: string,
+  measure: 'unit' | 'ml' = 'unit',
 ): Promise<string | null> {
   switch (outcome) {
     case 'returned':
@@ -577,9 +594,10 @@ async function outcomeTarget(
         'stock_loss',
         { night: line.night_id, ref: outcome },
         line.product_id,
+        measure,
       );
     case 'not_recovered':
-      return ctx.ledger.account('stock_unexplained', { location: place }, line.product_id);
+      return ctx.ledger.account('stock_unexplained', { location: place }, line.product_id, measure);
     case 'consumed':
     case 'offered':
       // Le produit a bien été bu : il reste sorti (jamais de seconde sortie, jamais de retour fictif).
@@ -643,6 +661,10 @@ export async function lineCancel(
   if (fromDelivered > 0 && p.outcome === undefined)
     fail('VALIDATION', 'Préciser le devenir du produit déjà remis', { field: 'outcome' });
   const outcome = fromDelivered > 0 ? (p.outcome ?? null) : null;
+  if (line.units_out === null && (outcome === 'returned' || outcome === 'opened_kept'))
+    fail('VALIDATION', 'Dose servie : ni retour en stock ni bouteille conservée', {
+      field: 'outcome',
+    });
   if ((outcome === 'returned' || outcome === 'opened_kept') && !controller)
     fail(
       'RIGHT_DENIED',
@@ -693,13 +715,17 @@ export async function lineCancel(
   const entries: Entry[] = [];
   const loc = line.status === 'pending' ? null : await counterLocation(ctx, line.counter_id);
   const releasable = Math.min(fromUndelivered, line.reserved_qty);
-  if (loc && releasable > 0) {
+  if (loc && releasable > 0 && line.units_out === null)
+    // 3.4 : le volume réservé retourne dans ses bouteilles.
+    entries.push(...(await releaseDoses(ctx, line, loc, releasable * perUnit(line))));
+  else if (loc && releasable > 0) {
     const reserved = await ctx.ledger.account('stock_reserved', { location: loc }, line.product_id);
     const free = await ctx.ledger.account('stock_free', { location: loc }, line.product_id);
     entries.push(
       ...(await ctx.ledger.moveStock(reserved, free, releasable * (line.units_out ?? 1))).entries,
     );
   }
+  let keptBottle: ((tx: string) => Promise<void>) | null = null;
   const receivable = await ctx.ledger.account('tab_receivable', {
     ref: line.tab_id ?? line.order_id,
   });
@@ -715,15 +741,33 @@ export async function lineCancel(
         : await ctx.ledger.account('sales', { night: line.night_id, counter: line.counter_id });
     if (amount > 0)
       entries.push({ account: receivable, amount: -amount }, { account: counterpart, amount });
-    const units = fromDelivered * (line.units_out ?? 1);
+    const units = fromDelivered * perUnit(line);
+    const measure = line.units_out === null ? 'ml' : 'unit';
     const place = loc ?? (await counterLocation(ctx, line.counter_id));
-    const target = await outcomeTarget(ctx, line, outcome, place);
     const out = await ctx.ledger.account(
       'stock_out',
       { night: line.night_id, counter: line.counter_id },
       line.product_id,
+      measure,
     );
-    if (target !== null) entries.push(...(await ctx.ledger.moveStock(out, target, units)).entries);
+    if (outcome === 'opened_kept') {
+      // 3.4 : la bouteille entamée revient comme une bouteille suivie, avec son volume restant (D88).
+      const kept = await keptBottleEntries(ctx, {
+        bottleId: (await ctx.one<{ id: string }>('SELECT uuidv7() AS id', [], 'Identifiant')).id,
+        productId: line.product_id,
+        locationId: place,
+        outAccount: out,
+        remainingMl: p.remainingMl ?? 0,
+        nightId: line.night_id,
+        lineId: line.id,
+      });
+      entries.push(...kept.entries);
+      keptBottle = kept.record;
+    } else {
+      const target = await outcomeTarget(ctx, line, outcome, place, measure);
+      if (target !== null)
+        entries.push(...(await ctx.ledger.moveStock(out, target, units)).entries);
+    }
     if (outcome === 'consumed' || outcome === 'not_recovered') {
       // Écart à examiner, jamais imputé à une personne : valeur au coût figé de la sortie.
       varianceUnits = units;
@@ -919,6 +963,7 @@ export async function lineCancel(
           entries,
         )
       : null;
+  if (keptBottle && tx) await keptBottle(tx);
   await ctx.c.query(
     `INSERT INTO club.line_cancellation (club_id, id, line_id, qty, after_delivery, reason, by_member_id, approved_by, at,
        ledger_tx_id, operation_id, outcome, refund_fg, refund_shift_id, remaining_ml, credit_released_fg, authorized_by)
@@ -1004,8 +1049,8 @@ export async function lineCancel(
     );
   if (varianceUnits > 0)
     await ctx.c.query(
-      `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id)
-       VALUES ($1, $2, $3, $4, $5, $6, 'cancel_outcome', $7)`,
+      `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id, unit)
+       VALUES ($1, $2, $3, $4, $5, $6, 'cancel_outcome', $7, $8)`,
       [
         ctx.clubId,
         line.night_id,
@@ -1014,6 +1059,7 @@ export async function lineCancel(
         -varianceUnits,
         -varianceValue,
         p.cancellationId,
+        line.units_out === null ? 'ml' : 'unit',
       ],
     );
   const cancelled = line.cancelled_qty + p.qty;

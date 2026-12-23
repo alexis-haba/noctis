@@ -163,7 +163,8 @@ describe('D58 · devenir du produit, sans double sortie de stock', () => {
         remainingMl: 480,
       }),
     );
-    expect(await stock('open_bottle', where)).toBe(before + 1);
+    // 3.4 (D88) : la bouteille est désormais suivie en ml, avec son volume restant.
+    expect(await stock('open_bottle', where)).toBe(before + 480);
     const [c] = await sql<{ remaining_ml: number }>(
       admin,
       'SELECT remaining_ml FROM club.line_cancellation WHERE id = $1',
