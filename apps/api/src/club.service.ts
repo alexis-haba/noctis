@@ -7,6 +7,7 @@ import {
   rightsReport,
   roleAt,
   securityPolicy,
+  ruleAt,
   withClub,
   type ApplyOptions,
   type ApplyResult,
@@ -203,19 +204,15 @@ export class ClubService {
           WHERE club_id = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $2 ORDER BY created_at DESC`,
         [at],
       );
-      const mode = await q<{ m: string | null; r: string | null }>(
-        `SELECT (SELECT value->>'mode' FROM club.club_setting WHERE club_id = $1 AND key = 'storeroom_mode'
-            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1) AS m,
-                (SELECT value->>'mode' FROM club.club_setting WHERE club_id = $1 AND key = 'remainder_check_mode'
-            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1) AS r`,
-        [at],
-      );
+      // D100 : modes lus dans les règles de gestion (établissement).
+      const supply = (await ruleAt(c, ctx.clubId, 'stock.supply_mode', {}, at)).value;
+      const late = (await ruleAt(c, ctx.clubId, 'stock.takeover.late_check', {}, at)).value;
       return {
         role,
         /** D74 : approvisionnement simple (le gérant se sert lui-même) ou double contrôle. */
-        storeroomMode: mode[0]?.m === 'simple' ? ('simple' as const) : ('dual' as const),
+        storeroomMode: supply === 'simple' ? ('simple' as const) : ('dual' as const),
         /** 3.3 : contrôle des restes strict (défaut) ou flexible. */
-        remainderMode: mode[0]?.r === 'flexible' ? ('flexible' as const) : ('strict' as const),
+        remainderMode: late === true ? ('flexible' as const) : ('strict' as const),
         counters: counters.map((x) => ({
           id: x.id,
           name: x.name,

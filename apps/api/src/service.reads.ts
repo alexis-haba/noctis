@@ -3,7 +3,7 @@
 // ces lectures ne font que montrer ce que la personne peut voir (détail des factures : titulaire, comptoir,
 // supervision) et masquer les actions qu'elle ne peut pas faire.
 import { photoRef } from './library.ts';
-import { decideFor, roleAt, withClub } from '@noctis/db';
+import { decideFor, roleAt, ruleAt, withClub } from '@noctis/db';
 import { moneyPosition, tabTotals, type BillLine, type LineStatus } from '@noctis/domain';
 import { APPROVAL_KEYS } from '@noctis/sync/service';
 import type {
@@ -242,7 +242,7 @@ export async function serviceSnapshot(
       `SELECT l.counter_id, a.product_id, a.kind, sum(b.balance)::bigint AS s
          FROM club.stock_location l
          JOIN club.ledger_account a ON a.club_id = l.club_id AND a.location_id = l.id
-                                   AND a.kind IN ('stock_free', 'stock_reserved')
+                                   AND a.unit = 'unit' AND a.kind IN ('stock_free', 'stock_reserved')
          JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
         WHERE l.club_id = $1 AND l.counter_id IS NOT NULL AND l.active AND l.kind IN ('counter_shelf', 'fridge')
         GROUP BY l.counter_id, a.product_id, a.kind`,
@@ -759,13 +759,10 @@ export async function serviceSnapshot(
           ORDER BY t.sent_at`,
         [clubId, here.map((l) => l.id)],
       );
-      const mode = await c.query<{ m: string | null }>(
-        `SELECT (SELECT value->>'mode' FROM club.club_setting WHERE club_id = $1 AND key = 'storeroom_mode'
-            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1) AS m`,
-        [clubId, at],
-      );
+      const supply = (await ruleAt(c, clubId, 'stock.supply_mode', {}, new Date(at).toISOString()))
+        .value;
       base.counterStock = {
-        storeroomMode: mode.rows[0]?.m === 'simple' ? 'simple' : 'dual',
+        storeroomMode: supply === 'simple' ? 'simple' : 'dual',
         locations: here.map((l) => ({ id: l.id, name: l.name, kind: l.kind })),
         storerooms: locs.rows
           .filter((l) => l.kind === 'storeroom')

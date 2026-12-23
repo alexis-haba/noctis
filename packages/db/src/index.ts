@@ -30,3 +30,5 @@ export { Device, newId } from './ops.ts';
 export { seed } from './seed.ts';
 export { securityPolicy, type PolicyVersion } from './engine/policy.ts';
 export { RIGHTS_RECHECK_AFTER_MS } from './engine/context.ts';
+export { ruleAt, ruleChain, ruleVersions, type RulePlace } from './engine/rules.ts';
+export { takeoverFacts, takeoverRules } from './engine/handlers/takeover.ts';

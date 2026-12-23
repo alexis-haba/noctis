@@ -1,7 +1,7 @@
 // Lot 3 · 3.2 (S30, D17) : livraisons et registre des dommages. Lecture seule ; les écritures passent par le moteur
 // (stock.receive, damage.decide), qui revérifie chaque droit. Le coût proposé est le dernier coût du bon, sinon le
 // coût moyen du stock ; il reste modifiable et se fige à l'entrée.
-import { decideFor, withClub } from '@noctis/db';
+import { decideFor, ruleAt, withClub } from '@noctis/db';
 import type pg from 'pg';
 import type { ClubContext } from './club.service.ts';
 import { ApiError } from './errors.ts';
@@ -122,7 +122,7 @@ export async function receivingView(
                     WHERE rl.club_id = p.club_id AND rl.product_id = p.id ORDER BY r.at DESC LIMIT 1),
                   (SELECT CASE WHEN sum(b.balance) > 0 THEN (sum(b.value_fg) / sum(b.balance))::bigint END
                      FROM club.account_balance b JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
-                    WHERE a.club_id = p.club_id AND a.product_id = p.id AND a.kind = 'stock_free')) AS cost
+                    WHERE a.club_id = p.club_id AND a.product_id = p.id AND a.unit = 'unit' AND a.kind = 'stock_free')) AS cost
            FROM club.product p WHERE p.club_id = $1 AND p.active ORDER BY p.category, p.name`,
         [clubId],
       )
@@ -231,18 +231,16 @@ export async function receivingView(
                          WHERE t.club_id = l.club_id AND t.night_id = $2 AND a.location_id = l.id) AS moved,
                 (SELECT array_agg(a.product_id ORDER BY a.product_id) FROM club.account_balance b
                    JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
-                  WHERE a.club_id = l.club_id AND a.location_id = l.id AND a.kind IN ('stock_free', 'stock_reserved')
+                  WHERE a.club_id = l.club_id AND a.location_id = l.id AND a.unit = 'unit' AND a.kind IN ('stock_free', 'stock_reserved')
                     AND b.balance > 0) AS products
            FROM club.stock_location l WHERE l.club_id = $1 AND l.active AND l.kind IN ('storeroom', 'fridge', 'counter_shelf')`,
         [clubId, night.id],
       );
-      const mode = await c.query<{ m: string | null }>(
-        `SELECT value->>'mode' AS m FROM club.club_setting WHERE club_id = $1 AND key = 'remainder_check_mode'
-            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1`,
-        [clubId, at],
-      );
+      const late = (
+        await ruleAt(c, clubId, 'stock.takeover.late_check', {}, new Date(at).toISOString())
+      ).value;
       control = {
-        mode: mode.rows[0]?.m === 'flexible' ? 'flexible' : 'strict',
+        mode: late === true ? 'flexible' : 'strict',
         nightId: night.id,
         nightLabel: night.label,
         previousLabel: night.previous,

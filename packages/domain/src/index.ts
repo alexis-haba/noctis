@@ -20,3 +20,5 @@ export * from './rescue.ts';
 export * as permissions from './permissions/index.ts';
 export * from './operations.ts';
 export * from './contributions.ts';
+export * from './rules.ts';
+export * from './takeover.ts';

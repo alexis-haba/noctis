@@ -153,7 +153,10 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Relève | Passation | `handover` (`shift_handover`) |
 | Sous-catégorie | Sous-famille | `subcategory` |
 | Examen d’un écart (contestation, recomptage, arbitrage) | Révision, réclamation | `variance_review` (`contest`, `recount`, `arbitrate`) |
-| Mode d’approvisionnement (simple, double contrôle) | Mode magasin | `storeroom_mode` (`simple`, `dual`) |
+| Mode d’approvisionnement (simple, double contrôle) | Mode magasin | règle `stock.supply_mode` (`simple`, `dual`) ; ancien réglage `storeroom_mode` (D100) |
+| Prise en charge du stock (reprise automatique, intelligente, stricte, D99) | Passation, inventaire d’ouverture | `stock_takeover` (`auto`, `smart`, `strict`) ; incident `stock_incident` ; contrôle demandé `stock_check_request` ; procédure exceptionnelle `stock_takeover_bypass` |
+| Règle de gestion (D100) | Paramètre, option | `business_rule` (portées `club`, `area`, `counter`, `location`) |
+| Bouteille entamée, dose (D99, 3.4) | Bouteille ouverte, mesure | `open_bottle`, `bottle_event`, format `dose_ml` |
 | Caisse provisoire | Caisse temporaire | `shift` de type `provisional` (mission `provisional_till`) |
 | Mise en quarantaine (saisie hors période) | Rejet automatique | `quarantine_item` (`quarantine.resolve`) |
 | Régularisation | Rectification | `adjustment` |

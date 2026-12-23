@@ -57,6 +57,7 @@ import { closingView } from './closing.reads.ts';
 import { contributionsView } from './contributions.reads.ts';
 import { interventionsView } from './interventions.reads.ts';
 import { receivingView } from './stock.reads.ts';
+import { rulesView, takeoverView } from './takeover.reads.ts';
 import { nextWake } from './wake.ts';
 import {
   auditClub,
@@ -630,6 +631,20 @@ export class ClubController {
   async receiving(@Auth() auth: AuthContext) {
     const ctx = await this.clubs.context(auth);
     return receivingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+  }
+
+  /** D99 : reprise du stock des emplacements dont je suis responsable (plan de contrôle calculé par le serveur). */
+  @Get('stock/takeover')
+  async takeover(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    return takeoverView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+  }
+
+  /** D100 : règles de gestion (définitions, valeurs par portée, historique). */
+  @Get('rules')
+  async rules(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    return rulesView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
   }
 
   /** D82 : soirées nécessitant une intervention (paginées). */

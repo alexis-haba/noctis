@@ -3,6 +3,13 @@
 // 3. traitement dans un SAVEPOINT ; 4. la ligne club.operation est écrite en dernier (FK différées).
 // Une saisie hors ligne refusée par une règle métier part en quarantaine (D21 : jamais perdue).
 import {
+  stockCheckRequest,
+  stockIncident,
+  stockTakeover,
+  stockTakeoverBypass,
+} from './handlers/takeover.ts';
+import { ruleSet } from './handlers/rules.ts';
+import {
   bottleLoss,
   bottleMeasure,
   bottleOpen,
@@ -139,6 +146,11 @@ const HANDLERS: Record<OperationType, Handler> = {
   'stock.variance_match': stockVarianceMatch,
   'stock.recount': stockRecount,
   'product.pour_tolerance': productPourTolerance,
+  'rule.set': ruleSet,
+  'stock.takeover': stockTakeover,
+  'stock.incident': stockIncident,
+  'stock.check_request': stockCheckRequest,
+  'stock.takeover_bypass': stockTakeoverBypass,
   'bottle.open': bottleOpen,
   'bottle.transfer': bottleTransfer,
   'bottle.measure': bottleMeasure,

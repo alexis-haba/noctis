@@ -85,7 +85,16 @@ export const PAYLOADS = {
   'club.planned_end': z.object({ settingId: id, plannedEnd: hhmm }),
   /** D74 : approvisionnement simple (le gérant prélève et réceptionne) ou à double contrôle (deux personnes). */
   'club.storeroom_mode': z.object({ settingId: id, mode: z.enum(['simple', 'dual']) }),
-  /** 3.3 : contrôle des restes strict (avant tout mouvement) ou flexible (contrôle tardif exceptionnel motivé). */
+  /** D100 : règle de gestion (établissement, espace, comptoir ou emplacement) ; null = retour à l'héritage. */
+  'rule.set': z.object({
+    ruleVersionId: id,
+    key: z.string().min(3).max(80),
+    scope: z.enum(['club', 'area', 'counter', 'location']),
+    scopeId: anyId.optional(),
+    value: z.union([z.string().max(40), z.number().int(), z.boolean()]).nullable(),
+    reason: z.string().trim().max(300).optional(),
+  }),
+  /** 3.3, remplacé par D99/D100 : écrit la règle « contrôle tardif exceptionnel » (compatibilité). */
   'club.remainder_mode': z.object({ settingId: id, mode: z.enum(['strict', 'flexible']) }),
   /** D74 : examen d'un écart : contestation, recomptage journalisé (caisse reçue) ou arbitrage nommé. */
   'variance.review': z.object({
@@ -233,6 +242,56 @@ export const PAYLOADS = {
       .array(z.object({ productId: anyId, countedQty: z.number().int().nonnegative() }))
       .min(1)
       .max(200),
+    reason: z.string().trim().min(3).max(300),
+    authorization: authorizationSchema.optional(),
+  }),
+  /**
+   * D99 : prise en charge du stock d'un emplacement. Sans lignes : reprise confirmée (aucune écriture de stock) ;
+   * avec lignes : comptage à l'aveugle (exigé ou volontaire). anomaly : différence ou anomalie signalée.
+   */
+  'stock.takeover': z.object({
+    takeoverId: id,
+    locationId: anyId,
+    countId: id.optional(),
+    lines: z
+      .array(
+        z.object({
+          productId: anyId,
+          countedQty: z.number().int().nonnegative(),
+          /** D74 : unités endommagées comprises dans le compté ; elles quittent le disponible. */
+          damagedQty: z.number().int().nonnegative().optional(),
+          /** D74 : justification d'un écart positif ou négatif. */
+          note: z.string().trim().max(200).optional(),
+        }),
+      )
+      .max(500)
+      .optional(),
+    bottles: z
+      .array(
+        z.object({ measureId: id, bottleId: anyId, measuredMl: z.number().int().nonnegative() }),
+      )
+      .max(200)
+      .optional(),
+    anomaly: z.string().trim().min(3).max(300).optional(),
+  }),
+  /** D99 : incident sur un emplacement pendant la fermeture (frigo resté ouvert…). */
+  'stock.incident': z.object({
+    incidentId: id,
+    locationId: anyId,
+    kind: z.enum(['left_open', 'other']),
+    note: z.string().trim().min(3).max(300),
+  }),
+  /** D99 : contrôle demandé par le patron, éventuellement surprise. */
+  'stock.check_request': z.object({
+    requestId: id,
+    locationIds: z.array(anyId).min(1).max(100),
+    surprise: z.boolean(),
+    note: z.string().trim().max(300).optional(),
+  }),
+  /** D99 (mode strict) : procédure exceptionnelle avant la prise en charge, autorisée et journalisée. */
+  'stock.takeover_bypass': z.object({
+    bypassId: id,
+    locationId: anyId,
     reason: z.string().trim().min(3).max(300),
     authorization: authorizationSchema.optional(),
   }),

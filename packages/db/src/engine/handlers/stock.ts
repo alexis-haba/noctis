@@ -1,8 +1,11 @@
 // Stock (D16, D17) : entrées valorisées, transferts en deux temps, inventaires ; tout écart est examiné.
 import type { Payload } from '@noctis/domain';
+import { assertTakenOver } from './takeover.ts';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
+import { ruleAt } from '../rules.ts';
 import { checkAuthorization } from './authorization.ts';
+import { writeRule } from './rules.ts';
 import type { HandlerResult } from './types.ts';
 
 /**
@@ -11,22 +14,19 @@ import type { HandlerResult } from './types.ts';
  */
 /** D74 : approvisionnement « simple » (le gérant affecté prélève et réceptionne) ou « double » (par défaut). */
 export async function storeroomMode(ctx: OpContext): Promise<'simple' | 'dual'> {
-  const r = await ctx.q<{ v: string }>(
-    `SELECT value->>'mode' AS v FROM club.club_setting WHERE club_id = $1 AND key = 'storeroom_mode'
-      AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1`,
-    [ctx.clubId, ctx.at],
-  );
-  return r[0]?.v === 'simple' ? 'simple' : 'dual';
+  // D100 : règle de gestion « stock.supply_mode » (l'ancien réglage y a été repris par la migration 0048).
+  const r = await ruleAt(ctx.c, ctx.clubId, 'stock.supply_mode', {}, ctx.at);
+  return r.value === 'simple' ? 'simple' : 'dual';
 }
 
 /** 3.3 : mode du contrôle des restes (strict par défaut). */
-export async function remainderMode(ctx: OpContext): Promise<'strict' | 'flexible'> {
-  const r = await ctx.q<{ v: string | null }>(
-    `SELECT value->>'mode' AS v FROM club.club_setting WHERE club_id = $1 AND key = 'remainder_check_mode'
-       AND valid_from <= $2::timestamptz ORDER BY valid_from DESC LIMIT 1`,
-    [ctx.clubId, ctx.at],
-  );
-  return r[0]?.v === 'flexible' ? 'flexible' : 'strict';
+export async function remainderMode(
+  ctx: OpContext,
+  locationId: string,
+): Promise<'strict' | 'flexible'> {
+  // D99 / D100 : contrôle tardif exceptionnel autorisé ou non, réglable jusqu'à l'emplacement.
+  const r = await ruleAt(ctx.c, ctx.clubId, 'stock.takeover.late_check', { locationId }, ctx.at);
+  return r.value === true ? 'flexible' : 'strict';
 }
 
 /** 3.3 : le patron (ou un associé) choisit le mode du contrôle des restes. */
@@ -37,12 +37,13 @@ export async function clubRemainderMode(
   const role = await ctx.role();
   if (role !== 'owner' && role !== 'partner')
     fail('RIGHT_DENIED', 'Seul le patron règle le contrôle des restes');
-  await ctx.c.query(
-    `INSERT INTO club.club_setting (club_id, id, key, value, valid_from, set_by)
-     VALUES ($1, $2, 'remainder_check_mode', $3, $4, $5)`,
-    [ctx.clubId, p.settingId, { mode: p.mode }, ctx.at, ctx.actor],
-  );
-  await ctx.audit('club.remainder_mode', 'club_setting', p.settingId, { mode: p.mode });
+  await writeRule(ctx, {
+    id: p.settingId,
+    key: 'stock.takeover.late_check',
+    scope: 'club',
+    scopeId: null,
+    value: p.mode === 'flexible',
+  });
   return { nightId: null, result: { mode: p.mode } };
 }
 
@@ -54,12 +55,13 @@ export async function clubStoreroomMode(
   const role = await ctx.role();
   if (role !== 'owner' && role !== 'partner')
     fail('RIGHT_DENIED', 'Seul le patron règle l’approvisionnement');
-  await ctx.c.query(
-    `INSERT INTO club.club_setting (club_id, id, key, value, valid_from, set_by)
-     VALUES ($1, $2, 'storeroom_mode', $3, $4, $5)`,
-    [ctx.clubId, p.settingId, { mode: p.mode }, ctx.at, ctx.actor],
-  );
-  await ctx.audit('club.storeroom_mode', 'club_setting', p.settingId, { mode: p.mode });
+  await writeRule(ctx, {
+    id: p.settingId,
+    key: 'stock.supply_mode',
+    scope: 'club',
+    scopeId: null,
+    value: p.mode,
+  });
   return { nightId: null, result: { mode: p.mode } };
 }
 
@@ -128,6 +130,8 @@ export async function stockReceive(
       [ctx.clubId],
     )
   )[0]?.id;
+  // D99 (mode strict) : aucun approvisionnement avant la prise en charge de l'emplacement.
+  await assertTakenOver(ctx, p.locationId, night ?? null);
   const seen = new Set<string>();
   for (const l of p.lines) {
     if (seen.has(l.productId))
@@ -704,6 +708,7 @@ export async function stockTransferReceive(
     'Transfert',
   );
   if (t.status !== 'sent') fail('ALREADY_DONE', 'Transfert déjà réceptionné');
+  await assertTakenOver(ctx, t.to_location_id, t.night_id);
   if (p.qtyReceived > t.qty_sent)
     fail('VALIDATION', 'Quantité reçue supérieure à la quantité envoyée');
   if (t.sent_by === ctx.actor) {
@@ -815,7 +820,7 @@ export async function stockCount(
       [ctx.clubId, nightId, p.locationId],
     );
     if (moved.length > 0) {
-      if ((await remainderMode(ctx)) === 'strict')
+      if ((await remainderMode(ctx, p.locationId)) === 'strict')
         fail(
           'VALIDATION',
           'Contrôle des restes à faire avant tout nouveau mouvement de cet emplacement',
@@ -859,20 +864,48 @@ export async function stockCount(
       p.lateReason ?? null,
     ],
   );
+  const { variances, damaged } = await applyCountLines(ctx, {
+    countId: p.countId,
+    locationId: p.locationId,
+    nightId,
+    varianceNight,
+    attribution,
+    late,
+    lines: p.lines,
+  });
+  return { nightId, result: { variances, damaged } };
+}
+
+/** Lignes d'un comptage : écarts au registre (jamais imputés) et unités endommagées vers la quarantaine. */
+export async function applyCountLines(
+  ctx: OpContext,
+  a: {
+    countId: string;
+    locationId: string;
+    nightId: string | null;
+    varianceNight: string | null;
+    attribution: 'previous_night' | 'current_night' | 'undetermined';
+    late: boolean;
+    lines: Payload<'stock.count'>['lines'];
+  },
+): Promise<{
+  variances: { productId: string; qty: number }[];
+  damaged: { productId: string; qty: number }[];
+}> {
   const variances: { productId: string; qty: number }[] = [];
   const damaged: { productId: string; qty: number }[] = [];
-  for (const l of p.lines) {
+  for (const l of a.lines) {
     const dmg = l.damagedQty ?? 0;
     if (dmg > l.countedQty) fail('VALIDATION', 'Endommagées supérieures au compté');
-    const free = await ctx.ledger.account('stock_free', { location: p.locationId }, l.productId);
+    const free = await ctx.ledger.account('stock_free', { location: a.locationId }, l.productId);
     const reserved = await ctx.ledger.account(
       'stock_reserved',
-      { location: p.locationId },
+      { location: a.locationId },
       l.productId,
     );
     const unexplained = await ctx.ledger.account(
       'stock_unexplained',
-      { location: p.locationId },
+      { location: a.locationId },
       l.productId,
     );
     await ctx.ledger.lock(free, reserved, unexplained);
@@ -880,20 +913,20 @@ export async function stockCount(
     const r = await ctx.ledger.balance(reserved);
     const expected = f.qty + r.qty;
     // Contrôle tardif : reconstitution du mouvement net de la soirée en cours avant le constat.
-    const movedQty = late
+    const movedQty = a.late
       ? ((
           await ctx.q<{ s: number }>(
             `SELECT coalesce(sum(e.amount), 0)::int AS s FROM club.ledger_entry e
                JOIN club.ledger_tx t ON t.club_id = e.club_id AND t.id = e.tx_id
               WHERE e.club_id = $1 AND e.account_id = ANY($2::uuid[]) AND t.night_id = $3`,
-            [ctx.clubId, [free, reserved], nightId],
+            [ctx.clubId, [free, reserved], a.nightId],
           )
         )[0]?.s ?? 0)
       : null;
     await ctx.c.query(
       `INSERT INTO club.stock_count_line (club_id, count_id, product_id, expected_qty, counted_qty, damaged_qty, note, moved_qty)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [ctx.clubId, p.countId, l.productId, expected, l.countedQty, dmg, l.note ?? null, movedQty],
+      [ctx.clubId, a.countId, l.productId, expected, l.countedQty, dmg, l.note ?? null, movedQty],
     );
     const diff = l.countedQty - expected;
     if (dmg > 0) damaged.push({ productId: l.productId, qty: dmg });
@@ -908,10 +941,10 @@ export async function stockCount(
       tx = await ctx.ledger.post(
         'stock_count_variance',
         {
-          nightId: varianceNight,
+          nightId: a.varianceNight,
           occurredAt: ctx.at,
           operationId: ctx.env.id,
-          source: ['stock_count', p.countId],
+          source: ['stock_count', a.countId],
         },
         m.entries,
       );
@@ -921,10 +954,10 @@ export async function stockCount(
       tx = await ctx.ledger.post(
         'stock_count_variance',
         {
-          nightId: varianceNight,
+          nightId: a.varianceNight,
           occurredAt: ctx.at,
           operationId: ctx.env.id,
-          source: ['stock_count', p.countId],
+          source: ['stock_count', a.countId],
         },
         [
           { account: unexplained, amount: -adjust, valueFg: -value },
@@ -938,24 +971,24 @@ export async function stockCount(
        VALUES ($1, $2, $3, $4, $5, $6, 'count', $7, $8, $9)`,
       [
         ctx.clubId,
-        varianceNight,
-        p.locationId,
+        a.varianceNight,
+        a.locationId,
         l.productId,
         diff,
         value,
-        p.countId,
+        a.countId,
         tx,
-        attribution,
+        a.attribution,
       ],
     );
     variances.push({ productId: l.productId, qty: diff });
   }
   // D74 / S30 : les unités endommagées constatées quittent le disponible vers la quarantaine (registre des dommages).
   for (const d of damaged) {
-    const free = await ctx.ledger.account('stock_free', { location: p.locationId }, d.productId);
+    const free = await ctx.ledger.account('stock_free', { location: a.locationId }, d.productId);
     const quarantine = await ctx.ledger.account(
       'stock_quarantine',
-      { location: p.locationId },
+      { location: a.locationId },
       d.productId,
     );
     await ctx.ledger.lock(free, quarantine);
@@ -965,7 +998,12 @@ export async function stockCount(
     const m = await ctx.ledger.moveStock(free, quarantine, q);
     const tx = await ctx.ledger.post(
       'stock_damaged',
-      { nightId, occurredAt: ctx.at, operationId: ctx.env.id, source: ['stock_count', p.countId] },
+      {
+        nightId: a.nightId,
+        occurredAt: ctx.at,
+        operationId: ctx.env.id,
+        source: ['stock_count', a.countId],
+      },
       m.entries,
     );
     // Registre des dommages (S30) : constat daté, au coût figé de la sortie du disponible.
@@ -974,10 +1012,10 @@ export async function stockCount(
          recorded_by, at, ledger_tx_id, operation_id) VALUES ($1, $2, $3, $4, 'count', $5, 'damaged', $6, $7, $8, $9, $10, $11)`,
       [
         ctx.clubId,
-        p.locationId,
+        a.locationId,
         d.productId,
-        nightId ?? null,
-        p.countId,
+        a.nightId ?? null,
+        a.countId,
         q,
         m.valueFg,
         ctx.actor,
@@ -987,5 +1025,5 @@ export async function stockCount(
       ],
     );
   }
-  return { nightId, result: { variances, damaged } };
+  return { variances, damaged };
 }

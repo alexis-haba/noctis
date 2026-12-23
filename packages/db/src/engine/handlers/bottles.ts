@@ -5,6 +5,7 @@
 // jamais négatif (comptes non négatifs) ; une ligne ne sort jamais deux fois (ses prélèvements sont tracés).
 import { allocateFifo, bottlesToOpen, measureVariance, type Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
+import { ruleAt } from '../rules.ts';
 import { fail } from '../errors.ts';
 import type { Entry } from '../ledger.ts';
 import { checkAuthorization } from './authorization.ts';
@@ -510,13 +511,18 @@ export async function bottleTransfer(
 }
 
 /** Tolérance de mesure en vigueur pour un produit (versionnée, 0 ml par défaut, D88). */
-async function toleranceOf(ctx: OpContext, productId: string): Promise<number> {
+async function toleranceOf(ctx: OpContext, productId: string, locationId: string): Promise<number> {
   const r = await ctx.q<{ v: string | null }>(
     `SELECT value->>'ml' AS v FROM club.club_setting WHERE club_id = $1 AND key = $2
        AND valid_from <= $3::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1`,
     [ctx.clubId, `pour_tolerance:${productId}`, ctx.at],
   );
-  return Number(r[0]?.v ?? 0);
+  // Réglage du produit prioritaire ; sinon règle de gestion de l'emplacement (D100).
+  const own = r[0]?.v;
+  if (own !== undefined && own !== null) return Number(own);
+  return Number(
+    (await ruleAt(ctx.c, ctx.clubId, 'stock.pour_tolerance_ml', { locationId }, ctx.at)).value,
+  );
 }
 
 export async function bottleMeasure(
@@ -548,7 +554,11 @@ export async function bottleMeasure(
       pendingMl: pending,
     });
   const theoretical = c.qty + pending;
-  const v = measureVariance(theoretical, p.measuredMl, await toleranceOf(ctx, b.product_id));
+  const v = measureVariance(
+    theoretical,
+    p.measuredMl,
+    await toleranceOf(ctx, b.product_id, b.location_id),
+  );
   let tx: string | null = null;
   let valueFg = 0;
   if (v.diffMl < 0) {

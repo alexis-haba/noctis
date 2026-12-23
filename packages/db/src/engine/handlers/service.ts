@@ -1,6 +1,7 @@
 // Service : factures, commandes, décisions, remises physiques, annulations, ventes directes.
 // D16 : réservation à l'acceptation, sortie à la remise physique ; D17 : prix et coût figés.
 import { keptBottleEntries, recordPours, releaseDoses, reserveDoses } from './bottles.ts';
+import { assertTakenOver } from './takeover.ts';
 import type { CancelOutcome, Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
@@ -268,6 +269,8 @@ async function reserve(
   offline: boolean,
 ): Promise<Entry[]> {
   const loc = await counterLocation(ctx, line.counter_id);
+  // D99 (mode strict) : aucune vente avant la prise en charge de l'emplacement.
+  await assertTakenOver(ctx, loc, line.night_id);
   // 3.4 (S21) : à la dose, le volume est pris sur les bouteilles entamées (restes d'abord).
   if (line.units_out === null)
     return reserveDoses(ctx, line, loc, qty * (line.dose_ml ?? 0), offline);
