@@ -109,6 +109,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D95 | Avances de frais : échéance, plafond, justificatifs, restitutions partielles confirmées ; distinctes des avances sur salaire ; aucune retenue automatique (D18) | ✅ | 2026-12-23 |
 | D96 | Rapports selon droits, délégations et isolation ; PDF détaillé et synthétique, téléphone et impression | ✅ | 2026-12-23 |
 | D97 | Relève exceptionnelle : patron, associé habilité ou remplaçant désigné (mission datée) ; aucune auto-validation ; espèces en transit jusqu’à réception | ✅ | 2026-12-23 |
+| D98 | Bouteilles conservées pour un client (payées, gardées à l’établissement) : hors stock commercial, fiche client, numéro de bouteille, volume restant, historique des retraits ; formule Pro proposée | ⏳ | 2026-12-23 |
 
 ---
 
@@ -910,3 +911,22 @@ Base : [12_Decisions_D86_D97.md](12_Decisions_D86_D97.md). Les ajustements du fo
 - **D97 · Relève exceptionnelle** : délégation au patron, à un associé habilité ou à un remplaçant désigné à l'avance (mission datée, avec sa durée). Aucune auto-validation. Les espèces restent en transit jusqu'à leur réception.
 - **Complément (remboursement entre comptoirs)** : la caisse qui a réellement encaissé peut rembourser directement, après autorisation, une consommation servie par un autre comptoir, sans attendre sa fermeture. L'annulation, le retour physique et le remboursement restent trois gestes distincts.
 - **Références** : les retenues sur salaire relèvent de D18 ; D8 concerne la billetterie.
+
+### Compléments de l'étape 3.3 ✅ (validés le 23/12/2026)
+
+- **Contrôle des restes** : mode strict (par défaut : avant tout mouvement) ou flexible, réglé par le patron et versionné. En mode flexible, un contrôle tardif exceptionnel est possible : motif obligatoire, journalisé, mouvements nets de la soirée reconstitués ; son écart est marqué « période indéterminée ».
+- **Attribution** : un écart de reprise revient à la dernière soirée qui a mouvementé l'emplacement ; sans elle, il reste « indéterminé ». Jamais d'attribution arbitraire à une ancienne soirée.
+- **Recomptage** : une erreur de saisie se corrige par un recomptage rattaché au comptage initial, qui reste intact ; seule la différence passe au registre. Motif et accord d'une autre personne que celle qui a compté (S44). Si les écarts du produit se compensent, ils sont soldés ensemble.
+- **Démonstrations** : `pnpm demo:reset` recrée les données fictives (base de développement uniquement ; refus si un établissement ou un compte n'est pas fictif). Les scénarios ne laissent que quelques anomalies réalistes.
+
+### D98 · Bouteilles conservées pour un client ⏳ (proposée le 23/12/2026, à valider)
+
+Une bouteille entièrement payée par un client et conservée à l'établissement pour une prochaine visite.
+
+- **Distinction** : elle n'appartient plus au stock commercial. Elle quitte le stock vendable à la vente (sortie au coût figé, D17) et entre dans un registre de garde distinct, jamais revendable ni comptée dans le stock disponible.
+- **Fiche** : client (fiche client), numéro de bouteille unique et étiquette, produit, volume restant en ml, emplacement de garde, date de dépôt, durée de conservation, photo facultative.
+- **Retraits** : chaque service au client est un retrait en ml (dose ou volume mesuré), sans nouvelle vente (montant 0) ; historique complet ; le volume restant ne devient jamais négatif. Le client est identifié à chaque retrait (fiche ou code de la bouteille).
+- **Exceptions** : casse ou évaporation constatée (motif, nommée), bouteille réclamée à emporter, bouteille non réclamée après la durée prévue (aucune suppression ni revente automatique, D91 ; décision nommée du patron).
+- **Contrôle** : inventaire des bouteilles gardées distinct du stock ; écart = examen, jamais imputé automatiquement.
+- **Périmètre proposé : Pro** (proposition du fondateur, retenue comme recommandation) : valeur forte pour les établissements VIP ; en Standard, la vente d'une bouteille entière reste possible, sans garde.
+- **À trancher** : durée de garde par défaut, sort d'une bouteille non réclamée, garde par espace VIP ou réserve centrale.

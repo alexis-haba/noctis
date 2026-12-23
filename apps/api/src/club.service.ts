@@ -203,15 +203,19 @@ export class ClubService {
           WHERE club_id = $1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > $2 ORDER BY created_at DESC`,
         [at],
       );
-      const mode = await q<{ m: string | null }>(
+      const mode = await q<{ m: string | null; r: string | null }>(
         `SELECT (SELECT value->>'mode' FROM club.club_setting WHERE club_id = $1 AND key = 'storeroom_mode'
-            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1) AS m`,
+            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1) AS m,
+                (SELECT value->>'mode' FROM club.club_setting WHERE club_id = $1 AND key = 'remainder_check_mode'
+            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1) AS r`,
         [at],
       );
       return {
         role,
         /** D74 : approvisionnement simple (le gérant se sert lui-même) ou double contrôle. */
         storeroomMode: mode[0]?.m === 'simple' ? ('simple' as const) : ('dual' as const),
+        /** 3.3 : contrôle des restes strict (défaut) ou flexible. */
+        remainderMode: mode[0]?.r === 'flexible' ? ('flexible' as const) : ('strict' as const),
         counters: counters.map((x) => ({
           id: x.id,
           name: x.name,

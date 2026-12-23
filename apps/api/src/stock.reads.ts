@@ -48,6 +48,7 @@ export interface ReceivingView {
   }[];
   /** S33 / S43 : contrôle des restes de la soirée en cours, par emplacement (avant tout mouvement). */
   control: {
+    mode: 'strict' | 'flexible';
     nightId: string;
     nightLabel: string;
     previousLabel: string | null;
@@ -64,6 +65,11 @@ export interface ReceivingView {
     locationName: string;
     qty: number;
     valueFg: number;
+    attribution: string | null;
+    /** Comptage d'origine (recomptage possible) et dernière quantité saisie. */
+    countId: string | null;
+    lastCounted: number | null;
+    countedBy: string | null;
   }[];
   matches: {
     id: string;
@@ -230,7 +236,13 @@ export async function receivingView(
            FROM club.stock_location l WHERE l.club_id = $1 AND l.active AND l.kind IN ('storeroom', 'fridge', 'counter_shelf')`,
         [clubId, night.id],
       );
+      const mode = await c.query<{ m: string | null }>(
+        `SELECT value->>'mode' AS m FROM club.club_setting WHERE club_id = $1 AND key = 'remainder_check_mode'
+            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1`,
+        [clubId, at],
+      );
       control = {
+        mode: mode.rows[0]?.m === 'flexible' ? 'flexible' : 'strict',
         nightId: night.id,
         nightLabel: night.label,
         previousLabel: night.previous,
@@ -253,8 +265,18 @@ export async function receivingView(
         location_name: string;
         qty: number;
         value_fg: number;
+        attribution: string | null;
+        count_id: string | null;
+        last_counted: number | null;
+        counted_by: string | null;
       }>(
-        `SELECT v.id, v.created_at, n.label AS night_label, v.product_id, p.name AS product_name, v.location_id,
+        `SELECT v.id, v.created_at, v.attribution,
+                CASE WHEN v.source = 'count' THEN v.source_id END AS count_id,
+                (SELECT k.counted_by FROM club.stock_count k WHERE k.club_id = v.club_id AND k.id = v.source_id) AS counted_by,
+                CASE WHEN v.source = 'count' THEN (SELECT l.counted_qty FROM club.stock_count_line l
+                   JOIN club.stock_count k ON k.club_id = l.club_id AND k.id = l.count_id
+                  WHERE l.club_id = v.club_id AND l.product_id = v.product_id AND (k.id = v.source_id OR k.recount_of = v.source_id)
+                  ORDER BY k.counted_at DESC, k.id DESC LIMIT 1) END AS last_counted, n.label AS night_label, v.product_id, p.name AS product_name, v.location_id,
                 l.name AS location_name, v.qty, v.value_fg
            FROM club.stock_variance v
            JOIN club.product p ON p.club_id = v.club_id AND p.id = v.product_id
@@ -274,6 +296,10 @@ export async function receivingView(
       locationName: v.location_name,
       qty: v.qty,
       valueFg: v.value_fg,
+      attribution: v.attribution,
+      countId: v.count_id,
+      lastCounted: v.last_counted,
+      countedBy: v.counted_by,
     }));
     const matches = (
       await c.query<{

@@ -70,7 +70,8 @@
     "demo:lists": "node apps/web/scripts/capture-lists.ts",
     "demo:indigo:galerie": "node apps/web/scripts/gallery-indigo.ts",
     "demo:rapprochement": "node apps/web/scripts/reconcile.ts",
-    "demo:recover": "node apps/web/scripts/demo-recover.ts"
+    "demo:recover": "node apps/web/scripts/demo-recover.ts",
+    "demo:reset": "node apps/web/scripts/demo-reset.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

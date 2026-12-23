@@ -59,6 +59,7 @@ import { PageHead, PendingStrip } from './service-ui.tsx';
 interface Config {
   role: string | null;
   storeroomMode?: 'simple' | 'dual';
+  remainderMode?: 'strict' | 'flexible';
   counters: { id: string; name: string; defaultAreaId: string | null; active: boolean }[];
   locations: {
     id: string;
@@ -107,6 +108,7 @@ const CONFIG_OPS = [
   'catalog.adopt',
   'product.photo',
   'club.storeroom_mode',
+  'club.remainder_mode',
 ] as const;
 const UNIT_LABEL = { bottle: 'Bouteille', can: 'Canette', unit: 'Unité' } as const;
 
@@ -362,6 +364,29 @@ function Places({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
                 options={[
                   { value: 'dual', label: 'Double contrôle (deux personnes)' },
                   { value: 'simple', label: 'Simple (le gérant se sert lui-même)' },
+                ]}
+              />
+            )}
+          </div>
+        </Card>
+        <Card title="Contrôle des restes">
+          <div className="nx-stack" data-remainder-mode>
+            <p className="nx-subtle">
+              {cfg.remainderMode === 'flexible'
+                ? 'Mode flexible : un contrôle tardif reste possible, à titre exceptionnel, avec un motif ; son écart reste « période indéterminée ».'
+                : 'Mode strict : les restes se contrôlent avant tout mouvement de l’emplacement, sinon le contrôle est refusé.'}{' '}
+              Un écart n’est jamais attribué arbitrairement à une ancienne soirée.
+            </p>
+            {canEdit && (cfg.role === 'owner' || cfg.role === 'partner') && (
+              <SelectField
+                label="Contrôle des restes"
+                value={cfg.remainderMode ?? 'strict'}
+                onChange={(mode) =>
+                  void run('club.remainder_mode', { settingId: uuidv7(), mode }, 'Mode envoyé')
+                }
+                options={[
+                  { value: 'strict', label: 'Strict (avant tout mouvement)' },
+                  { value: 'flexible', label: 'Flexible (contrôle tardif motivé)' },
                 ]}
               />
             )}

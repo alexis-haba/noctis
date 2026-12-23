@@ -13,3 +13,7 @@ Légende : ✅ automatisé et vérifié · 📸 démontré dans l'application (s
 | 3.3   | S10 : transfert de 24, total inchangé, aucune vente                                      | ✅ `lot3-stock-control.test.ts`                                           |
 | 3.3   | S28 : +24 / −24 rapprochés, motif, accord nominatif du patron (gérant principal « sur accord ») | ✅ `lot3-stock-control.test.ts` · 📸 S28-01 à S28-04                |
 | 3.3   | S28 : écarts inégaux, même emplacement, déjà examinés, accès croisé → refus              | ✅ `lot3-stock-control.test.ts`                                           |
+| 3.3   | Mode strict (défaut) / flexible, réglé par le patron ; contrôle tardif motivé, mouvements reconstitués, écart « période indéterminée » | ✅ `lot3-stock-control.test.ts` · 📸 S33-04 |
+| 3.3   | Attribution non arbitraire : dernière soirée qui a mouvementé l'emplacement, sinon indéterminée | ✅ `lot3-stock-control.test.ts` · 📸 S33-02 |
+| 3.3   | Recomptage : comptage initial intact, différence seule au registre, accord d'une autre personne, écarts compensés soldés | ✅ `lot3-stock-control.test.ts` · 📸 S33-05, S33-06 |
+| 3.3   | Démonstrations isolées : `pnpm demo:reset` (fictif uniquement), anomalies réalistes conservées (4 écarts) | 📸 S28-04 |

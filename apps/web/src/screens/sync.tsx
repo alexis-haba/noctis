@@ -83,6 +83,8 @@ const OP_LABEL: Record<string, string> = {
   'variance.review': 'Examen d’un écart',
   'quarantine.resolve': 'Traitement d’une quarantaine',
   'club.storeroom_mode': 'Mode d’approvisionnement',
+  'club.remainder_mode': 'Mode du contrôle des restes',
+  'stock.recount': 'Recomptage',
   'stock.receive': 'Réception de stock',
   'damage.decide': 'Décision sur un dommage',
   'stock.variance_match': 'Rapprochement d’écarts de stock',

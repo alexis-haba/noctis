@@ -19,6 +19,33 @@ export async function storeroomMode(ctx: OpContext): Promise<'simple' | 'dual'> 
   return r[0]?.v === 'simple' ? 'simple' : 'dual';
 }
 
+/** 3.3 : mode du contrôle des restes (strict par défaut). */
+export async function remainderMode(ctx: OpContext): Promise<'strict' | 'flexible'> {
+  const r = await ctx.q<{ v: string | null }>(
+    `SELECT value->>'mode' AS v FROM club.club_setting WHERE club_id = $1 AND key = 'remainder_check_mode'
+       AND valid_from <= $2::timestamptz ORDER BY valid_from DESC LIMIT 1`,
+    [ctx.clubId, ctx.at],
+  );
+  return r[0]?.v === 'flexible' ? 'flexible' : 'strict';
+}
+
+/** 3.3 : le patron (ou un associé) choisit le mode du contrôle des restes. */
+export async function clubRemainderMode(
+  ctx: OpContext,
+  p: Payload<'club.remainder_mode'>,
+): Promise<HandlerResult> {
+  const role = await ctx.role();
+  if (role !== 'owner' && role !== 'partner')
+    fail('RIGHT_DENIED', 'Seul le patron règle le contrôle des restes');
+  await ctx.c.query(
+    `INSERT INTO club.club_setting (club_id, id, key, value, valid_from, set_by)
+     VALUES ($1, $2, 'remainder_check_mode', $3, $4, $5)`,
+    [ctx.clubId, p.settingId, { mode: p.mode }, ctx.at, ctx.actor],
+  );
+  await ctx.audit('club.remainder_mode', 'club_setting', p.settingId, { mode: p.mode });
+  return { nightId: null, result: { mode: p.mode } };
+}
+
 /** D74 : le patron (ou un associé) choisit le mode d'approvisionnement de l'établissement. */
 export async function clubStoreroomMode(
   ctx: OpContext,
@@ -225,6 +252,171 @@ export async function stockReceive(
       missing,
     },
   };
+}
+
+/**
+ * 3.3 : recomptage après une erreur de saisie. Le comptage initial n'est jamais modifié : un comptage « recount »
+ * lui est rattaché, et seule la différence avec la dernière saisie passe au registre, sur la même soirée et la même
+ * attribution que l'écart d'origine. Si les écarts du produit se compensent, ils sont soldés ensemble.
+ */
+export async function stockRecount(
+  ctx: OpContext,
+  p: Payload<'stock.recount'>,
+): Promise<HandlerResult> {
+  const orig = await ctx.one<{
+    night_id: string | null;
+    location_id: string;
+    kind: string;
+    counted_by: string;
+  }>(
+    'SELECT night_id, location_id, kind, counted_by FROM club.stock_count WHERE club_id = $1 AND id = $2',
+    [ctx.clubId, p.countId],
+    'Comptage',
+  );
+  if (orig.kind === 'recount') fail('VALIDATION', 'Recompter à partir du comptage initial');
+  await ctx.require('s59.compter_le_magasin', {
+    assigned:
+      (await assignedTo(ctx, orig.location_id)) || (await holdsLocation(ctx, orig.location_id)),
+  });
+  const a = await checkAuthorization(
+    ctx,
+    's44.examiner_les_ecarts_de_stock',
+    p.authorization ?? { mode: 'own', by: ctx.actor },
+    orig.night_id ? { nightId: orig.night_id } : {},
+  );
+  if (a.by === orig.counted_by)
+    fail('SAME_PERSON', 'Le recomptage est autorisé par une autre personne que celle qui a compté');
+  await ctx.c.query(
+    `INSERT INTO club.stock_count (club_id, id, night_id, location_id, kind, counted_by, counted_at, operation_id,
+       recount_of, recount_reason, authorized_by)
+     VALUES ($1, $2, $3, $4, 'recount', $5, $6, $7, $8, $9, $10)`,
+    [
+      ctx.clubId,
+      p.recountId,
+      orig.night_id,
+      orig.location_id,
+      ctx.actor,
+      ctx.at,
+      ctx.env.id,
+      p.countId,
+      p.reason,
+      a.by,
+    ],
+  );
+  const out: { productId: string; delta: number }[] = [];
+  for (const l of p.lines) {
+    const last = await ctx.q<{ counted_qty: number }>(
+      `SELECT l.counted_qty FROM club.stock_count_line l JOIN club.stock_count c ON c.club_id = l.club_id AND c.id = l.count_id
+        WHERE l.club_id = $1 AND (c.id = $2 OR c.recount_of = $2) AND c.id <> $4 AND l.product_id = $3
+        ORDER BY c.counted_at DESC, c.id DESC LIMIT 1`,
+      [ctx.clubId, p.countId, l.productId, p.recountId],
+    );
+    const before = last[0]?.counted_qty;
+    if (before === undefined)
+      return fail('VALIDATION', 'Produit absent du comptage initial', { productId: l.productId });
+    const delta = l.countedQty - before;
+    await ctx.c.query(
+      `INSERT INTO club.stock_count_line (club_id, count_id, product_id, expected_qty, counted_qty)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [ctx.clubId, p.recountId, l.productId, before, l.countedQty],
+    );
+    out.push({ productId: l.productId, delta });
+    if (delta === 0) continue;
+    const ov = await ctx.q<{ night_id: string | null; attribution: string | null }>(
+      `SELECT night_id, attribution FROM club.stock_variance WHERE club_id = $1 AND source_id = $2 AND product_id = $3
+        ORDER BY created_at LIMIT 1`,
+      [ctx.clubId, p.countId, l.productId],
+    );
+    const vNight = ov[0] ? ov[0].night_id : orig.night_id;
+    const attribution =
+      ov[0]?.attribution ?? (orig.kind === 'opening' ? 'undetermined' : 'current_night');
+    const free = await ctx.ledger.account(
+      'stock_free',
+      { location: orig.location_id },
+      l.productId,
+    );
+    const unexplained = await ctx.ledger.account(
+      'stock_unexplained',
+      { location: orig.location_id },
+      l.productId,
+    );
+    await ctx.ledger.lock(free, unexplained);
+    const f = await ctx.ledger.balance(free);
+    let entries;
+    let value: number;
+    if (delta < 0) {
+      if (f.qty < -delta)
+        fail(
+          'STOCK_INSUFFICIENT',
+          'Le stock a déjà bougé : recompter physiquement (comptage ponctuel)',
+          {
+            available: f.qty,
+          },
+        );
+      const m = await ctx.ledger.moveStock(free, unexplained, -delta);
+      entries = m.entries;
+      value = -m.valueFg;
+    } else {
+      const unit = f.qty > 0 ? Math.floor(f.valueFg / f.qty) : 0;
+      value = unit * delta;
+      entries = [
+        { account: unexplained, amount: -delta, valueFg: -value },
+        { account: free, amount: delta, valueFg: value },
+      ];
+    }
+    const tx = await ctx.ledger.post(
+      'stock_recount',
+      {
+        nightId: vNight,
+        occurredAt: ctx.at,
+        operationId: ctx.env.id,
+        source: ['stock_count', p.recountId],
+      },
+      entries,
+    );
+    await ctx.c.query(
+      `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id,
+         ledger_tx_id, attribution)
+       VALUES ($1, $2, $3, $4, $5, $6, 'recount', $7, $8, $9)`,
+      [
+        ctx.clubId,
+        vNight,
+        orig.location_id,
+        l.productId,
+        delta,
+        value,
+        p.recountId,
+        tx,
+        attribution,
+      ],
+    );
+    // Les écarts du produit se compensent : erreur de saisie, soldée avec le motif et l'accord.
+    const ids = await ctx.q<{ id: string; qty: number; status: string }>(
+      `SELECT v.id, v.qty, v.status FROM club.stock_variance v WHERE v.club_id = $1 AND v.product_id = $3
+          AND v.source_id IN (SELECT id FROM club.stock_count WHERE club_id = $1 AND (id = $2 OR recount_of = $2))`,
+      [ctx.clubId, p.countId, l.productId],
+    );
+    if (ids.reduce((x, v) => x + v.qty, 0) === 0)
+      await ctx.c.query(
+        `UPDATE club.stock_variance SET status = 'explained', explanation = $3, reviewed_by = $4, reviewed_at = $5
+          WHERE club_id = $1 AND id = ANY($2::uuid[]) AND status = 'to_review'`,
+        [
+          ctx.clubId,
+          ids.map((v) => v.id),
+          `Erreur de saisie corrigée par recomptage : ${p.reason}`,
+          a.by,
+          ctx.at,
+        ],
+      );
+  }
+  await ctx.audit(
+    'stock.recount',
+    'stock_count',
+    p.countId,
+    { recountId: p.recountId, lines: out },
+    p.reason,
+  );
+  return { ...(orig.night_id ? { nightId: orig.night_id } : {}), result: { lines: out } };
 }
 
 /** S28 : rapprochement d'un excédent et d'un manquant opposés ; les deux écarts sont soldés ensemble. */
@@ -599,12 +791,17 @@ export async function stockCount(
     [ctx.clubId],
   );
   const nightId = night[0]?.id ?? null;
-  // S33 / S43 : contrôle des restes à la reprise. L'écart entre la clôture précédente et le constat d'aujourd'hui
-  // appartient à la soirée précédente (rattaché à elle, à examiner) ; il se fait avant tout nouveau mouvement de
-  // l'emplacement, pour ne jamais mélanger l'écart d'hier aux apports d'aujourd'hui.
+  // S33 / S43 : contrôle des restes à la reprise, avant tout nouveau mouvement de l'emplacement. L'écart revient à la
+  // dernière soirée qui a mouvementé cet emplacement (jamais choisie arbitrairement) ; sans elle, il reste
+  // « indéterminé ». Mode flexible (choix du patron) : contrôle tardif exceptionnel, motivé, avec reconstitution des
+  // mouvements de la soirée ; son écart reste indéterminé (on ne peut plus séparer hier d'aujourd'hui).
   let varianceNight = nightId;
+  let attribution: 'previous_night' | 'current_night' | 'undetermined' = 'current_night';
+  let late = false;
+  if (p.kind !== 'opening' && p.lateReason !== undefined)
+    fail('VALIDATION', 'Motif de retard : réservé au contrôle des restes', { field: 'lateReason' });
   if (p.kind === 'opening') {
-    if (!nightId) fail('VALIDATION', 'Contrôle des restes : aucune soirée ouverte');
+    if (!nightId) return fail('VALIDATION', 'Contrôle des restes : aucune soirée ouverte');
     const done = await ctx.q<{ x: number }>(
       "SELECT 1 AS x FROM club.stock_count WHERE club_id = $1 AND night_id = $2 AND location_id = $3 AND kind = 'opening' LIMIT 1",
       [ctx.clubId, nightId, p.locationId],
@@ -617,27 +814,38 @@ export async function stockCount(
         WHERE t.club_id = $1 AND t.night_id = $2 AND a.location_id = $3 LIMIT 1`,
       [ctx.clubId, nightId, p.locationId],
     );
-    if (moved.length > 0)
-      fail(
-        'VALIDATION',
-        'Contrôle des restes à faire avant tout nouveau mouvement de cet emplacement',
-        {
-          field: 'kind',
-        },
+    if (moved.length > 0) {
+      if ((await remainderMode(ctx)) === 'strict')
+        fail(
+          'VALIDATION',
+          'Contrôle des restes à faire avant tout nouveau mouvement de cet emplacement',
+          { field: 'kind' },
+        );
+      if (p.lateReason === undefined)
+        fail('VALIDATION', 'Contrôle tardif : motif obligatoire', { field: 'lateReason' });
+      late = true;
+      attribution = 'undetermined';
+    } else {
+      if (p.lateReason !== undefined)
+        fail('VALIDATION', 'Aucun mouvement : le contrôle n’est pas tardif', {
+          field: 'lateReason',
+        });
+      const last = await ctx.q<{ night_id: string }>(
+        `SELECT t.night_id FROM club.ledger_tx t
+           JOIN club.ledger_entry e ON e.club_id = t.club_id AND e.tx_id = t.id
+           JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+          WHERE t.club_id = $1 AND a.location_id = $2 AND t.night_id IS NOT NULL AND t.night_id <> $3
+          ORDER BY t.occurred_at DESC, t.id DESC LIMIT 1`,
+        [ctx.clubId, p.locationId, nightId],
       );
-    varianceNight =
-      (
-        await ctx.q<{ id: string }>(
-          `SELECT id FROM club.night WHERE club_id = $1 AND id <> $2
-              AND opened_at < (SELECT opened_at FROM club.night WHERE club_id = $1 AND id = $2)
-            ORDER BY opened_at DESC LIMIT 1`,
-          [ctx.clubId, nightId],
-        )
-      )[0]?.id ?? nightId;
+      varianceNight = last[0]?.night_id ?? null;
+      attribution = varianceNight ? 'previous_night' : 'undetermined';
+    }
   }
   await ctx.c.query(
-    `INSERT INTO club.stock_count (club_id, id, night_id, location_id, kind, counted_by, counted_at, operation_id, handover_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    `INSERT INTO club.stock_count (club_id, id, night_id, location_id, kind, counted_by, counted_at, operation_id, handover_id,
+       late_reason)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       ctx.clubId,
       p.countId,
@@ -648,6 +856,7 @@ export async function stockCount(
       ctx.at,
       ctx.env.id,
       p.handoverId ?? null,
+      p.lateReason ?? null,
     ],
   );
   const variances: { productId: string; qty: number }[] = [];
@@ -670,10 +879,21 @@ export async function stockCount(
     const f = await ctx.ledger.balance(free);
     const r = await ctx.ledger.balance(reserved);
     const expected = f.qty + r.qty;
+    // Contrôle tardif : reconstitution du mouvement net de la soirée en cours avant le constat.
+    const movedQty = late
+      ? ((
+          await ctx.q<{ s: number }>(
+            `SELECT coalesce(sum(e.amount), 0)::int AS s FROM club.ledger_entry e
+               JOIN club.ledger_tx t ON t.club_id = e.club_id AND t.id = e.tx_id
+              WHERE e.club_id = $1 AND e.account_id = ANY($2::uuid[]) AND t.night_id = $3`,
+            [ctx.clubId, [free, reserved], nightId],
+          )
+        )[0]?.s ?? 0)
+      : null;
     await ctx.c.query(
-      `INSERT INTO club.stock_count_line (club_id, count_id, product_id, expected_qty, counted_qty, damaged_qty, note)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [ctx.clubId, p.countId, l.productId, expected, l.countedQty, dmg, l.note ?? null],
+      `INSERT INTO club.stock_count_line (club_id, count_id, product_id, expected_qty, counted_qty, damaged_qty, note, moved_qty)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [ctx.clubId, p.countId, l.productId, expected, l.countedQty, dmg, l.note ?? null, movedQty],
     );
     const diff = l.countedQty - expected;
     if (dmg > 0) damaged.push({ productId: l.productId, qty: dmg });
@@ -713,9 +933,20 @@ export async function stockCount(
       );
     }
     await ctx.c.query(
-      `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id, ledger_tx_id)
-       VALUES ($1, $2, $3, $4, $5, $6, 'count', $7, $8)`,
-      [ctx.clubId, varianceNight, p.locationId, l.productId, diff, value, p.countId, tx],
+      `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id, ledger_tx_id,
+         attribution)
+       VALUES ($1, $2, $3, $4, $5, $6, 'count', $7, $8, $9)`,
+      [
+        ctx.clubId,
+        varianceNight,
+        p.locationId,
+        l.productId,
+        diff,
+        value,
+        p.countId,
+        tx,
+        attribution,
+      ],
     );
     variances.push({ productId: l.productId, qty: diff });
   }

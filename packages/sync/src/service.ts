@@ -388,6 +388,7 @@ export const APPROVAL_KEYS = {
   's25.accorder_un_credit': 'Crédit client',
   's35.accorder_une_remise': 'Remise',
   's28.valider_un_rapprochement': 'Rapprochement d’écarts de stock',
+  's44.examiner_les_ecarts_de_stock': 'Recomptage d’un écart de stock',
 } as const;
 
 export type ApprovalStatus = 'pending' | 'granted' | 'used' | 'refused' | 'cancelled' | 'expired';

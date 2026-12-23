@@ -228,3 +228,94 @@ describe('3.3 · transfert et rapprochement (S10, S28)', () => {
     expect(foreign.errorCode).toBe('NOT_FOUND');
   });
 });
+
+describe('3.3 · compléments : mode flexible, attribution, recomptage', () => {
+  it('S33 : l’écart revient à la dernière soirée qui a mouvementé l’emplacement (jamais arbitraire)', async () => {
+    const [v] = await sql<{ attribution: string; night_id: string }>(
+      admin,
+      `SELECT v.attribution, v.night_id FROM club.stock_variance v JOIN club.stock_count c ON c.club_id = v.club_id AND c.id = v.source_id
+        WHERE v.club_id = $1 AND c.night_id = $2 AND c.kind = 'opening' AND c.location_id = $3 LIMIT 1`,
+      [club.id, n2.nightId, ct.shelfId],
+    );
+    expect(v).toEqual({ attribution: 'previous_night', night_id: n1.nightId });
+  });
+
+  it('mode flexible (patron) : contrôle tardif motivé, reconstitution, écart indéterminé', async () => {
+    const owner = new Device(club.id, club.owner);
+    const od = n2.managerDevices.get(other.id)!;
+    expect(
+      (await apply(app, od.op('club.remainder_mode', { settingId: newId(), mode: 'flexible' })))
+        .errorCode,
+    ).toBe('RIGHT_DENIED');
+    await ok(app, owner.op('club.remainder_mode', { settingId: newId(), mode: 'flexible' }));
+    try {
+      const have = await free(other.shelfId, malta.id);
+      const noReason = await apply(
+        app,
+        count(od, other.shelfId, 'opening', [{ productId: malta.id, countedQty: have - 1 }]),
+      );
+      expect(noReason.errorCode).toBe('VALIDATION');
+      const op = od.op('stock.count', {
+        countId: newId(),
+        locationId: other.shelfId,
+        kind: 'opening',
+        lateReason: 'Gérant arrivé après la première livraison',
+        lines: [{ productId: malta.id, countedQty: have - 1 }],
+      });
+      await ok(app, op);
+      const cid = (op.payload as { countId: string }).countId;
+      const [v] = await sql<{ attribution: string; night_id: string; qty: number }>(
+        admin,
+        'SELECT attribution, night_id, qty FROM club.stock_variance WHERE club_id = $1 AND source_id = $2',
+        [club.id, cid],
+      );
+      expect(v).toEqual({ attribution: 'undetermined', night_id: n2.nightId, qty: -1 });
+      const [line] = await sql<{ moved_qty: number }>(
+        admin,
+        'SELECT moved_qty FROM club.stock_count_line WHERE club_id = $1 AND count_id = $2',
+        [club.id, cid],
+      );
+      expect(line?.moved_qty).toBe(5);
+    } finally {
+      await ok(app, owner.op('club.remainder_mode', { settingId: newId(), mode: 'strict' }));
+    }
+  });
+
+  it('recomptage : comptage initial intact, différence seule au registre, écarts soldés si compensés', async () => {
+    const dev = n2.managerDevices.get(ct.id)!;
+    const q = await free(ct.shelfId, guinness.id);
+    const first = count(dev, ct.shelfId, 'spot', [{ productId: guinness.id, countedQty: q - 5 }]);
+    await ok(app, first);
+    const countId = (first.payload as { countId: string }).countId;
+    expect(await free(ct.shelfId, guinness.id)).toBe(q - 5);
+    const recount = (d: Device, qty: number) =>
+      d.op('stock.recount', {
+        recountId: newId(),
+        countId,
+        lines: [{ productId: guinness.id, countedQty: qty }],
+        reason: 'Erreur de saisie : 5 cartons oubliés',
+      });
+    // La personne qui a compté ne s'autorise pas elle-même.
+    expect(['SAME_PERSON', 'RIGHT_DENIED']).toContain(
+      (await apply(app, recount(dev, q))).errorCode,
+    );
+    await ok(app, recount(n2.gp, q));
+    expect(await free(ct.shelfId, guinness.id)).toBe(q);
+    const [orig] = await sql<{ counted_qty: number }>(
+      admin,
+      'SELECT counted_qty FROM club.stock_count_line WHERE club_id = $1 AND count_id = $2',
+      [club.id, countId],
+    );
+    expect(orig?.counted_qty).toBe(q - 5);
+    const vs = await sql<{ status: string; qty: number }>(
+      admin,
+      `SELECT status, qty FROM club.stock_variance WHERE club_id = $1 AND source_id IN
+         (SELECT id FROM club.stock_count WHERE club_id = $1 AND (id = $2 OR recount_of = $2)) ORDER BY qty`,
+      [club.id, countId],
+    );
+    expect(vs).toEqual([
+      { status: 'explained', qty: -5 },
+      { status: 'explained', qty: 5 },
+    ]);
+  });
+});

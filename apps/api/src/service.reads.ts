@@ -363,8 +363,8 @@ export async function serviceSnapshot(
     if (role && role !== 'waiter') {
       const cand = await c.query<{ id: string; display_name: string; role: Role | null }>(
         `SELECT m.id, m.display_name, club.role_at(m.club_id, m.id, $2::timestamptz) AS role
-           FROM club.member m WHERE m.club_id = $1 AND m.status = 'active' AND m.id <> $3`,
-        [clubId, at, me],
+           FROM club.member m WHERE m.club_id = $1 AND m.status = 'active'`,
+        [clubId, at],
       );
       const approvers: NonNullable<ServiceSnapshot['approvers']> = {};
       for (const key of Object.keys(APPROVAL_KEYS)) {
@@ -1089,6 +1089,7 @@ async function approvalsOf(
     line_name: string | null;
     line_unit_fg: number | null;
     match_summary: string | null;
+    recount_summary: string | null;
   }>(
     `SELECT r.id, r.permission_key, r.requester_member_id, q.display_name AS requester_name,
             r.approver_member_id, a.display_name AS approver_name, r.target_operation_id, r.target_type,
@@ -1103,7 +1104,16 @@ async function approvalsOf(
                JOIN club.stock_location mlp ON mlp.club_id = vp.club_id AND mlp.id = vp.location_id
                JOIN club.stock_location mln ON mln.club_id = vn.club_id AND mln.id = vn.location_id
               WHERE vp.club_id = r.club_id AND r.target_type = 'stock.variance_match'
-                AND vp.id::text = r.target_envelope->'payload'->>'plusVarianceId') AS match_summary
+                AND vp.id::text = r.target_envelope->'payload'->>'plusVarianceId') AS match_summary,
+            (SELECT rp.name || ' · ' || rl.name || ' : saisi ' || cl.counted_qty || ', corrigé ' ||
+                    (r.target_envelope->'payload'->'lines'->0->>'countedQty')
+               FROM club.stock_count rc
+               JOIN club.stock_location rl ON rl.club_id = rc.club_id AND rl.id = rc.location_id
+               JOIN club.product rp ON rp.club_id = rc.club_id
+                AND rp.id::text = r.target_envelope->'payload'->'lines'->0->>'productId'
+               JOIN club.stock_count_line cl ON cl.club_id = rc.club_id AND cl.count_id = rc.id AND cl.product_id = rp.id
+              WHERE rc.club_id = r.club_id AND r.target_type = 'stock.recount'
+                AND rc.id::text = r.target_envelope->'payload'->>'countId') AS recount_summary
        FROM club.approval_request r
        JOIN club.member q ON q.club_id = r.club_id AND q.id = r.requester_member_id
        JOIN club.member a ON a.club_id = r.club_id AND a.id = r.approver_member_id
@@ -1153,6 +1163,7 @@ async function approvalsOf(
         ? { targetLine: { name: x.line_name, unitFg: x.line_unit_fg } }
         : {}),
       ...(x.match_summary ? { targetSummary: [x.match_summary] } : {}),
+      ...(x.recount_summary ? { targetSummary: [x.recount_summary] } : {}),
     };
   });
 }

@@ -137,6 +137,19 @@ try {
   );
 
   // ---------------------------------------------------------------- 3.3 · restes à la reprise (S33, S43)
+  // La veille : un apport réel à l'étagère du Bar 1, puis fin de service (c'est elle qui recevra l'écart).
+  const eve = newId();
+  await must(
+    gpDev.op('night.open', { nightId: eve, label: 'Lot 3 · Veille', openingMode: 'manager' }),
+  );
+  await must(
+    gpDev.op('stock.receive', {
+      receiptId: newId(),
+      locationId: bar1.shelfId,
+      lines: [{ productId: skol.id, qty: 6, unitCostFg: skol.unitCostFg }],
+    }),
+  );
+  await must(gpDev.op('night.end_service', { nightId: eve }));
   const nightId = newId();
   await must(
     gpDev.op('night.open', {
@@ -223,6 +236,55 @@ try {
     false,
   );
 
+  // Mode flexible (choix de la patronne) : contrôle tardif exceptionnel, motivé, écart « période indéterminée ».
+  const ownerDev = new Device(fx.id, fx.owner);
+  await must(ownerDev.op('club.remainder_mode', { settingId: newId(), mode: 'flexible' }));
+  const atStore = (
+    await k.db.query<{ product_id: string; name: string; qty: string }>(
+      `SELECT a.product_id, p.name, sum(b.balance) AS qty FROM club.account_balance b
+         JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
+         JOIN club.product p ON p.club_id = a.club_id AND p.id = a.product_id
+        WHERE a.club_id = $1 AND a.location_id = $2 AND a.kind IN ('stock_free', 'stock_reserved')
+        GROUP BY a.product_id, p.name HAVING sum(b.balance) > 0`,
+      [fx.id, storeroom],
+    )
+  ).rows;
+  const lateShort = atStore.find((r) => r.product_id !== malta.id && n(r.qty) >= 1) ?? atStore[0];
+  await nav(gp, '/accueil');
+  await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: 'Restes à la reprise' }).click({ timeout: T });
+  await ctl.getByLabel('Emplacement').selectOption(storeroom);
+  await ctl.getByText('Contrôle tardif exceptionnel').waitFor({ timeout: T });
+  await ctl.getByLabel('Motif du retard').fill('Gérant arrivé après la livraison du magasin');
+  for (const r of atStore)
+    await ctl
+      .getByRole('textbox', { name: `Saisir · ${r.name}` })
+      .fill(String(n(r.qty) - (r === lateShort ? 1 : 0)));
+  await gp.getByRole('heading', { name: 'Restes à la reprise' }).first().scrollIntoViewIfNeeded();
+  await shot(
+    gp,
+    'S33-04-controle-tardif',
+    'Mode flexible : contrôle tardif motivé, mouvements reconstitués',
+    false,
+  );
+  await ctl.getByRole('button', { name: 'Valider les restes' }).click();
+  const lateV = await until(
+    () =>
+      one<{ attribution: string; night_id: string; moved: number | null }>(
+        `SELECT v.attribution, v.night_id, l.moved_qty AS moved FROM club.stock_variance v
+           JOIN club.stock_count c ON c.club_id = v.club_id AND c.id = v.source_id
+           JOIN club.stock_count_line l ON l.club_id = c.club_id AND l.count_id = c.id AND l.product_id = v.product_id
+          WHERE v.club_id = $1 AND c.night_id = $2 AND c.location_id = $3 AND c.late_reason IS NOT NULL`,
+        [fx.id, nightId, storeroom],
+      ),
+    (r) => r !== undefined,
+  );
+  check(
+    lateV?.attribution === 'undetermined' && lateV.night_id === nightId && lateV.moved !== null,
+    'Contrôle tardif : écart « période indéterminée », jamais attribué à une ancienne soirée ; mouvements reconstitués',
+  );
+  await must(ownerDev.op('club.remainder_mode', { settingId: newId(), mode: 'strict' }));
+
   // ---------------------------------------------------------------- 3.3 · rapprochement (S28)
   const shelfMalta = await bal('stock_free', 'a.location_id = $3 AND a.product_id = $4', [
     bar1.shelfId,
@@ -275,7 +337,7 @@ try {
   await nav(boss, '/accueil');
   await boss.locator('[data-approval-alert]').waitFor({ timeout: T * 2 });
   await boss.getByRole('button', { name: 'Décider' }).click();
-  const grant = boss.getByRole('button', { name: /^Accorder · Rapprochement/ }).first();
+  const grant = boss.getByRole('button', { name: /^Accorder · Transfert oublié/ }).first();
   await grant.waitFor({ timeout: T });
   const card = await boss.locator('[data-approval]').first().innerText();
   check(
@@ -316,6 +378,58 @@ try {
     'S28-04-rapprochement-valide',
     'S28 · Rapprochement validé, motif et accord tracés',
     false,
+  );
+
+  // Recomptage (erreur de saisie) : le comptage initial reste intact ; l'auteur du comptage ne s'autorise pas.
+  const row = gp
+    .locator('[data-variance]')
+    .filter({ hasText: lateShort?.name ?? '' })
+    .filter({ hasText: 'période indéterminée' })
+    .first();
+  await row.getByRole('button', { name: 'Recompter (erreur de saisie)' }).click({ timeout: T });
+  const rbox = dialog(gp);
+  await rbox
+    .getByRole('textbox', { name: 'Saisir · Quantité corrigée' })
+    .fill(String(n(lateShort?.qty)));
+  await rbox.getByLabel('Motif').fill('Un carton oublié derrière l’étagère');
+  check(
+    (await rbox.getByRole('button', { name: 'Moi-même' }).count()) === 0,
+    'Recomptage : la personne qui a compté ne s’autorise pas elle-même',
+  );
+  await shot(
+    gp,
+    'S33-05-recomptage',
+    'Recomptage motivé, accord d’une autre personne demandé',
+    false,
+  );
+  await rbox.getByRole('button', { name: 'Enregistrer le recomptage' }).click();
+  await nav(boss, '/accueil');
+  await boss.locator('[data-approval-alert]').waitFor({ timeout: T * 2 });
+  await boss.getByRole('button', { name: 'Décider' }).click();
+  const grantR = boss.getByRole('button', { name: /^Accorder · Correction d’une saisie/ }).first();
+  await grantR.waitFor({ timeout: T });
+  await shot(
+    boss,
+    'S33-06-patronne-recomptage',
+    'Recomptage : la patronne voit la saisie et la correction',
+  );
+  await grantR.click();
+  const rc = await until(
+    () =>
+      one<{ n: number; orig: number }>(
+        `SELECT (SELECT count(*)::int FROM club.stock_variance v WHERE v.club_id = $1 AND v.status = 'explained'
+                   AND v.source_id IN (SELECT id FROM club.stock_count WHERE club_id = $1 AND location_id = $2
+                                        AND night_id = $3 AND (late_reason IS NOT NULL OR kind = 'recount'))) AS n,
+                (SELECT count(*)::int FROM club.stock_count WHERE club_id = $1 AND location_id = $2 AND night_id = $3
+                   AND late_reason IS NOT NULL) AS orig`,
+        [fx.id, storeroom, nightId],
+      ),
+    (r) => (r?.n ?? 0) >= 2,
+    120,
+  );
+  check(
+    (rc?.n ?? 0) >= 2 && rc?.orig === 1,
+    'Recomptage accordé : écart initial et correction soldés ensemble, comptage initial conservé',
   );
 } catch (e) {
   await k.failure();

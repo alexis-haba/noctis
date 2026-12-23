@@ -84,9 +84,14 @@ export function describeTarget(
       lines: [`Remise totale : ${fgText(disc)}`],
     };
   }
+  if (type === 'stock.recount')
+    return {
+      title: 'Correction d’une saisie de comptage',
+      lines: [...(summary ?? []), `Motif : ${str(payload['reason'], '—')}`],
+    };
   if (type === 'stock.variance_match')
     return {
-      title: 'Rapprochement d’écarts de stock',
+      title: 'Transfert oublié entre deux emplacements',
       lines: [...(summary ?? []), `Motif : ${str(payload['reason'], '—')}`],
     };
   return { title: type, lines: [] };
@@ -133,7 +138,13 @@ type Mode = 'own' | 'remote' | 'code';
  * D34 : accord nominatif pour UNE opération. `run` envoie l'opération (moi-même, code) ou la demande
  * (à distance) ; renvoie ce qui s'est passé pour le message à l'utilisateur.
  */
-export function useAuthorization(permissionKey: string | null, amountFg = 0, ownOnly = false) {
+export function useAuthorization(
+  permissionKey: string | null,
+  amountFg = 0,
+  ownOnly = false,
+  /** La personne ne peut pas s'autoriser elle-même (ex. recompter son propre comptage). */
+  excludeSelf = false,
+) {
   const svc = useService();
   const sync = useSync();
   const online = useOnline();
@@ -143,7 +154,7 @@ export function useAuthorization(permissionKey: string | null, amountFg = 0, own
   const approvers =
     fromServer ?? snap.staff.filter((s) => s.role === 'owner' || s.role === 'partner');
   // Délégation (D34) : la liste vient des droits effectifs calculés par le serveur.
-  const self = approvers.some((a) => a.memberId === me.memberId);
+  const self = !excludeSelf && approvers.some((a) => a.memberId === me.memberId);
   const others = ownOnly ? [] : approvers.filter((a) => a.memberId !== me.memberId);
   const [mode, setMode] = useState<Mode>(self ? 'own' : 'remote');
   const [by, setBy] = useState('');

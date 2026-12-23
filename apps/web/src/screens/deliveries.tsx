@@ -66,6 +66,7 @@ export interface ReceivingView {
     }[];
   }[];
   control: {
+    mode: 'strict' | 'flexible';
     nightId: string;
     nightLabel: string;
     previousLabel: string | null;
@@ -81,6 +82,10 @@ export interface ReceivingView {
     locationName: string;
     qty: number;
     valueFg: number;
+    attribution: string | null;
+    countId: string | null;
+    lastCounted: number | null;
+    countedBy: string | null;
   }[];
   matches: {
     id: string;

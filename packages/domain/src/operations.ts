@@ -85,6 +85,8 @@ export const PAYLOADS = {
   'club.planned_end': z.object({ settingId: id, plannedEnd: hhmm }),
   /** D74 : approvisionnement simple (le gérant prélève et réceptionne) ou à double contrôle (deux personnes). */
   'club.storeroom_mode': z.object({ settingId: id, mode: z.enum(['simple', 'dual']) }),
+  /** 3.3 : contrôle des restes strict (avant tout mouvement) ou flexible (contrôle tardif exceptionnel motivé). */
+  'club.remainder_mode': z.object({ settingId: id, mode: z.enum(['strict', 'flexible']) }),
   /** D74 : examen d'un écart : contestation, recomptage journalisé (caisse reçue) ou arbitrage nommé. */
   'variance.review': z.object({
     reviewId: id,
@@ -220,12 +222,28 @@ export const PAYLOADS = {
     transferId: id,
     qtyReceived: z.number().int().nonnegative(),
   }),
+  /**
+   * 3.3 : recomptage d'un comptage (erreur de saisie). Le comptage initial reste intact ; seule la différence
+   * entre la quantité corrigée et la dernière saisie est passée au registre. Accord d'une autre personne (S44).
+   */
+  'stock.recount': z.object({
+    recountId: id,
+    countId: anyId,
+    lines: z
+      .array(z.object({ productId: anyId, countedQty: z.number().int().nonnegative() }))
+      .min(1)
+      .max(200),
+    reason: z.string().trim().min(3).max(300),
+    authorization: authorizationSchema.optional(),
+  }),
   'stock.count': z.object({
     countId: id,
     locationId: anyId,
     kind: z.enum(['opening', 'closing', 'spot']),
     /** D74 : comptage du stock transmis à la relève (rattaché à la relève). */
     handoverId: id.optional(),
+    /** 3.3 (mode flexible) : contrôle des restes tardif, après un mouvement ; motif obligatoire. */
+    lateReason: z.string().trim().min(3).max(300).optional(),
     lines: z
       .array(
         z.object({

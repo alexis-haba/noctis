@@ -52,6 +52,7 @@ export function RemainderCheck(props: { view: ReceivingView; reload: () => void 
   const [location, setLocation] = useState('');
   const [found, setFound] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
+  const [lateReason, setLateReason] = useState('');
   if (!ctl)
     return (
       <EmptyState icon="clock" title="Aucune soirée ouverte">
@@ -63,6 +64,8 @@ export function RemainderCheck(props: { view: ReceivingView; reload: () => void 
     .map((id) => view.products.find((p) => p.id === id))
     .filter((p) => p !== undefined);
   const missing = products.filter((p) => found[p.id] === undefined).length;
+  // Mode flexible : contrôle tardif exceptionnel, motivé ; l'écart reste « période indéterminée ».
+  const late = loc !== undefined && loc.moved && !loc.checked && ctl.mode === 'flexible';
   const status = (l: (typeof ctl.locations)[number]) =>
     l.checked ? 'Contrôlé' : l.moved ? 'Mouvement déjà fait' : 'À contrôler';
 
@@ -74,10 +77,12 @@ export function RemainderCheck(props: { view: ReceivingView; reload: () => void 
         countId: uuidv7(),
         locationId: loc.id,
         kind: 'opening',
+        ...(late ? { lateReason: lateReason.trim() } : {}),
         lines: products.map((p) => ({ productId: p.id, countedQty: found[p.id] ?? 0 })),
       });
       toast('pending', 'Restes envoyés · en attente de confirmation du serveur');
       setFound({});
+      setLateReason('');
       props.reload();
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Saisie impossible');
@@ -123,7 +128,7 @@ export function RemainderCheck(props: { view: ReceivingView; reload: () => void 
           <Banner tone="confirmed" title="Restes contrôlés">
             Ce reste confirmé sert de base à la soirée.
           </Banner>
-        ) : loc.moved ? (
+        ) : loc.moved && !late ? (
           <Banner tone="error" title="Contrôle impossible">
             Un mouvement a déjà eu lieu ici : l’écart d’hier se mêlerait aux apports d’aujourd’hui.
             Faites un comptage ponctuel depuis le comptoir.
@@ -138,6 +143,22 @@ export function RemainderCheck(props: { view: ReceivingView; reload: () => void 
           </Banner>
         ) : (
           <div className="nx-stack">
+            {late && (
+              <>
+                <Banner tone="pending" title="Contrôle tardif exceptionnel">
+                  Des mouvements ont déjà eu lieu ici : le serveur les reconstitue, mais l’écart ne
+                  peut plus être séparé entre hier et aujourd’hui. Il restera « période indéterminée
+                  ».
+                </Banner>
+                <TextField
+                  label="Motif du retard"
+                  value={lateReason}
+                  onValue={setLateReason}
+                  maxLength={300}
+                  placeholder="Ex. : gérant arrivé après la première livraison"
+                />
+              </>
+            )}
             <div className="nx-count-grid">
               {products.map((p) => (
                 <Qty
@@ -150,7 +171,11 @@ export function RemainderCheck(props: { view: ReceivingView; reload: () => void 
                 />
               ))}
             </div>
-            <Button icon="checkCircle" disabled={busy || missing > 0} onClick={() => void submit()}>
+            <Button
+              icon="checkCircle"
+              disabled={busy || missing > 0 || (late && lateReason.trim().length < 3)}
+              onClick={() => void submit()}
+            >
               {missing > 0
                 ? `Reste ${count(missing, 'produit', 'produits')} à compter`
                 : 'Valider les restes'}
@@ -167,6 +192,7 @@ export function VarianceMatch(props: { view: ReceivingView; reload: () => void }
   const { view } = props;
   const svc = useService();
   const [pair, setPair] = useState<{ plus: Variance; minus: Variance } | null>(null);
+  const [recount, setRecount] = useState<Variance | null>(null);
   const pairsOf = (v: Variance) =>
     v.qty > 0
       ? view.variances.filter(
@@ -189,7 +215,11 @@ export function VarianceMatch(props: { view: ReceivingView; reload: () => void }
                 <span>
                   <span className="nx-orow__title">{v.productName}</span>
                   <span className="nx-orow__sub" style={{ display: 'block' }}>
-                    {v.locationName} · {v.nightLabel ?? 'hors soirée'} · {timeText(v.at)}
+                    {v.locationName} ·{' '}
+                    {v.attribution === 'undetermined'
+                      ? 'période indéterminée'
+                      : (v.nightLabel ?? 'hors soirée')}{' '}
+                    · {timeText(v.at)}
                   </span>
                 </span>
                 <span className="nx-row" style={{ gap: 8 }}>
@@ -210,6 +240,11 @@ export function VarianceMatch(props: { view: ReceivingView; reload: () => void }
                     Rapprocher du manquant de {m.locationName} ({m.qty})
                   </Button>
                 ))}
+              {svc.snap !== null && view.caps.count && v.countId && v.lastCounted !== null && (
+                <Button variant="secondary" icon="pencil" onClick={() => setRecount(v)}>
+                  Recompter (erreur de saisie)
+                </Button>
+              )}
             </div>
           ))}
         </div>
@@ -229,6 +264,15 @@ export function VarianceMatch(props: { view: ReceivingView; reload: () => void }
             ))}
           </div>
         </Card>
+      )}
+      {recount && svc.snap && (
+        <RecountDialog
+          variance={recount}
+          onClose={() => {
+            setRecount(null);
+            props.reload();
+          }}
+        />
       )}
       {pair && svc.snap && (
         <MatchDialog
@@ -297,6 +341,75 @@ function MatchDialog(props: { pair: { plus: Variance; minus: Variance }; onClose
           placeholder="Ex. : transfert non saisi pendant le rush"
         />
         {auth.ui('stock.variance_match', build)}
+      </div>
+    </ConfirmDialog>
+  );
+}
+
+/** 3.3 : recomptage après une erreur de saisie ; le comptage initial reste intact. */
+function RecountDialog(props: { variance: Variance; onClose: () => void }) {
+  const v = props.variance;
+  const toast = useToast();
+  const svc = useService();
+  // Celui qui a compté ne s'autorise pas lui-même à corriger son comptage.
+  const auth = useAuthorization(
+    's44.examiner_les_ecarts_de_stock',
+    0,
+    false,
+    v.countedBy === svc.snap?.me.memberId,
+  );
+  const [qty, setQty] = useState(v.lastCounted ?? 0);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const build = (a: Parameters<Parameters<typeof auth.run>[1]>[0]) => ({
+    recountId: uuidv7(),
+    countId: v.countId ?? '',
+    lines: [{ productId: v.productId, countedQty: qty }],
+    reason: reason.trim(),
+    authorization: a,
+  });
+  return (
+    <ConfirmDialog
+      open
+      icon="pencil"
+      title="Recompter"
+      confirmLabel="Enregistrer le recomptage"
+      busy={busy}
+      confirmDisabled={reason.trim().length < 3 || qty === v.lastCounted || auth.problem !== null}
+      onCancel={props.onClose}
+      onConfirm={() => {
+        setBusy(true);
+        void auth
+          .run('stock.recount', build)
+          .then((r) => {
+            toast(
+              'pending',
+              r === 'requested'
+                ? 'Demande d’accord envoyée'
+                : 'Recomptage envoyé · en attente de confirmation du serveur',
+            );
+            props.onClose();
+          })
+          .catch((e: unknown) =>
+            toast('error', e instanceof Error ? e.message : 'Saisie impossible'),
+          )
+          .finally(() => setBusy(false));
+      }}
+    >
+      <div className="nx-stack" style={{ textAlign: 'left' }}>
+        <p>
+          {v.productName} · {v.locationName} : saisi {v.lastCounted ?? 0}. Le comptage initial est
+          conservé ; seule la différence passe au registre.
+        </p>
+        <Qty label="Quantité corrigée" value={qty} min={0} max={9999} onChange={setQty} />
+        <TextField
+          label="Motif"
+          value={reason}
+          onValue={setReason}
+          maxLength={300}
+          placeholder="Ex. : un carton oublié derrière le frigo"
+        />
+        {auth.ui('stock.recount', build)}
       </div>
     </ConfirmDialog>
   );

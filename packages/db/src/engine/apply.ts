@@ -63,6 +63,8 @@ import {
   stockReceive,
   damageDecide,
   stockVarianceMatch,
+  stockRecount,
+  clubRemainderMode,
   stockTransferReceive,
   stockTransferSend,
 } from './handlers/stock.ts';
@@ -128,6 +130,8 @@ const HANDLERS: Record<OperationType, Handler> = {
   'stock.receive': stockReceive,
   'damage.decide': damageDecide,
   'stock.variance_match': stockVarianceMatch,
+  'stock.recount': stockRecount,
+  'club.remainder_mode': clubRemainderMode,
   'stock.transfer.send': stockTransferSend,
   'stock.transfer.receive': stockTransferReceive,
   'stock.count': stockCount,
