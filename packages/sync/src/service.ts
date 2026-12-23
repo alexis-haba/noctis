@@ -387,6 +387,7 @@ export const APPROVAL_KEYS = {
   's22.autoriser_une_consommation_offerte': 'Consommation offerte',
   's25.accorder_un_credit': 'Crédit client',
   's35.accorder_une_remise': 'Remise',
+  's28.valider_un_rapprochement': 'Rapprochement d’écarts de stock',
 } as const;
 
 export type ApprovalStatus = 'pending' | 'granted' | 'used' | 'refused' | 'cancelled' | 'expired';
@@ -412,6 +413,8 @@ export interface ApprovalView {
   targetResult: { status: string; errorCode: string | null } | null;
   /** Ligne visée (annulation), lue côté serveur : nom et prix net figé, même hors de la soirée affichée. */
   targetLine?: { name: string; unitFg: number };
+  /** Détail lisible calculé par le serveur (ex. rapprochement S28 : produit, quantités, emplacements). */
+  targetSummary?: string[];
 }
 
 /** Tarif affiché pour une table : carré VIP > espace > tarif général (même ordre que le moteur, S34). */

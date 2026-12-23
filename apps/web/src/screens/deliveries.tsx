@@ -23,8 +23,9 @@ import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
 import { AppShell, useGuard } from './home.tsx';
 import { PageHead, ViewBanner } from './service-ui.tsx';
+import { Qty, RemainderCheck, VarianceMatch } from './stock-control.tsx';
 
-interface ReceivingView {
+export interface ReceivingView {
   locations: { id: string; name: string; kind: string; counterName: string | null }[];
   products: { id: string; name: string; category: string; costFg: number | null }[];
   receipts: {
@@ -64,7 +65,35 @@ interface ReceivingView {
       at: string;
     }[];
   }[];
-  caps: { receive: boolean; decide: boolean };
+  control: {
+    nightId: string;
+    nightLabel: string;
+    previousLabel: string | null;
+    locations: { id: string; checked: boolean; moved: boolean; products: string[] }[];
+  } | null;
+  variances: {
+    id: string;
+    at: string;
+    nightLabel: string | null;
+    productId: string;
+    productName: string;
+    locationId: string;
+    locationName: string;
+    qty: number;
+    valueFg: number;
+  }[];
+  matches: {
+    id: string;
+    at: string;
+    productName: string;
+    qty: number;
+    plusLocation: string;
+    minusLocation: string;
+    reason: string;
+    validatedBy: string;
+    authorizedBy: string | null;
+  }[];
+  caps: { receive: boolean; decide: boolean; count: boolean; match: boolean };
 }
 
 interface Draft {
@@ -78,27 +107,28 @@ interface Draft {
 
 const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
 
-/** Compteur avec intitulé visible : sur une ligne de livraison, chaque quantité doit se lire sans deviner. */
-function Qty(props: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <div className="nx-field">
-      <span className="nx-field__label">{props.label}</span>
-      <Stepper editable {...props} />
-    </div>
-  );
-}
+const TITLES = {
+  control: [
+    'Restes à la reprise',
+    'Avant tout mouvement, comptez ce qui reste : l’écart revient à la soirée précédente (S33).',
+  ],
+  match: [
+    'Écarts de stock',
+    'Un excédent et un manquant opposés sur deux emplacements se rapprochent, avec motif et accord.',
+  ],
+  new: [
+    'Livraisons',
+    'Seules les quantités acceptées deviennent vendables. Le reste part au registre des dommages, au coût du bon.',
+  ],
+  damages: ['Registre des dommages', 'Chaque dommage attend une décision nommée et motivée.'],
+  history: ['Bons reçus', 'Les vingt derniers bons de livraison.'],
+} as const;
 const CAUSE = { damaged: 'Abîmé', to_return: 'À retourner' } as const;
 
 export function DeliveriesScreen() {
   useGuard();
   return (
-    <AppShell title="Livraisons">
+    <AppShell title="Contrôle du stock">
       <ViewBanner />
       <Deliveries />
     </AppShell>
@@ -111,7 +141,7 @@ function Deliveries() {
   const toast = useToast();
   const [view, setView] = useState<ReceivingView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'new' | 'damages' | 'history'>('new');
+  const [tab, setTab] = useState<'control' | 'match' | 'new' | 'damages' | 'history'>('control');
   const [location, setLocation] = useState('');
   const [supplier, setSupplier] = useState('');
   const [reference, setReference] = useState('');
@@ -216,16 +246,17 @@ function Deliveries() {
 
   return (
     <div className="nx-stack nx-stack--lg">
-      <PageHead
-        eyebrow="Stock"
-        title="Livraisons"
-        sub="Seules les quantités acceptées deviennent vendables. Le reste part au registre des dommages, au coût du bon."
-      />
+      <PageHead eyebrow="Stock" title={TITLES[tab][0]} sub={TITLES[tab][1]} />
       <Chips
         label="Vue"
         value={tab}
         onChange={(v) => setTab(v)}
         items={[
+          { value: 'control', label: 'Restes à la reprise' },
+          {
+            value: 'match',
+            label: `Écarts${view.variances.length ? ` · ${String(view.variances.length)}` : ''}`,
+          },
           { value: 'new', label: 'Nouvelle livraison' },
           {
             value: 'damages',
@@ -234,6 +265,8 @@ function Deliveries() {
           { value: 'history', label: 'Bons reçus' },
         ]}
       />
+      {tab === 'control' && <RemainderCheck view={view} reload={() => void load()} />}
+      {tab === 'match' && <VarianceMatch view={view} reload={() => void load()} />}
       {tab === 'new' && (
         <div className="nx-ops-split" data-delivery-form>
           <Card title="Bon de livraison">

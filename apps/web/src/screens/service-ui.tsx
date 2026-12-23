@@ -16,6 +16,7 @@ export const OP_TITLE: Record<string, string> = {
   'club.storeroom_mode': 'Mode d’approvisionnement',
   'stock.receive': 'Réception de stock',
   'damage.decide': 'Décision sur un dommage',
+  'stock.variance_match': 'Rapprochement d’écarts de stock',
   'tab.transfer': 'Reprise ou déplacement de facture',
   'tab.unpaid': 'Qualification d’un impayé',
   'variance.assign': 'Traitement d’un écart confié',

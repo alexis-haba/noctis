@@ -189,6 +189,17 @@ export const PAYLOADS = {
       .min(1)
       .max(200),
   }),
+  /**
+   * S28 : rapprochement validé d'un excédent et d'un manquant opposés (même produit, deux emplacements) : transfert
+   * oublié. Motif obligatoire ; gérant principal sur accord du patron (S28), jamais de compensation automatique.
+   */
+  'stock.variance_match': z.object({
+    matchId: id,
+    plusVarianceId: anyId,
+    minusVarianceId: anyId,
+    reason: z.string().trim().min(3).max(300),
+    authorization: authorizationSchema.optional(),
+  }),
   /** S30 : décision nommée sur un dommage : retour au fournisseur (avoir attendu) ou perte définitive. */
   'damage.decide': z.object({
     decisionId: id,

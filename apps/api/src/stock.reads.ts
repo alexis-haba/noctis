@@ -46,7 +46,37 @@ export interface ReceivingView {
       at: string;
     }[];
   }[];
-  caps: { receive: boolean; decide: boolean };
+  /** S33 / S43 : contrôle des restes de la soirée en cours, par emplacement (avant tout mouvement). */
+  control: {
+    nightId: string;
+    nightLabel: string;
+    previousLabel: string | null;
+    locations: { id: string; checked: boolean; moved: boolean; products: string[] }[];
+  } | null;
+  /** S28 : écarts à examiner, candidats au rapprochement, et rapprochements validés. */
+  variances: {
+    id: string;
+    at: string;
+    nightLabel: string | null;
+    productId: string;
+    productName: string;
+    locationId: string;
+    locationName: string;
+    qty: number;
+    valueFg: number;
+  }[];
+  matches: {
+    id: string;
+    at: string;
+    productName: string;
+    qty: number;
+    plusLocation: string;
+    minusLocation: string;
+    reason: string;
+    validatedBy: string;
+    authorizedBy: string | null;
+  }[];
+  caps: { receive: boolean; decide: boolean; count: boolean; match: boolean };
 }
 
 export async function receivingView(
@@ -63,8 +93,10 @@ export async function receivingView(
     const caps = {
       receive: await can('s30.receptionner_une_livraison'),
       decide: await can('s44.examiner_les_ecarts_de_stock'),
+      count: await can('s59.compter_le_magasin'),
+      match: (await decideFor(c, s, 's28.valider_un_rapprochement', {})).allowed,
     };
-    if (!caps.receive && !caps.decide)
+    if (!caps.receive && !caps.decide && !caps.count)
       throw new ApiError(403, 'RIGHT_DENIED', 'Réservé aux gérants affectés et au patron');
     const locations = (
       await c.query<{ id: string; name: string; kind: string; counter_name: string | null }>(
@@ -166,6 +198,119 @@ export async function receivingView(
       recordedByName: d.by_name,
       decisions: d.decisions ?? [],
     }));
-    return { locations, products, receipts, damages, caps };
+    const night = (
+      await c.query<{ id: string; label: string; previous: string | null }>(
+        `SELECT n.id, n.label,
+                (SELECT p.label FROM club.night p WHERE p.club_id = n.club_id AND p.opened_at < n.opened_at
+                  ORDER BY p.opened_at DESC LIMIT 1) AS previous
+           FROM club.night n WHERE n.club_id = $1 AND n.status IN ('operating', 'service_ended', 'closed_provisional')
+          ORDER BY n.opened_at DESC LIMIT 1`,
+        [clubId],
+      )
+    ).rows[0];
+    let control: ReceivingView['control'] = null;
+    if (night) {
+      const st = await c.query<{
+        id: string;
+        checked: boolean;
+        moved: boolean;
+        products: string[] | null;
+      }>(
+        `SELECT l.id,
+                EXISTS (SELECT 1 FROM club.stock_count k WHERE k.club_id = l.club_id AND k.night_id = $2
+                          AND k.location_id = l.id AND k.kind = 'opening') AS checked,
+                EXISTS (SELECT 1 FROM club.ledger_tx t
+                          JOIN club.ledger_entry e ON e.club_id = t.club_id AND e.tx_id = t.id
+                          JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+                         WHERE t.club_id = l.club_id AND t.night_id = $2 AND a.location_id = l.id) AS moved,
+                (SELECT array_agg(a.product_id ORDER BY a.product_id) FROM club.account_balance b
+                   JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
+                  WHERE a.club_id = l.club_id AND a.location_id = l.id AND a.kind IN ('stock_free', 'stock_reserved')
+                    AND b.balance > 0) AS products
+           FROM club.stock_location l WHERE l.club_id = $1 AND l.active AND l.kind IN ('storeroom', 'fridge', 'counter_shelf')`,
+        [clubId, night.id],
+      );
+      control = {
+        nightId: night.id,
+        nightLabel: night.label,
+        previousLabel: night.previous,
+        locations: st.rows.map((r) => ({
+          id: r.id,
+          checked: r.checked,
+          moved: r.moved,
+          products: [...new Set(r.products ?? [])],
+        })),
+      };
+    }
+    const variances = (
+      await c.query<{
+        id: string;
+        created_at: Date;
+        night_label: string | null;
+        product_id: string;
+        product_name: string;
+        location_id: string;
+        location_name: string;
+        qty: number;
+        value_fg: number;
+      }>(
+        `SELECT v.id, v.created_at, n.label AS night_label, v.product_id, p.name AS product_name, v.location_id,
+                l.name AS location_name, v.qty, v.value_fg
+           FROM club.stock_variance v
+           JOIN club.product p ON p.club_id = v.club_id AND p.id = v.product_id
+           JOIN club.stock_location l ON l.club_id = v.club_id AND l.id = v.location_id
+           LEFT JOIN club.night n ON n.club_id = v.club_id AND n.id = v.night_id
+          WHERE v.club_id = $1 AND v.status = 'to_review'
+          ORDER BY v.created_at DESC LIMIT 60`,
+        [clubId],
+      )
+    ).rows.map((v) => ({
+      id: v.id,
+      at: v.created_at.toISOString(),
+      nightLabel: v.night_label,
+      productId: v.product_id,
+      productName: v.product_name,
+      locationId: v.location_id,
+      locationName: v.location_name,
+      qty: v.qty,
+      valueFg: v.value_fg,
+    }));
+    const matches = (
+      await c.query<{
+        id: string;
+        at: Date;
+        product_name: string;
+        qty: number;
+        plus_location: string;
+        minus_location: string;
+        reason: string;
+        validated_by: string;
+        authorized_by: string | null;
+      }>(
+        `SELECT m.id, m.at, p.name AS product_name, m.qty, lp.name AS plus_location, lm.name AS minus_location, m.reason,
+                vm.display_name AS validated_by, am.display_name AS authorized_by
+           FROM club.stock_match m
+           JOIN club.product p ON p.club_id = m.club_id AND p.id = m.product_id
+           JOIN club.stock_variance vp ON vp.club_id = m.club_id AND vp.id = m.plus_variance_id
+           JOIN club.stock_variance vn ON vn.club_id = m.club_id AND vn.id = m.minus_variance_id
+           JOIN club.stock_location lp ON lp.club_id = m.club_id AND lp.id = vp.location_id
+           JOIN club.stock_location lm ON lm.club_id = m.club_id AND lm.id = vn.location_id
+           JOIN club.member vm ON vm.club_id = m.club_id AND vm.id = m.validated_by
+           LEFT JOIN club.member am ON am.club_id = m.club_id AND am.id = m.authorized_by
+          WHERE m.club_id = $1 ORDER BY m.at DESC LIMIT 20`,
+        [clubId],
+      )
+    ).rows.map((m) => ({
+      id: m.id,
+      at: m.at.toISOString(),
+      productName: m.product_name,
+      qty: m.qty,
+      plusLocation: m.plus_location,
+      minusLocation: m.minus_location,
+      reason: m.reason,
+      validatedBy: m.validated_by,
+      authorizedBy: m.authorized_by,
+    }));
+    return { locations, products, receipts, damages, control, variances, matches, caps };
   });
 }

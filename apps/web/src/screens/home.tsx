@@ -58,10 +58,10 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
   const floorShort: NavEntry = { ...floor, label: 'Salle' };
   // Planches 08 à 10 : stock du comptoir, relève et clôture provisoire.
   const stock: NavEntry = { href: '#/comptoir/stock', label: 'Stock', icon: 'box' };
-  // Lot 3 · 3.2 : livraisons et registre des dommages.
+  // Lot 3 · 3.2 et 3.3 : restes à la reprise, écarts, livraisons et registre des dommages.
   const deliveries: NavEntry = {
     href: '#/stock/livraisons',
-    label: 'Livraisons',
+    label: 'Contrôle du stock',
     icon: 'clipboard',
   };
   const handover: NavEntry = { href: '#/comptoir/releve', label: 'Relève', icon: 'userSwap' };

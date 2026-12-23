@@ -45,6 +45,7 @@ export function describeTarget(
   type: string,
   payload: Record<string, unknown>,
   known?: { name: string; unitFg: number },
+  summary?: string[],
 ): { title: string; lines: string[] } {
   const str = (v: unknown, d: string) => (typeof v === 'string' && v !== '' ? v : d);
   const line = (id: unknown) => snap?.lines.find((l) => l.lineId === id);
@@ -83,6 +84,11 @@ export function describeTarget(
       lines: [`Remise totale : ${fgText(disc)}`],
     };
   }
+  if (type === 'stock.variance_match')
+    return {
+      title: 'Rapprochement d’écarts de stock',
+      lines: [...(summary ?? []), `Motif : ${str(payload['reason'], '—')}`],
+    };
   return { title: type, lines: [] };
 }
 
@@ -341,7 +347,7 @@ function ApprovalCard({
   snap: ServiceSnapshot;
   actions?: ReactNode;
 }) {
-  const d = describeTarget(snap, a.targetType, a.targetPayload, a.targetLine);
+  const d = describeTarget(snap, a.targetType, a.targetPayload, a.targetLine, a.targetSummary);
   const st = STATUS[a.status];
   const mine = a.requesterId === snap.me.memberId;
   return (
@@ -494,7 +500,7 @@ function Approvals() {
                     icon="check"
                     busy={busy === a.id}
                     onClick={() => void decide(a, true)}
-                    aria-label={`Accorder · ${describeTarget(snap, a.targetType, a.targetPayload, a.targetLine).title}`}
+                    aria-label={`Accorder · ${describeTarget(snap, a.targetType, a.targetPayload, a.targetLine, a.targetSummary).title}`}
                   >
                     Accorder
                   </Button>
@@ -502,7 +508,7 @@ function Approvals() {
                     variant="danger"
                     icon="x"
                     onClick={() => setRefuse({ a, reason: '' })}
-                    aria-label={`Refuser · ${describeTarget(snap, a.targetType, a.targetPayload, a.targetLine).title}`}
+                    aria-label={`Refuser · ${describeTarget(snap, a.targetType, a.targetPayload, a.targetLine, a.targetSummary).title}`}
                   >
                     Refuser
                   </Button>

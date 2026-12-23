@@ -2,6 +2,7 @@
 import type { Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
+import { checkAuthorization } from './authorization.ts';
 import type { HandlerResult } from './types.ts';
 
 /**
@@ -224,6 +225,104 @@ export async function stockReceive(
       missing,
     },
   };
+}
+
+/** S28 : rapprochement d'un excédent et d'un manquant opposés ; les deux écarts sont soldés ensemble. */
+export async function stockVarianceMatch(
+  ctx: OpContext,
+  p: Payload<'stock.variance_match'>,
+): Promise<HandlerResult> {
+  const rows = await ctx.q<{
+    id: string;
+    night_id: string | null;
+    location_id: string;
+    product_id: string;
+    qty: number;
+    status: string;
+  }>(
+    `SELECT id, night_id, location_id, product_id, qty, status FROM club.stock_variance
+      WHERE club_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`,
+    [ctx.clubId, [p.plusVarianceId, p.minusVarianceId]],
+  );
+  const plus = rows.find((r) => r.id === p.plusVarianceId);
+  const minus = rows.find((r) => r.id === p.minusVarianceId);
+  if (!plus || !minus) return fail('NOT_FOUND', 'Écart introuvable');
+  if (plus.status !== 'to_review' || minus.status !== 'to_review')
+    fail('ALREADY_DONE', 'Écart déjà examiné');
+  if (plus.qty <= 0 || minus.qty >= 0) fail('VALIDATION', 'Un excédent et un manquant sont requis');
+  if (plus.product_id !== minus.product_id)
+    fail('VALIDATION', 'Les deux écarts portent sur des produits différents');
+  if (plus.location_id === minus.location_id)
+    fail('VALIDATION', 'Les deux écarts sont au même emplacement');
+  if (plus.qty !== -minus.qty)
+    fail(
+      'VALIDATION',
+      'Quantités différentes : le rapprochement porte sur des écarts opposés égaux',
+      {
+        plus: plus.qty,
+        minus: minus.qty,
+      },
+    );
+  const nightId = plus.night_id ?? minus.night_id ?? undefined;
+  const a = await checkAuthorization(
+    ctx,
+    's28.valider_un_rapprochement',
+    p.authorization ?? { mode: 'own', by: ctx.actor },
+    nightId ? { nightId } : {},
+  );
+  // Le manquant de B (compte « inexpliqué » de B) et l'excédent de A (sorti du « inexpliqué » de A) se soldent.
+  const fromB = await ctx.ledger.account(
+    'stock_unexplained',
+    { location: minus.location_id },
+    plus.product_id,
+  );
+  const toA = await ctx.ledger.account(
+    'stock_unexplained',
+    { location: plus.location_id },
+    plus.product_id,
+  );
+  const m = await ctx.ledger.moveStock(fromB, toA, plus.qty);
+  const tx = await ctx.ledger.post(
+    'stock_match',
+    {
+      nightId: nightId ?? null,
+      occurredAt: ctx.at,
+      operationId: ctx.env.id,
+      source: ['stock_match', p.matchId],
+    },
+    m.entries,
+  );
+  await ctx.c.query(
+    `INSERT INTO club.stock_match (club_id, id, product_id, plus_variance_id, minus_variance_id, qty, reason, validated_by,
+       authorized_by, at, ledger_tx_id, operation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+    [
+      ctx.clubId,
+      p.matchId,
+      plus.product_id,
+      plus.id,
+      minus.id,
+      plus.qty,
+      p.reason,
+      ctx.actor,
+      a.by,
+      ctx.at,
+      tx,
+      ctx.env.id,
+    ],
+  );
+  await ctx.c.query(
+    `UPDATE club.stock_variance SET status = 'explained', explanation = $3, reviewed_by = $4, reviewed_at = $5
+      WHERE club_id = $1 AND id = ANY($2::uuid[])`,
+    [ctx.clubId, [plus.id, minus.id], `Rapprochement : ${p.reason}`, ctx.actor, ctx.at],
+  );
+  await ctx.audit(
+    'stock.variance_match',
+    'stock_variance',
+    plus.id,
+    { minus: minus.id, qty: plus.qty },
+    p.reason,
+  );
+  return { ...(nightId ? { nightId } : {}), result: { qty: plus.qty } };
 }
 
 /**
@@ -500,6 +599,42 @@ export async function stockCount(
     [ctx.clubId],
   );
   const nightId = night[0]?.id ?? null;
+  // S33 / S43 : contrôle des restes à la reprise. L'écart entre la clôture précédente et le constat d'aujourd'hui
+  // appartient à la soirée précédente (rattaché à elle, à examiner) ; il se fait avant tout nouveau mouvement de
+  // l'emplacement, pour ne jamais mélanger l'écart d'hier aux apports d'aujourd'hui.
+  let varianceNight = nightId;
+  if (p.kind === 'opening') {
+    if (!nightId) fail('VALIDATION', 'Contrôle des restes : aucune soirée ouverte');
+    const done = await ctx.q<{ x: number }>(
+      "SELECT 1 AS x FROM club.stock_count WHERE club_id = $1 AND night_id = $2 AND location_id = $3 AND kind = 'opening' LIMIT 1",
+      [ctx.clubId, nightId, p.locationId],
+    );
+    if (done.length > 0) fail('ALREADY_DONE', 'Restes déjà contrôlés pour cette soirée');
+    const moved = await ctx.q<{ x: number }>(
+      `SELECT 1 AS x FROM club.ledger_tx t
+         JOIN club.ledger_entry e ON e.club_id = t.club_id AND e.tx_id = t.id
+         JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+        WHERE t.club_id = $1 AND t.night_id = $2 AND a.location_id = $3 LIMIT 1`,
+      [ctx.clubId, nightId, p.locationId],
+    );
+    if (moved.length > 0)
+      fail(
+        'VALIDATION',
+        'Contrôle des restes à faire avant tout nouveau mouvement de cet emplacement',
+        {
+          field: 'kind',
+        },
+      );
+    varianceNight =
+      (
+        await ctx.q<{ id: string }>(
+          `SELECT id FROM club.night WHERE club_id = $1 AND id <> $2
+              AND opened_at < (SELECT opened_at FROM club.night WHERE club_id = $1 AND id = $2)
+            ORDER BY opened_at DESC LIMIT 1`,
+          [ctx.clubId, nightId],
+        )
+      )[0]?.id ?? nightId;
+  }
   await ctx.c.query(
     `INSERT INTO club.stock_count (club_id, id, night_id, location_id, kind, counted_by, counted_at, operation_id, handover_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
@@ -553,7 +688,7 @@ export async function stockCount(
       tx = await ctx.ledger.post(
         'stock_count_variance',
         {
-          nightId,
+          nightId: varianceNight,
           occurredAt: ctx.at,
           operationId: ctx.env.id,
           source: ['stock_count', p.countId],
@@ -566,7 +701,7 @@ export async function stockCount(
       tx = await ctx.ledger.post(
         'stock_count_variance',
         {
-          nightId,
+          nightId: varianceNight,
           occurredAt: ctx.at,
           operationId: ctx.env.id,
           source: ['stock_count', p.countId],
@@ -580,7 +715,7 @@ export async function stockCount(
     await ctx.c.query(
       `INSERT INTO club.stock_variance (club_id, night_id, location_id, product_id, qty, value_fg, source, source_id, ledger_tx_id)
        VALUES ($1, $2, $3, $4, $5, $6, 'count', $7, $8)`,
-      [ctx.clubId, nightId, p.locationId, l.productId, diff, value, p.countId, tx],
+      [ctx.clubId, varianceNight, p.locationId, l.productId, diff, value, p.countId, tx],
     );
     variances.push({ productId: l.productId, qty: diff });
   }

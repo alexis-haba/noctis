@@ -1088,12 +1088,22 @@ async function approvalsOf(
     op_error: string | null;
     line_name: string | null;
     line_unit_fg: number | null;
+    match_summary: string | null;
   }>(
     `SELECT r.id, r.permission_key, r.requester_member_id, q.display_name AS requester_name,
             r.approver_member_id, a.display_name AS approver_name, r.target_operation_id, r.target_type,
             r.target_envelope, r.amount_fg, r.note, r.created_at, r.expires_at,
             d.decision, d.at AS decided_at, d.reason, ap.used_at, o.status AS op_status, o.error_code AS op_error,
-            lp.name AS line_name, (ol.unit_price_fg - ol.unit_discount_fg) AS line_unit_fg
+            lp.name AS line_name, (ol.unit_price_fg - ol.unit_discount_fg) AS line_unit_fg,
+            (SELECT mp.name || ' : +' || vp.qty || ' à ' || mlp.name || ', ' || vn.qty || ' à ' || mln.name
+               FROM club.stock_variance vp
+               JOIN club.stock_variance vn ON vn.club_id = vp.club_id
+                AND vn.id::text = r.target_envelope->'payload'->>'minusVarianceId'
+               JOIN club.product mp ON mp.club_id = vp.club_id AND mp.id = vp.product_id
+               JOIN club.stock_location mlp ON mlp.club_id = vp.club_id AND mlp.id = vp.location_id
+               JOIN club.stock_location mln ON mln.club_id = vn.club_id AND mln.id = vn.location_id
+              WHERE vp.club_id = r.club_id AND r.target_type = 'stock.variance_match'
+                AND vp.id::text = r.target_envelope->'payload'->>'plusVarianceId') AS match_summary
        FROM club.approval_request r
        JOIN club.member q ON q.club_id = r.club_id AND q.id = r.requester_member_id
        JOIN club.member a ON a.club_id = r.club_id AND a.id = r.approver_member_id
@@ -1142,6 +1152,7 @@ async function approvalsOf(
       ...(x.line_name !== null && x.line_unit_fg !== null
         ? { targetLine: { name: x.line_name, unitFg: x.line_unit_fg } }
         : {}),
+      ...(x.match_summary ? { targetSummary: [x.match_summary] } : {}),
     };
   });
 }

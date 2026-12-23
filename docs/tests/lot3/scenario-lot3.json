@@ -1,10 +1,15 @@
 {
-  "when": "2026-12-23T13:30:16.116Z",
+  "when": "2026-12-23T13:51:04.414Z",
   "ok": true,
   "steps": [
     "✔ S30 · 100 livrées dont 4 cassées : 96 vendables, 4 au registre des dommages (avant envoi)",
     "✔ S30 · Bon enregistré : 96 vendables, 4 en quarantaine (registre des dommages), coût figé",
     "✔ S30 · Perte définitive enregistrée, au coût figé, imputée à personne",
+    "✔ S33 · Coca-Cola 33 cl : 2 manquantes rattachées à la soirée précédente « Lot 3 · Reprise », à examiner",
+    "✔ S43 · Après un mouvement, le contrôle des restes est refusé (écran et serveur)",
+    "✔ S28 · Le gérant principal ne valide pas seul (« sur accord » du patron)",
+    "✔ S28 · La patronne voit le produit, les quantités, les emplacements et le motif",
+    "✔ S28 · Rapprochés : total inchangé, écarts soldés ensemble, accord signé par la patronne",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -19,6 +24,34 @@
     {
       "file": "S30-03-perte-definitive.png",
       "title": "S30 · Perte définitive nommée et motivée"
+    },
+    {
+      "file": "S33-01-restes-a-l-aveugle.png",
+      "title": "S33 · Restes comptés à l’aveugle, avant tout mouvement"
+    },
+    {
+      "file": "S33-02-restes-controles.png",
+      "title": "S33 · Reste confirmé : base de la soirée (FIN-01)"
+    },
+    {
+      "file": "S33-03-mouvement-deja-fait.png",
+      "title": "S43 · Mouvement déjà fait : contrôle refusé"
+    },
+    {
+      "file": "S28-01-ecarts-a-rapprocher.png",
+      "title": "S28 · +24 au bar, −24 au magasin : transfert oublié"
+    },
+    {
+      "file": "S28-02-accord-demande.png",
+      "title": "S28 · Motif et accord nominatif demandé"
+    },
+    {
+      "file": "S28-03-patronne-decide.png",
+      "title": "S28 · Accord de la patronne : contenu exact"
+    },
+    {
+      "file": "S28-04-rapprochement-valide.png",
+      "title": "S28 · Rapprochement validé, motif et accord tracés"
     }
   ]
 }

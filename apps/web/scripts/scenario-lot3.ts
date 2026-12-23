@@ -1,10 +1,12 @@
 // Lot 3 · Comptes du matin, dans l'application réelle (Prestige Club, plusieurs comptoirs et serveurs) :
 //  3.2 livraison avec articles abîmés et à retourner, registre des dommages et décisions nommées ;
+//  3.3 contrôle des restes à la reprise (S33, S43), refus après mouvement, rapprochement d'écarts (S28) ;
 //  (les étapes suivantes s'ajoutent ici au fil du lot).
 // Reproductible après un arrêt brutal : les soirées d'une exécution interrompue sont d'abord menées à la clôture
 // définitive par le moteur (demo-recover). Prérequis : pnpm demo:setup, API et aperçu web démarrés.
 // Usage : node apps/web/scripts/scenario-lot3.ts [dossier de sortie]
-import { appUrl, buildFixtures, createPool } from '@noctis/db';
+import { applyOperation, appUrl, buildFixtures, createPool, Device, newId } from '@noctis/db';
+import type { OperationEnvelope } from '@noctis/domain';
 import { join, resolve } from 'node:path';
 import { beginRun, recoverNight } from './demo-recover.ts';
 import { ROOT, startKit, T } from './demo-kit.ts';
@@ -23,8 +25,17 @@ const product = (key: string) =>
     key,
   );
 const skol = product('skol');
+const malta = product('malta');
+const bar1 = need(fx.counters[0], 'Bar 1');
+const storeroom = need(fx.storerooms[0], 'magasin');
 const app = createPool(appUrl('dev'), 4);
 const n = (v: unknown) => Number(v ?? 0);
+const must = async (op: OperationEnvelope) => {
+  const r = await applyOperation(app, op);
+  if (r.status !== 'applied') throw new Error(`${op.type} refusée : ${r.errorCode ?? ''}`);
+  return r;
+};
+const gpDev = new Device(fx.id, fx.headManager);
 const bal = async (kind: string, where: string, params: unknown[]) =>
   n(
     (
@@ -52,12 +63,14 @@ if (leftover.length > 0)
 for (const r of leftover) await recoverNight(k.db, app, fx.id, r.id);
 
 const gp = await k.device('gerant-principal', 'desk');
+const boss = await k.device('patronne', 'phone');
 
 try {
   await k.signIn(gp, k.acc('prestigeGerant'));
 
   // ---------------------------------------------------------------- 3.2 · livraison et dommages (S30)
   await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: 'Nouvelle livraison' }).click({ timeout: T });
   const form = gp.locator('[data-delivery-form]');
   await form.waitFor({ timeout: T });
   await form.getByLabel('Fournisseur').fill('Brasserie de démonstration');
@@ -121,6 +134,188 @@ try {
   check(
     (decided?.n ?? 0) === 1,
     'S30 · Perte définitive enregistrée, au coût figé, imputée à personne',
+  );
+
+  // ---------------------------------------------------------------- 3.3 · restes à la reprise (S33, S43)
+  const nightId = newId();
+  await must(
+    gpDev.op('night.open', {
+      nightId,
+      label: `Lot 3 · Reprise ${new Date().toISOString().slice(11, 16)}`,
+      openingMode: 'manager',
+    }),
+  );
+  const prev = await one<{ id: string; label: string }>(
+    `SELECT id, label FROM club.night WHERE club_id = $1 AND id <> $2 AND opened_at <
+       (SELECT opened_at FROM club.night WHERE id = $2) ORDER BY opened_at DESC LIMIT 1`,
+    [fx.id, nightId],
+  );
+  const left = (
+    await k.db.query<{ product_id: string; name: string; qty: string }>(
+      `SELECT a.product_id, p.name, sum(b.balance) AS qty FROM club.account_balance b
+         JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
+         JOIN club.product p ON p.club_id = a.club_id AND p.id = a.product_id
+        WHERE a.club_id = $1 AND a.location_id = $2 AND a.kind IN ('stock_free', 'stock_reserved')
+        GROUP BY a.product_id, p.name HAVING sum(b.balance) > 0`,
+      [fx.id, bar1.shelfId],
+    )
+  ).rows;
+  const short = left.find((r) => n(r.qty) >= 2);
+  await nav(gp, '/accueil');
+  await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: 'Restes à la reprise' }).click({ timeout: T });
+  const ctl = gp.locator('[data-remainder-check]');
+  await ctl.waitFor({ timeout: T });
+  await ctl.getByLabel('Emplacement').selectOption(bar1.shelfId);
+  for (const r of left)
+    await ctl
+      .getByRole('textbox', { name: `Saisir · ${r.name}` })
+      .fill(String(n(r.qty) - (r === short ? 2 : 0)));
+  await ctl.scrollIntoViewIfNeeded();
+  await gp.getByRole('heading', { name: 'Restes à la reprise' }).first().scrollIntoViewIfNeeded();
+  await shot(
+    gp,
+    'S33-01-restes-a-l-aveugle',
+    'S33 · Restes comptés à l’aveugle, avant tout mouvement',
+    false,
+  );
+  await ctl.getByRole('button', { name: 'Valider les restes' }).click();
+  const v33 = await until(
+    () =>
+      one<{ qty: number; night_id: string }>(
+        `SELECT v.qty, v.night_id FROM club.stock_variance v JOIN club.stock_count c ON c.club_id = v.club_id AND c.id = v.source_id
+          WHERE v.club_id = $1 AND c.night_id = $2 AND c.kind = 'opening' AND c.location_id = $3`,
+        [fx.id, nightId, bar1.shelfId],
+      ),
+    (r) => r !== undefined,
+  );
+  check(
+    v33?.qty === -2 && v33.night_id === prev?.id,
+    `S33 · ${short?.name ?? ''} : 2 manquantes rattachées à la soirée précédente « ${prev?.label ?? ''} », à examiner`,
+  );
+  await ctl.getByText('Restes contrôlés').waitFor({ timeout: T });
+  await shot(
+    gp,
+    'S33-02-restes-controles',
+    'S33 · Reste confirmé : base de la soirée (FIN-01)',
+    false,
+  );
+  // Un apport au magasin avant son contrôle : le contrôle n'y est plus possible (S43 : l'écart d'hier ne se mêle
+  // jamais aux apports d'aujourd'hui).
+  await must(
+    gpDev.op('stock.receive', {
+      receiptId: newId(),
+      locationId: storeroom,
+      lines: [{ productId: malta.id, qty: 48, unitCostFg: malta.unitCostFg }],
+    }),
+  );
+  await nav(gp, '/accueil');
+  await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: 'Restes à la reprise' }).click({ timeout: T });
+  await ctl.waitFor({ timeout: T });
+  await ctl.getByLabel('Emplacement').selectOption(storeroom);
+  await ctl.getByText('Contrôle impossible').waitFor({ timeout: T });
+  check(true, 'S43 · Après un mouvement, le contrôle des restes est refusé (écran et serveur)');
+  await shot(
+    gp,
+    'S33-03-mouvement-deja-fait',
+    'S43 · Mouvement déjà fait : contrôle refusé',
+    false,
+  );
+
+  // ---------------------------------------------------------------- 3.3 · rapprochement (S28)
+  const shelfMalta = await bal('stock_free', 'a.location_id = $3 AND a.product_id = $4', [
+    bar1.shelfId,
+    malta.id,
+  ]);
+  const storeMalta = await bal('stock_free', 'a.location_id = $3 AND a.product_id = $4', [
+    storeroom,
+    malta.id,
+  ]);
+  const unexplained0 = await bal('stock_unexplained', 'a.product_id = $3', [malta.id]);
+  const total0 = shelfMalta + storeMalta;
+  await must(
+    gpDev.op('stock.count', {
+      countId: newId(),
+      locationId: bar1.shelfId,
+      kind: 'spot',
+      lines: [{ productId: malta.id, countedQty: shelfMalta + 24 }],
+    }),
+  );
+  await must(
+    gpDev.op('stock.count', {
+      countId: newId(),
+      locationId: storeroom,
+      kind: 'spot',
+      lines: [{ productId: malta.id, countedQty: storeMalta - 24 }],
+    }),
+  );
+  await k.signIn(boss, k.acc('multi'));
+  await nav(gp, '/accueil');
+  await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: /^Écarts/ }).click();
+  const matchBtn = gp.getByRole('button', { name: /Rapprocher du manquant/ }).first();
+  await matchBtn.waitFor({ timeout: T });
+  await shot(
+    gp,
+    'S28-01-ecarts-a-rapprocher',
+    'S28 · +24 au bar, −24 au magasin : transfert oublié',
+    false,
+  );
+  await matchBtn.click();
+  const box = dialog(gp);
+  await box.getByLabel('Motif').fill('Transfert de 24 Malta non saisi pendant le rush');
+  await box.locator('[data-auth-picker]').waitFor({ timeout: T });
+  check(
+    (await box.getByRole('button', { name: 'Moi-même' }).count()) === 0,
+    'S28 · Le gérant principal ne valide pas seul (« sur accord » du patron)',
+  );
+  await shot(gp, 'S28-02-accord-demande', 'S28 · Motif et accord nominatif demandé', false);
+  await box.getByRole('button', { name: 'Valider le rapprochement' }).click();
+  await nav(boss, '/accueil');
+  await boss.locator('[data-approval-alert]').waitFor({ timeout: T * 2 });
+  await boss.getByRole('button', { name: 'Décider' }).click();
+  const grant = boss.getByRole('button', { name: /^Accorder · Rapprochement/ }).first();
+  await grant.waitFor({ timeout: T });
+  const card = await boss.locator('[data-approval]').first().innerText();
+  check(
+    card.includes(malta.name) && card.includes('+24') && card.includes('Transfert de 24'),
+    'S28 · La patronne voit le produit, les quantités, les emplacements et le motif',
+  );
+  await shot(boss, 'S28-03-patronne-decide', 'S28 · Accord de la patronne : contenu exact');
+  await grant.click();
+  const m28 = await until(
+    () =>
+      one<{ qty: number; authorized_by: string }>(
+        `SELECT qty, authorized_by FROM club.stock_match WHERE club_id = $1 AND product_id = $2 ORDER BY at DESC LIMIT 1`,
+        [fx.id, malta.id],
+      ),
+    (r) => r !== undefined && r.qty === 24,
+    120,
+  );
+  const shelf1 = await bal('stock_free', 'a.location_id = $3 AND a.product_id = $4', [
+    bar1.shelfId,
+    malta.id,
+  ]);
+  const store1 = await bal('stock_free', 'a.location_id = $3 AND a.product_id = $4', [
+    storeroom,
+    malta.id,
+  ]);
+  check(
+    m28?.authorized_by === fx.owner &&
+      shelf1 + store1 === total0 &&
+      (await bal('stock_unexplained', 'a.product_id = $3', [malta.id])) === unexplained0,
+    'S28 · Rapprochés : total inchangé, écarts soldés ensemble, accord signé par la patronne',
+  );
+  await nav(gp, '/accueil');
+  await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: /^Écarts/ }).click();
+  await gp.locator('[data-matches]').waitFor({ timeout: T });
+  await shot(
+    gp,
+    'S28-04-rapprochement-valide',
+    'S28 · Rapprochement validé, motif et accord tracés',
+    false,
   );
 } catch (e) {
   await k.failure();
