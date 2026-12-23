@@ -28,7 +28,10 @@ export type AccountKind =
   | 'stock_unexplained'
   | 'open_bottle'
   | 'stock_external'
-  | 'bottle_conversion';
+  | 'bottle_conversion'
+  | 'supplier_payable'
+  | 'purchases'
+  | 'owner_funds';
 
 const NON_NEGATIVE = new Set<AccountKind>([
   'drawer',

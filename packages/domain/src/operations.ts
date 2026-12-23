@@ -41,6 +41,20 @@ const missionKind = z.enum([
 const roleName = z.enum(['owner', 'partner', 'head_manager', 'manager', 'waiter']);
 const instant = z.iso.datetime({ offset: true });
 
+const supplierSource = z.object({
+  /** Caisse d'un comptoir : intégrée avec les dépenses de caisse (étape 3.6), pour garder l'attendu C2 exact. */
+  kind: z.enum(['safe', 'mobile', 'bank', 'owner_funds']),
+  moneyAccountId: anyId.optional(),
+  amountFg: positiveFg,
+});
+const supplierPaymentInput = z.object({
+  paymentId: id,
+  sources: z.array(supplierSource).min(1).max(4),
+  paidOn: z.iso.date().optional(),
+  note: z.string().trim().min(1).max(300).optional(),
+  authorization: authorizationSchema.optional(),
+});
+
 const lineInput = z.object({
   lineId: id,
   saleFormatId: anyId,
@@ -183,22 +197,50 @@ export const PAYLOADS = {
   'stock.receive': z.object({
     receiptId: id,
     locationId: anyId,
+    /** D101 : fournisseur du répertoire, ou nom d'un fournisseur occasionnel (supplierName seul). */
+    supplierId: anyId.optional(),
     supplierName: z.string().trim().min(1).max(120).optional(),
+    documentKind: z.enum(['invoice', 'delivery_note', 'receipt', 'handwritten', 'none']).optional(),
     reference: z.string().trim().min(1).max(80).optional(),
     note: z.string().trim().min(1).max(300).optional(),
+    /** D101 (double contrôle) : seconde personne qui confirme les quantités reçues. */
+    check: authorizationSchema.optional(),
     lines: z
       .array(
         z.object({
           productId: anyId,
+          /** Unités acceptées (vendables). */
           qty: z.number().int().nonnegative(),
-          unitCostFg: fgAmount.nonnegative(),
+          /** Coût unitaire ; facultatif si la règle « prix à compléter » l'autorise (D101). */
+          unitCostFg: fgAmount.nonnegative().optional(),
           damagedQty: z.number().int().nonnegative().optional(),
           toReturnQty: z.number().int().nonnegative().optional(),
+          /** D101 : en quarantaine (décision à prendre) ; refusées à la porte (jamais en stock). */
+          quarantineQty: z.number().int().nonnegative().optional(),
+          refusedQty: z.number().int().nonnegative().optional(),
+          /** Quantité facturée ou attendue (unités) : fait apparaître manquantes et à régulariser. */
           expectedQty: z.number().int().nonnegative().optional(),
+          /** D101 : composition de la livraison (conditionnements complets + unités isolées) et prix. */
+          packagingId: anyId.optional(),
+          packQty: z.number().int().nonnegative().max(10_000).optional(),
+          looseQty: z.number().int().nonnegative().max(100_000).optional(),
+          packPriceFg: fgAmount.nonnegative().optional(),
         }),
       )
       .min(1)
       .max(200),
+    /** D101 : situation du paiement saisie avec la livraison (facture, paiement immédiat). */
+    invoice: z
+      .object({
+        invoiceId: id,
+        docKind: z.enum(['invoice', 'delivery_note', 'receipt', 'handwritten']),
+        reference: z.string().trim().min(1).max(80).optional(),
+        issuedOn: z.iso.date().optional(),
+        amountFg: positiveFg,
+        authorization: authorizationSchema.optional(),
+      })
+      .optional(),
+    payment: z.lazy(() => supplierPaymentInput).optional(),
   }),
   /**
    * S28 : rapprochement validé d'un excédent et d'un manquant opposés (même produit, deux emplacements) : transfert
@@ -215,7 +257,8 @@ export const PAYLOADS = {
   'damage.decide': z.object({
     decisionId: id,
     damageId: anyId,
-    decision: z.enum(['returned', 'written_off']),
+    /** D101 : « released » remet en vente une marchandise saine sortie de quarantaine. */
+    decision: z.enum(['returned', 'written_off', 'released']),
     qty,
     reason: z.string().trim().min(3).max(300),
     reference: z.string().trim().min(1).max(80).optional(),
@@ -273,6 +316,70 @@ export const PAYLOADS = {
       .max(200)
       .optional(),
     anomaly: z.string().trim().min(3).max(300).optional(),
+  }),
+  /** D101 : fiche fournisseur (seul le nom est obligatoire). */
+  'supplier.save': z.object({
+    supplierId: anyId,
+    name: z.string().trim().min(1).max(120),
+    contactName: z.string().trim().min(1).max(120).optional(),
+    phone: z
+      .string()
+      .regex(/^\+[1-9][0-9]{6,14}$/, 'Numéro international attendu')
+      .optional(),
+    address: z.string().trim().min(1).max(300).optional(),
+    email: z.email().max(160).optional(),
+    paymentMethods: z
+      .array(z.enum(['cash', 'mobile_money', 'bank', 'credit']))
+      .max(4)
+      .optional(),
+    paymentTerms: z.string().trim().min(1).max(200).optional(),
+    notes: z.string().trim().min(1).max(500).optional(),
+    occasional: z.boolean().optional(),
+    active: z.boolean(),
+  }),
+  /** D101 : conditionnement d'un produit (casier de 12…). */
+  'packaging.save': z.object({
+    packagingId: anyId,
+    productId: anyId,
+    kind: z.enum(['bottle', 'can', 'crate', 'carton', 'pack', 'lot', 'other']),
+    label: z.string().trim().min(1).max(60),
+    units: z.number().int().min(1).max(1000),
+    active: z.boolean(),
+  }),
+  /** D101 : facture fournisseur (crée la dette) ; rattachée à une réception sans seconde entrée en stock. */
+  'supplier.invoice': z.object({
+    invoiceId: id,
+    supplierId: anyId,
+    receiptId: anyId.optional(),
+    docKind: z.enum(['invoice', 'delivery_note', 'receipt', 'handwritten']),
+    reference: z.string().trim().min(1).max(80).optional(),
+    issuedOn: z.iso.date().optional(),
+    amountFg: positiveFg,
+    authorization: authorizationSchema.optional(),
+  }),
+  /** D101 : litige, levée, régularisation signée (avoir, correction) ou annulation, toujours motivés. */
+  'supplier.invoice_event': z.object({
+    eventId: id,
+    invoiceId: anyId,
+    kind: z.enum(['dispute', 'resolve', 'adjust', 'cancel']),
+    amountFg: fgAmount.optional(),
+    reason: z.string().trim().min(3).max(300),
+    authorization: authorizationSchema.optional(),
+  }),
+  /** D101 : paiement d'un fournisseur (facture ou acompte), en soirée ou hors soirée, provenances multiples. */
+  'supplier.pay': supplierPaymentInput.extend({
+    supplierId: anyId,
+    invoiceId: anyId.optional(),
+  }),
+  /** D101 : justificatif (le contenu suit par un envoi séparé, vérifié par son empreinte). */
+  'attachment.add': z.object({
+    attachmentId: id,
+    entityKind: z.enum(['stock_receipt', 'supplier_invoice', 'supplier_payment']),
+    entityId: anyId,
+    docKind: z.enum(['invoice', 'delivery_note', 'receipt', 'handwritten', 'proof', 'other']),
+    mime: z.enum(['image/jpeg', 'image/webp', 'image/png', 'application/pdf']),
+    sizeBytes: z.number().int().min(1).max(3_145_728),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
   }),
   /** D99 : incident sur un emplacement pendant la fermeture (frigo resté ouvert…). */
   'stock.incident': z.object({

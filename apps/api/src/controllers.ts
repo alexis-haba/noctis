@@ -58,6 +58,7 @@ import { contributionsView } from './contributions.reads.ts';
 import { interventionsView } from './interventions.reads.ts';
 import { receivingView } from './stock.reads.ts';
 import { rulesView, takeoverView } from './takeover.reads.ts';
+import { readAttachment, storeAttachment, supplierDetail, suppliersView } from './supply.reads.ts';
 import { nextWake } from './wake.ts';
 import {
   auditClub,
@@ -631,6 +632,61 @@ export class ClubController {
   async receiving(@Auth() auth: AuthContext) {
     const ctx = await this.clubs.context(auth);
     return receivingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+  }
+
+  /** D101 : répertoire des fournisseurs (recherche, filtre, pagination), factures ouvertes et dette. */
+  @Get('suppliers')
+  async suppliers(
+    @Auth() auth: AuthContext,
+    @Query('q') q?: string,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('size') size?: string,
+  ) {
+    const f = parse(
+      z.object({
+        q: z.string().trim().max(80).optional(),
+        status: z.enum(['active', 'inactive', 'all']).optional(),
+        page: z.coerce.number().int().min(1).max(10_000).optional(),
+        size: z.coerce.number().int().min(5).max(100).optional(),
+      }),
+      { q, status, page, size },
+    );
+    const ctx = await this.clubs.context(auth);
+    return suppliersView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString(), f);
+  }
+
+  /** D101 : fiche fournisseur et historique (livraisons, factures, paiements). */
+  @Get('suppliers/:id')
+  async supplier(@Auth() auth: AuthContext, @Param('id') id: string) {
+    const sid = uuid.safeParse(id);
+    if (!sid.success) throw notFound();
+    const ctx = await this.clubs.context(auth);
+    return supplierDetail(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString(), sid.data);
+  }
+
+  /** D101 : contenu d'un justificatif déclaré (base64), synchronisé indépendamment des mouvements. */
+  @Post('attachments/:id')
+  async attachmentStore(@Auth() auth: AuthContext, @Param('id') id: string, @Body() body: unknown) {
+    const aid = uuid.safeParse(id);
+    if (!aid.success) throw notFound();
+    const b = parse(z.object({ data: z.base64().max(1_013_400) }), body);
+    const ctx = await this.clubs.context(auth);
+    return storeAttachment(this.clubs.pool, ctx, aid.data, Buffer.from(b.data, 'base64'));
+  }
+
+  @Get('attachments/:id')
+  async attachment(@Auth() auth: AuthContext, @Param('id') id: string) {
+    const aid = uuid.safeParse(id);
+    if (!aid.success) throw notFound();
+    const ctx = await this.clubs.context(auth);
+    const a = await readAttachment(
+      this.clubs.pool,
+      ctx,
+      new Date(this.clubs.now()).toISOString(),
+      aid.data,
+    );
+    return { mime: a.mime, data: a.data.toString('base64') };
   }
 
   /** D99 : reprise du stock des emplacements dont je suis responsable (plan de contrôle calculé par le serveur). */

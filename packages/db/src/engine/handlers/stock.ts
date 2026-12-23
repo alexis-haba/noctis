@@ -1,5 +1,14 @@
 // Stock (D16, D17) : entrées valorisées, transferts en deux temps, inventaires ; tout écart est examiné.
 import type { Payload } from '@noctis/domain';
+import { packagedLine, receiptControl, splitValue } from '@noctis/domain';
+import {
+  canonicalSupplier,
+  occasionalSupplier,
+  recordInvoice,
+  recordPayment,
+  supplyAssigned,
+  supplyRule,
+} from './supply.ts';
 import { assertTakenOver } from './takeover.ts';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
@@ -101,18 +110,23 @@ export async function assignedTo(ctx: OpContext, locationId: string): Promise<bo
   return true;
 }
 
-/** S57 : entrée simple au magasin, au coût de réception (S56). */
 /**
- * S30 / D17 : réception. Les acceptées entrent au disponible au coût du bon ; les abîmées et les articles à retourner
- * vont au registre des dommages (quarantaine de l'emplacement), au même coût, jamais au vendable. Les manquantes
- * (attendues − livrées) restent sur le bon, sans mouvement de stock.
+ * S30 / D17 / D101 : réception. Les acceptées entrent au disponible au coût du bon ; les abîmées, la quarantaine et
+ * les articles à retourner vont au registre des dommages (quarantaine de l'emplacement), au même coût, jamais au
+ * vendable ; les refusées ne rentrent pas. Les manquantes (facturées − reçues) restent sur le bon, sans mouvement.
+ * La facture (dette) et le paiement éventuels sont des événements distincts, enregistrés dans la même opération.
  */
 export async function stockReceive(
   ctx: OpContext,
   p: Payload<'stock.receive'>,
 ): Promise<HandlerResult> {
   const detailed = p.lines.some(
-    (l) => (l.damagedQty ?? 0) > 0 || (l.toReturnQty ?? 0) > 0 || l.expectedQty !== undefined,
+    (l) =>
+      (l.damagedQty ?? 0) > 0 ||
+      (l.toReturnQty ?? 0) > 0 ||
+      (l.quarantineQty ?? 0) > 0 ||
+      (l.refusedQty ?? 0) > 0 ||
+      l.expectedQty !== undefined,
   );
   const assigned = (await assignedTo(ctx, p.locationId)) || (await ctx.missionCovers('storeroom'));
   await ctx.require(
@@ -132,25 +146,124 @@ export async function stockReceive(
   )[0]?.id;
   // D99 (mode strict) : aucun approvisionnement avant la prise en charge de l'emplacement.
   await assertTakenOver(ctx, p.locationId, night ?? null);
+
+  // D101 : fournisseur, document, double contrôle (règles de gestion).
+  let supplierId: string | null = null;
+  if (p.supplierId) {
+    const s = await canonicalSupplier(ctx, p.supplierId);
+    if (!s.active) fail('VALIDATION', 'Fournisseur désactivé');
+    supplierId = s.id;
+  } else if ((await supplyRule(ctx, 'supply.supplier_required')) === true)
+    fail('VALIDATION', 'Fournisseur du répertoire obligatoire', { field: 'supplierId' });
+  else if (p.supplierName && (await supplyRule(ctx, 'supply.occasional_allowed')) !== true)
+    fail('VALIDATION', 'Fournisseurs occasionnels non autorisés : choisir une fiche du répertoire');
+  const documentKind = p.documentKind ?? (p.invoice ? p.invoice.docKind : null);
+  if (
+    (documentKind === null || documentKind === 'none') &&
+    p.supplierId !== undefined &&
+    (await supplyRule(ctx, 'supply.no_document_allowed')) !== true
+  )
+    fail('VALIDATION', 'Document obligatoire (facture, bon ou reçu)');
+  let checkedBy: string | null = null;
+  if ((await supplyRule(ctx, 'supply.dual_check', p.locationId)) === true) {
+    const check =
+      p.check ??
+      fail('VALIDATION', 'Double contrôle : une seconde personne confirme les quantités');
+    const a = await checkAuthorization(ctx, 's30.receptionner_une_livraison', check, {
+      ...(night ? { nightId: night } : {}),
+    });
+    if (a.by === ctx.actor) fail('VALIDATION', 'Double contrôle : deux personnes distinctes');
+    checkedBy = a.by;
+  }
+  const costRequired = (await supplyRule(ctx, 'supply.cost_required')) === true;
+
   const seen = new Set<string>();
   for (const l of p.lines) {
     if (seen.has(l.productId))
       fail('VALIDATION', 'Un produit par ligne de réception', { productId: l.productId });
     seen.add(l.productId);
-    if (l.qty + (l.damagedQty ?? 0) + (l.toReturnQty ?? 0) === 0)
+  }
+  type Prepared = {
+    l: (typeof p.lines)[number];
+    received: number;
+    packUnits: number | null;
+    total: number;
+    unitCost: number;
+    pending: boolean;
+  };
+  const prepared: Prepared[] = [];
+  for (const l of p.lines) {
+    const received =
+      l.qty +
+      (l.damagedQty ?? 0) +
+      (l.quarantineQty ?? 0) +
+      (l.toReturnQty ?? 0) +
+      (l.refusedQty ?? 0);
+    if (received === 0)
       fail('VALIDATION', 'Ligne vide : indiquer au moins une quantité livrée', {
         productId: l.productId,
       });
+    let packUnits: number | null = null;
+    if (l.packagingId) {
+      const pk = await ctx.one<{ product_id: string; units: number }>(
+        'SELECT product_id, units FROM club.packaging WHERE club_id = $1 AND id = $2',
+        [ctx.clubId, l.packagingId],
+        'Conditionnement',
+      );
+      if (pk.product_id !== l.productId)
+        fail('VALIDATION', 'Conditionnement d’un autre produit', { productId: l.productId });
+      packUnits = pk.units;
+      if ((l.packQty ?? 0) * pk.units + (l.looseQty ?? 0) !== received)
+        fail('VALIDATION', 'Conditionnements et unités ne correspondent pas aux quantités reçues', {
+          productId: l.productId,
+          units: (l.packQty ?? 0) * pk.units + (l.looseQty ?? 0),
+          received,
+        });
+    } else if (l.packQty !== undefined || l.packPriceFg !== undefined)
+      fail('VALIDATION', 'Conditionnement à préciser', { productId: l.productId });
+    let total: number;
+    let pending = false;
+    if (l.packPriceFg !== undefined && packUnits !== null)
+      total = packagedLine({
+        packQty: l.packQty ?? 0,
+        packUnits,
+        packPriceFg: l.packPriceFg,
+        looseQty: l.looseQty ?? 0,
+        ...(l.unitCostFg !== undefined ? { unitPriceFg: l.unitCostFg } : {}),
+      }).totalFg;
+    else if (l.unitCostFg !== undefined) total = l.unitCostFg * received;
+    else {
+      if (costRequired) fail('VALIDATION', 'Prix d’achat obligatoire', { productId: l.productId });
+      // D101 « à compléter » : dernier coût connu (sinon 0), marqué ; la dette réelle est celle de la facture.
+      const last = await ctx.q<{ c: string }>(
+        `SELECT rl.unit_cost_fg AS c FROM club.stock_receipt_line rl JOIN club.stock_receipt r
+            ON r.club_id = rl.club_id AND r.id = rl.receipt_id
+          WHERE rl.club_id = $1 AND rl.product_id = $2 AND NOT rl.cost_pending ORDER BY r.at DESC LIMIT 1`,
+        [ctx.clubId, l.productId],
+      );
+      total = Number(last[0]?.c ?? 0) * received;
+      pending = true;
+    }
+    prepared.push({
+      l,
+      received,
+      packUnits,
+      total,
+      unitCost: Math.round(total / received),
+      pending,
+    });
   }
+
   let total = 0;
   const damages: {
     productId: string;
-    cause: 'damaged' | 'to_return';
+    cause: 'damaged' | 'to_return' | 'quarantine';
     qty: number;
     value: number;
     tx: string;
   }[] = [];
-  for (const l of p.lines) {
+  for (const x of prepared) {
+    const l = x.l;
     const ext = await ctx.ledger.account('stock_external', {}, l.productId);
     const free = await ctx.ledger.account('stock_free', { location: p.locationId }, l.productId);
     const quarantine = await ctx.ledger.account(
@@ -159,14 +272,24 @@ export async function stockReceive(
       l.productId,
     );
     await ctx.ledger.lock(ext, free, quarantine);
-    const parts: [string, number, 'damaged' | 'to_return' | null][] = [
-      [free, l.qty, null],
-      [quarantine, l.damagedQty ?? 0, 'damaged'],
-      [quarantine, l.toReturnQty ?? 0, 'to_return'],
+    const qtys = [
+      l.qty,
+      l.damagedQty ?? 0,
+      l.toReturnQty ?? 0,
+      l.quarantineQty ?? 0,
+      l.refusedQty ?? 0,
     ];
-    for (const [account, q, cause] of parts) {
+    // Valeur exacte par part : la somme reste le montant de la ligne (les refusées ne rentrent pas).
+    const values = splitValue(x.total, qtys);
+    const causes = [null, 'damaged', 'to_return', 'quarantine'] as const;
+    const parts = causes.map((cause, i): [string, number, number, (typeof causes)[number]] => [
+      cause ? quarantine : free,
+      qtys[i] ?? 0,
+      values[i] ?? 0,
+      cause,
+    ]);
+    for (const [account, q, value, cause] of parts) {
       if (q === 0) continue;
-      const value = q * l.unitCostFg;
       total += value;
       const tx = await ctx.ledger.post(
         cause ? 'stock_damaged' : 'stock_receipt',
@@ -184,9 +307,15 @@ export async function stockReceive(
       if (cause) damages.push({ productId: l.productId, cause, qty: q, value, tx });
     }
   }
+  // Fournisseur occasionnel désigné par son nom seul : fiche créée si une dette ou un paiement doit le désigner.
+  if (!supplierId && p.supplierName && (p.invoice || p.payment))
+    supplierId = await occasionalSupplier(ctx, p.supplierName);
+  if ((p.invoice || p.payment) && !supplierId)
+    fail('VALIDATION', 'Fournisseur à préciser pour une facture ou un paiement');
   await ctx.c.query(
     `INSERT INTO club.stock_receipt (club_id, id, location_id, night_id, supplier_name, reference, note, received_by, at,
-       value_fg, operation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+       value_fg, operation_id, supplier_id, document_kind, checked_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
     [
       ctx.clubId,
       p.receiptId,
@@ -199,26 +328,37 @@ export async function stockReceive(
       ctx.at,
       total,
       ctx.env.id,
+      supplierId,
+      documentKind,
+      checkedBy,
     ],
   );
   let no = 0;
-  for (const l of p.lines) {
-    const damaged = l.damagedQty ?? 0;
-    const back = l.toReturnQty ?? 0;
+  for (const x of prepared) {
+    const l = x.l;
     await ctx.c.query(
       `INSERT INTO club.stock_receipt_line (club_id, receipt_id, line_no, product_id, qty_expected, qty_delivered,
-         qty_accepted, qty_damaged, qty_to_return, unit_cost_fg) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+         qty_accepted, qty_damaged, qty_to_return, unit_cost_fg, packaging_id, pack_qty, pack_units, qty_refused,
+         qty_quarantine, line_total_fg, cost_pending)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
       [
         ctx.clubId,
         p.receiptId,
         ++no,
         l.productId,
         l.expectedQty ?? null,
-        l.qty + damaged + back,
+        x.received,
         l.qty,
-        damaged,
-        back,
-        l.unitCostFg,
+        l.damagedQty ?? 0,
+        l.toReturnQty ?? 0,
+        x.unitCost,
+        l.packagingId ?? null,
+        l.packQty ?? null,
+        x.packUnits,
+        l.refusedQty ?? 0,
+        l.quarantineQty ?? 0,
+        x.total,
+        x.pending,
       ],
     );
   }
@@ -241,10 +381,37 @@ export async function stockReceive(
         ctx.env.id,
       ],
     );
-  const missing = p.lines.reduce(
-    (a, l) =>
-      a + Math.max(0, (l.expectedQty ?? 0) - (l.qty + (l.damagedQty ?? 0) + (l.toReturnQty ?? 0))),
-    0,
+  // D101 : la dette (facture) et le paiement sont des événements distincts de l'entrée en stock.
+  const paidNow = p.payment ? p.payment.sources.reduce((a, s) => a + s.amountFg, 0) : 0;
+  if (p.invoice && supplierId) {
+    await ctx.require('d101.enregistrer_une_facture_fournisseur', {
+      assigned: await supplyAssigned(ctx),
+    });
+    await recordInvoice(ctx, {
+      ...p.invoice,
+      supplierId,
+      receiptId: p.receiptId,
+      paidNowFg: paidNow,
+    });
+  }
+  let dueFg: number | null = null;
+  if (p.payment && supplierId)
+    dueFg = (
+      await recordPayment(ctx, {
+        ...p.payment,
+        supplierId,
+        ...(p.invoice ? { invoiceId: p.invoice.invoiceId } : {}),
+      })
+    ).dueFg;
+  const control = prepared.map((x) =>
+    receiptControl({
+      ...(x.l.expectedQty !== undefined ? { invoiced: x.l.expectedQty } : {}),
+      accepted: x.l.qty,
+      damaged: x.l.damagedQty ?? 0,
+      quarantine: x.l.quarantineQty ?? 0,
+      toReturn: x.l.toReturnQty ?? 0,
+      refused: x.l.refusedQty ?? 0,
+    }),
   );
   return {
     ...(night ? { nightId: night } : {}),
@@ -253,7 +420,11 @@ export async function stockReceive(
       valueFg: total,
       accepted: p.lines.reduce((a, l) => a + l.qty, 0),
       damaged: damages.reduce((a, d) => a + d.qty, 0),
-      missing,
+      missing: control.reduce((a, c) => a + c.missing, 0),
+      toRegularize: control.reduce((a, c) => a + c.toRegularize, 0),
+      costPending: prepared.some((x) => x.pending),
+      ...(supplierId ? { supplierId } : {}),
+      ...(dueFg !== null ? { dueFg } : {}),
     },
   };
 }
@@ -559,14 +730,18 @@ export async function damageDecide(
     { location: d.location_id },
     d.product_id,
   );
+  if (p.decision === 'released' && d.cause !== 'quarantine')
+    fail('VALIDATION', 'Seule une marchandise en quarantaine est remise en vente');
   const target =
-    p.decision === 'returned'
-      ? await ctx.ledger.account('stock_external', {}, d.product_id)
-      : await ctx.ledger.account(
-          'stock_loss',
-          { night: d.night_id ?? undefined, ref: 'damaged' },
-          d.product_id,
-        );
+    p.decision === 'released'
+      ? await ctx.ledger.account('stock_free', { location: d.location_id }, d.product_id)
+      : p.decision === 'returned'
+        ? await ctx.ledger.account('stock_external', {}, d.product_id)
+        : await ctx.ledger.account(
+            'stock_loss',
+            { night: d.night_id ?? undefined, ref: 'damaged' },
+            d.product_id,
+          );
   // Coût figé du constat (D17), réparti au prorata entier : la dernière décision solde la valeur restante.
   const spent = await ctx.one<{ v: number }>(
     'SELECT coalesce(sum(value_fg), 0)::bigint AS v FROM club.damage_decision WHERE club_id = $1 AND damage_id = $2',
@@ -578,7 +753,11 @@ export async function damageDecide(
   if ((await ctx.ledger.balance(quarantine)).qty < p.qty)
     fail('STOCK_INSUFFICIENT', 'Quantité absente de la quarantaine de cet emplacement');
   const tx = await ctx.ledger.post(
-    p.decision === 'returned' ? 'stock_supplier_return' : 'stock_write_off',
+    p.decision === 'released'
+      ? 'stock_quarantine_release'
+      : p.decision === 'returned'
+        ? 'stock_supplier_return'
+        : 'stock_write_off',
     {
       nightId: d.night_id,
       occurredAt: ctx.at,

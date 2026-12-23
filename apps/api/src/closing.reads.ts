@@ -12,6 +12,7 @@ import {
   heldCashOf,
   type HeldCash,
 } from '@noctis/db';
+import { purchasesOfNight } from './supply.reads.ts';
 import { REGULARIZABLE_TYPES, type OperationType } from '@noctis/domain';
 import type pg from 'pg';
 import type { ClubContext } from './club.service.ts';
@@ -120,6 +121,8 @@ export interface ClosingView {
     creditAuthors: string[];
     recoveryNames: string[];
   }[];
+  /** D101 : achats de la soirée (réceptions, factures, paiements fournisseurs), distincts des ventes et dépenses. */
+  purchases: Awaited<ReturnType<typeof purchasesOfNight>>;
   /** Clôture définitive : blocages restants (aucun ne se lève sans action tracée). */
   blockers: Record<string, number>;
   caps: {
@@ -191,6 +194,16 @@ export async function closingView(
         orphanLines: [],
         quarantine: [],
         unpaid: [],
+        purchases: {
+          receipts: 0,
+          receivedFg: 0,
+          pendingCost: 0,
+          invoices: 0,
+          invoicedFg: 0,
+          payments: 0,
+          paidFg: 0,
+          withoutInvoice: 0,
+        },
         safeId: null,
         safeDeposits: [],
         blockers: {},
@@ -440,6 +453,7 @@ export async function closingView(
         })),
       ),
       unpaid,
+      purchases: await purchasesOfNight(c, clubId, night.id),
       blockers: Object.fromEntries(
         Object.entries(
           (

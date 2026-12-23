@@ -39,6 +39,7 @@ Chaque étape livre la règle (`packages/domain` d'abord, invariant 10), le mote
 | **3.12 Cahier central versionné et régularisations** | Corrections versionnées (les deux versions consultables, écart justifié) ; régularisations liées au rapport initial (D76) | S42, T06 | 3.11 | S42 (300 000 corrigé à 30 000 : écart de 270 000 justifié) · T06 |
 | **3.13 Reçus** | Provisoire, acquitté, duplicata tracé ; PDF et partage ; aucun coût dans la vue client | S73 | 3.7 | S73 |
 | **3.14 Comparaison papier** | Soirée fictive complète au Prestige : cahier papier et NOCTIS au franc et à la bouteille ; rapprochement régénéré | — | tout | Concordance totale, écart réel resté visible |
+| **3.15 Fournisseurs et approvisionnements (D101)** | Répertoire, occasionnel, conditionnements, 8 quantités contrôlées, factures et justificatifs, paiements et dettes, règles « Approvisionnement », achats au rapport du matin | S30, S56, S57, D101 | 3.2 | 120/118/3 → 115, 3, 2, 5 ; 3 000 000 − 1 000 000 − 500 000 → 1 500 000 |
 
 **Chemin critique** : 3.1 → 3.6 → 3.7 → 3.11 → 3.14. Les étapes stock (3.2 à 3.4) avancent en parallèle de l'argent (3.5 à 3.10).
 

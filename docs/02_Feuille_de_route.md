@@ -296,7 +296,7 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 
 **Périmètre :** S10, S11, S15–S17, S21–S28, S30, S33, S41–S44, S68–S73, C1–C4, FIN-01 à FIN-05 · E29, E30, E36, E39–E46, E49–E51 · Parcours 04, 07, 08, 10.
 
-**Contenu :** réception (reçues, acceptées, abîmées, quarantaine, à retourner) avec coût (D17) ; magasins, frigos, transferts et transit ; contrôle des restes ; ventes au verre et au shot (ml), bouteille ouverte ; offerts et consommations internes ; réductions autorisées ; retraits, collecte au coffre, dépenses et avances de frais ; crédits (qui accorde, qui saisit), remboursements ; monnaie et solde client ; pourboires ; Mobile Money et banque (déclaré puis vérifié par un valideur désigné) ; paiements mixtes ; partage d'addition ; clôture progressive (serveur → comptoir → consolidation), comptage à l'aveugle ; écarts, excédents et rapprochements ; cahier central versionné ; **régularisations** après clôture ; reçus (provisoire, acquitté, duplicata) en PDF et partage.
+**Contenu :** réception (reçues, acceptées, abîmées, quarantaine, à retourner) avec coût (D17) ; **fournisseurs et approvisionnements Standard (D101, étape 3.15)** : répertoire, fournisseur occasionnel, conditionnements, factures et justificatifs, paiements et dettes fournisseurs, règles de gestion, achats au rapport du matin ; magasins, frigos, transferts et transit ; contrôle des restes ; ventes au verre et au shot (ml), bouteille ouverte ; offerts et consommations internes ; réductions autorisées ; retraits, collecte au coffre, dépenses et avances de frais ; crédits (qui accorde, qui saisit), remboursements ; monnaie et solde client ; pourboires ; Mobile Money et banque (déclaré puis vérifié par un valideur désigné) ; paiements mixtes ; partage d'addition ; clôture progressive (serveur → comptoir → consolidation), comptage à l'aveugle ; écarts, excédents et rapprochements ; cahier central versionné ; **régularisations** après clôture ; reçus (provisoire, acquitté, duplicata) en PDF et partage.
 
 **Critères de validation** (chaque exemple est un test automatisé)
 - [ ] Contrôle n° 9 (S71) : sans accès au compte de réception, une capture mobile money reste « à confirmer ». *(décision déjà testée au point C ; à prouver de bout en bout dans ce lot)*
@@ -313,6 +313,7 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 - [ ] S27 : un écart de 5 bouteilles apparaît « à examiner », et **aucun débit salarial** n'est créé.
 - [ ] S28 : +2 au comptoir A et −2 au comptoir B restent visibles jusqu'à la validation d'un rapprochement.
 - [ ] S30 : 100 livrées dont 4 cassées → 96 vendables, 4 au registre des dommages.
+- [ ] D101 : 120 facturées, 118 reçues dont 3 cassées → 115 disponibles, 3 endommagées, 2 manquantes, 5 à régulariser, dette inchangée sans décision ; Skol casier de 12 × 10 → 120, Guinness casier de 24 × 5 → 120, Red Bull carton de 24 × 3 → 72 ; facture 3 000 000, paiements 1 000 000 et 500 000 → reste 1 500 000.
 - [ ] S33 : frigo clôturé à 35, repris à 33 → écart 2 isolé avant l'apport de 24 → physique 57.
 - [ ] S42 : une dépense de 300 000 corrigée à 30 000 → les deux versions restent consultables et l'écart de 270 000 est justifié.
 - [ ] S43 : 25 attendues, 23 constatées → la nouvelle soirée part de 23, et les 2 manquantes restent sur l'ancienne.
@@ -418,7 +419,7 @@ Les données sont générées par un script de *seed* déterministe, réinitiali
 | 7.4 | Réservations VIP, formules, portail public | S50, S51 | 1 000 000 prépayés dont 300 000 de location → 700 000 consommables ; 900 000 de boissons → 200 000 à payer |
 | 7.5 | Billetterie QR, contrôle, événements, promoteurs | S09, S53, S54, D8 | Un ticket couple = 2 admissions pour 1 paiement ; promoteur à 10 % des entrées éligibles seules ; hors ligne, un billet déjà passé ou d'une autre série est **refusé**, sauf dérogation journalisée |
 | 7.6 | Packs, prix horaires | S34, S35 | Un pack whisky + 4 sodas = 1 vente au prix convenu et 5 sorties à la remise |
-| 7.7 | Fournisseurs, consignes, inventaires avancés, lots, péremption, FEFO | S29, S56–S60, D17 | 15 casiers commandés, 13 livrés → 13 intégrés, 2 en attente ; 30 casiers reçus, 25 rendus → 5 à restituer ; alerte à J−7 ; NOCTIS propose le lot qui expire en premier |
+| 7.7 | Fournisseurs Pro (D101) : catalogue par fournisseur, OCR des factures (étude coûts et confidentialité d'abord, confirmation humaine), bons de commande, consignes et emballages, retours et avoirs avancés, analyse des achats, réapprovisionnement assisté, échéanciers ; inventaires avancés, lots, péremption, FEFO | S29, S56–S60, D17, D101 | 15 casiers commandés, 13 livrés → 13 intégrés, 2 en attente ; 30 casiers reçus, 25 rendus → 5 à restituer ; alerte à J−7 ; NOCTIS propose le lot qui expire en premier |
 | 7.8 | Bouteilles en garde | S20 | Retrait d'une bouteille entamée sans nouvel encaissement ni seconde vente |
 | 7.9 | Transferts avancés (prêt, échange) | S62 | 12 prêtées, 8 restituées → 4 dues, total et recettes inchangés |
 | 7.10 | Partage de performance, défis et primes | S45, S67 | Vente de 200 000 partagée à 70/30 → 140 000 / 60 000, total inchangé |

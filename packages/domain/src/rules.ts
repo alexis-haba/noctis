@@ -12,7 +12,7 @@ export type RuleType =
 
 export interface RuleDef {
   key: string;
-  domain: 'stock';
+  domain: 'stock' | 'supply';
   label: string;
   /** Explication simple. */
   help: string;
@@ -164,6 +164,97 @@ export const RULES: readonly RuleDef[] = [
         { value: 'simple', label: 'Simple', help: 'Le gérant affecté se sert lui-même.' },
       ],
     },
+    scopes: ['club'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.supplier_required',
+    domain: 'supply',
+    label: 'Fournisseur enregistré obligatoire',
+    help: 'Chaque livraison doit indiquer un fournisseur du répertoire.',
+    consequences:
+      'Plus de traçabilité des achats ; une livraison sans fournisseur connu est refusée.',
+    recommended: false,
+    type: { kind: 'bool' },
+    scopes: ['club'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.occasional_allowed',
+    domain: 'supply',
+    label: 'Fournisseurs occasionnels autorisés',
+    help: 'Un vendeur ponctuel peut être saisi par son seul nom, sans fiche complète.',
+    consequences: 'Désactivé, tout achat passe par une fiche du répertoire.',
+    recommended: true,
+    type: { kind: 'bool' },
+    scopes: ['club'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.photo_required',
+    domain: 'supply',
+    label: 'Photo du document obligatoire',
+    help: 'Une photo ou un PDF du document doit accompagner la livraison.',
+    consequences:
+      'Justificatif toujours disponible ; la livraison reste enregistrée hors ligne, la photo suit.',
+    recommended: false,
+    type: { kind: 'bool' },
+    scopes: ['club'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.cost_required',
+    domain: 'supply',
+    label: 'Prix d’achat obligatoire à la réception',
+    help: 'Le prix d’achat de chaque produit est saisi à la réception.',
+    consequences:
+      'Désactivé, le prix peut être complété plus tard : le stock entre au dernier coût connu, marqué « à compléter ».',
+    recommended: true,
+    type: { kind: 'bool' },
+    scopes: ['club'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.dual_check',
+    domain: 'supply',
+    label: 'Réception en double contrôle',
+    help: 'Une seconde personne confirme les quantités reçues.',
+    consequences: 'Moins d’erreurs et de fraudes, réception un peu plus longue.',
+    recommended: false,
+    type: { kind: 'bool' },
+    scopes: ['club', 'location'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.no_document_allowed',
+    domain: 'supply',
+    label: 'Livraison sans document autorisée',
+    help: 'Une livraison peut être enregistrée sans facture ni bon.',
+    consequences: 'Désactivé, un document (facture, bon, reçu) est exigé.',
+    recommended: true,
+    type: { kind: 'bool' },
+    scopes: ['club'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.credit_allowed',
+    domain: 'supply',
+    label: 'Achats à crédit autorisés',
+    help: 'Une facture peut rester impayée ou payée en partie.',
+    consequences: 'Désactivé, toute facture est payée en totalité à son enregistrement.',
+    recommended: true,
+    type: { kind: 'bool' },
+    scopes: ['club'],
+    effect: 'immediate',
+  },
+  {
+    key: 'supply.approval_threshold_fg',
+    domain: 'supply',
+    label: 'Plafond d’achat sans validation',
+    help: 'Au-delà de ce montant, une facture fournisseur exige l’accord du patron (0 : aucun plafond).',
+    consequences: 'Les gros achats sont validés nommément ; en dessous, le gérant enregistre seul.',
+    recommended: 0,
+    type: { kind: 'int', min: 0, max: 10_000_000_000, unit: 'FG' },
     scopes: ['club'],
     effect: 'immediate',
   },

@@ -112,6 +112,7 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D98 | Bouteilles conservées pour un client (payées, gardées à l’établissement) : hors stock commercial, fiche client, numéro de bouteille, volume restant, historique des retraits ; formule Pro proposée | ⏳ | 2026-12-23 |
 | D99 | Reprise du stock à la prise en charge : modes A (automatique), B (intelligente, défaut), C (strict) ; réglage patron par établissement, comptoir ou emplacement ; ouverture de soirée ≠ prise en charge du stock ; reprise jamais une entrée ; aucun manquant d’origine incertaine imputé | ✅ | 2026-12-23 |
 | D100 | Règles de gestion configurables par le patron (établissement > espace > comptoir > emplacement), valeurs recommandées, versionnées et journalisées ; invariants, sécurité et formule non contournables | ✅ | 2026-12-23 |
+| D101 | Fournisseurs et approvisionnements : répertoire, livraison contrôlée, conditionnements, factures et justificatifs, paiements et dettes en Standard (3.15) ; catalogue fournisseur, OCR, bons de commande, consignes, avoirs avancés, analyses, réapprovisionnement, échéanciers en Pro (7.7) ; achat, entrée en stock et paiement distincts | ✅ | 2026-12-23 |
 
 ---
 
@@ -955,3 +956,14 @@ Remplace les modes « strict / flexible » des compléments 3.3 (harmonisation :
 - Pour chaque règle : explication simple, valeur recommandée, conséquences, valeur actuelle, retour à la valeur recommandée.
 - Modifications sensibles versionnées et journalisées (auteur, date, ancienne et nouvelle valeur) ; prise d'effet immédiate ou à la prochaine soirée selon la règle (une soirée ouverte garde ses règles, D22).
 - Valeurs recommandées prêtes à l'emploi ; aucun choix opérationnel propre à une seule boîte codé en dur. Invariants financiers, sécurité, limites d'abonnement et intégrité restent non contournables.
+
+### D101 · Fournisseurs et approvisionnements ✅ (validée le 23/12/2026)
+
+Détail : [13_Fournisseurs_approvisionnements.md](13_Fournisseurs_approvisionnements.md).
+
+- Chaque établissement a son répertoire ; un fournisseur est une fiche commerciale (aucun compte, aucune facturation NOCTIS). Seul le nom est obligatoire ; doublons détectés (nom normalisé, téléphone) ; désactivation sans perte d'historique.
+- **Achat, entrée en stock et paiement sont trois événements distincts** : la facture crée la dette, la réception crée le stock, le paiement éteint la dette. Une facture tardive ne crée aucune seconde entrée ; la dette n'est jamais réduite sans justificatif ou décision autorisée.
+- Deux fiches créées hors ligne pour le même fournisseur sont **fusionnées** à la synchronisation : l'identifiant de la seconde reste valide et renvoie à la première (D12, jamais réattribué).
+- **Primauté sur la matrice v1** : le règlement d'une dette fournisseur (`s57.regler_une_dette_fournisseur`, Pro) passe en Standard sous la clé `d101.regler_un_fournisseur` ; la préparation et l'envoi de bons (`s57.preparer_un_bon_fournisseur`, `s57.envoyer_le_bon_au_fournisseur`) et les consignes (S29) restent Pro (7.7).
+- Règles de gestion du domaine « Approvisionnement » (D100) : fournisseur obligatoire, occasionnels, photo obligatoire, prix obligatoire ou à compléter, réception simple ou double contrôle, livraison sans document, achats à crédit, plafond de validation.
+- Passage de Pro à Standard : historique conservé, obligations en cours réglables, seules les nouvelles opérations Pro refusées côté serveur.

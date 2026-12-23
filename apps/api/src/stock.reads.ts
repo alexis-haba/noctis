@@ -9,6 +9,9 @@ import { ApiError } from './errors.ts';
 export interface ReceivingView {
   locations: { id: string; name: string; kind: string; counterName: string | null }[];
   products: { id: string; name: string; category: string; costFg: number | null }[];
+  /** D101 : conditionnements par produit et fournisseurs actifs (sélection dans « Nouvelle livraison »). */
+  packagings: { id: string; productId: string; kind: string; label: string; units: number }[];
+  suppliers: { id: string; name: string; occasional: boolean; phone: string | null }[];
   receipts: {
     id: string;
     at: string;
@@ -119,7 +122,7 @@ export async function receivingView(
                 coalesce(
                   (SELECT rl.unit_cost_fg FROM club.stock_receipt_line rl JOIN club.stock_receipt r
                       ON r.club_id = rl.club_id AND r.id = rl.receipt_id
-                    WHERE rl.club_id = p.club_id AND rl.product_id = p.id ORDER BY r.at DESC LIMIT 1),
+                    WHERE rl.club_id = p.club_id AND rl.product_id = p.id AND NOT rl.cost_pending ORDER BY r.at DESC LIMIT 1),
                   (SELECT CASE WHEN sum(b.balance) > 0 THEN (sum(b.value_fg) / sum(b.balance))::bigint END
                      FROM club.account_balance b JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
                     WHERE a.club_id = p.club_id AND a.product_id = p.id AND a.unit = 'unit' AND a.kind = 'stock_free')) AS cost
@@ -335,6 +338,36 @@ export async function receivingView(
       validatedBy: m.validated_by,
       authorizedBy: m.authorized_by,
     }));
-    return { locations, products, receipts, damages, control, variances, matches, caps };
+    const packagings = (
+      await c.query<{ id: string; product_id: string; kind: string; label: string; units: number }>(
+        'SELECT id, product_id, kind, label, units FROM club.packaging WHERE club_id = $1 AND active ORDER BY units, label',
+        [clubId],
+      )
+    ).rows.map((x) => ({
+      id: x.id,
+      productId: x.product_id,
+      kind: x.kind,
+      label: x.label,
+      units: x.units,
+    }));
+    const suppliers = (
+      await c.query<{ id: string; name: string; occasional: boolean; phone: string | null }>(
+        `SELECT id, name, occasional, phone FROM club.supplier WHERE club_id = $1 AND active AND merged_into IS NULL
+          ORDER BY occasional, name_key LIMIT 500`,
+        [clubId],
+      )
+    ).rows;
+    return {
+      locations,
+      products,
+      packagings,
+      suppliers,
+      receipts,
+      damages,
+      control,
+      variances,
+      matches,
+      caps,
+    };
   });
 }
