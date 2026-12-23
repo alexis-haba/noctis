@@ -10,24 +10,27 @@ import {
   Chips,
   ConfirmDialog,
   EmptyState,
-  SelectField,
   Skeleton,
   Stepper,
   TextField,
   useToast,
 } from '@noctis/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { uuidv7 } from '../lib/device.ts';
 import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
 import { AppShell, useGuard } from './home.tsx';
 import { PageHead, ViewBanner } from './service-ui.tsx';
-import { Qty, RemainderCheck, VarianceMatch } from './stock-control.tsx';
+import { VarianceMatch } from './stock-control.tsx';
+import { DeliveryForm } from './delivery-form.tsx';
+import { TakeoverPanel } from './takeover.tsx';
 
 export interface ReceivingView {
   locations: { id: string; name: string; kind: string; counterName: string | null }[];
   products: { id: string; name: string; category: string; costFg: number | null }[];
+  packagings: { id: string; productId: string; kind: string; label: string; units: number }[];
+  suppliers: { id: string; name: string; occasional: boolean; phone: string | null }[];
   receipts: {
     id: string;
     at: string;
@@ -101,21 +104,10 @@ export interface ReceivingView {
   caps: { receive: boolean; decide: boolean; count: boolean; match: boolean };
 }
 
-interface Draft {
-  productId: string;
-  expected: number | null;
-  accepted: number;
-  damaged: number;
-  toReturn: number;
-  costFg: number;
-}
-
-const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
-
 const TITLES = {
   control: [
-    'Restes à la reprise',
-    'Avant tout mouvement, comptez ce qui reste : l’écart revient à la soirée précédente (S33).',
+    'Reprise du stock',
+    'Prenez en charge le stock de votre emplacement : NOCTIS demande un contrôle seulement quand la situation l’exige (D99).',
   ],
   match: [
     'Écarts de stock',
@@ -147,11 +139,6 @@ function Deliveries() {
   const [view, setView] = useState<ReceivingView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'control' | 'match' | 'new' | 'damages' | 'history'>('control');
-  const [location, setLocation] = useState('');
-  const [supplier, setSupplier] = useState('');
-  const [reference, setReference] = useState('');
-  const [query, setQuery] = useState('');
-  const [lines, setLines] = useState<Draft[]>([]);
   const [busy, setBusy] = useState(false);
   const [decide, setDecide] = useState<{
     id: string;
@@ -168,27 +155,11 @@ function Deliveries() {
       .then((v) => {
         setView(v);
         setError(null);
-        setLocation((l) => l || (v.locations[0]?.id ?? ''));
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Lecture impossible'));
   useEffect(() => {
     void load();
   }, [svc.snap]);
-
-  const totals = useMemo(
-    () =>
-      lines.reduce(
-        (a, l) => ({
-          accepted: a.accepted + l.accepted,
-          damaged: a.damaged + l.damaged + l.toReturn,
-          missing:
-            a.missing + Math.max(0, (l.expected ?? 0) - (l.accepted + l.damaged + l.toReturn)),
-          value: a.value + (l.accepted + l.damaged + l.toReturn) * l.costFg,
-        }),
-        { accepted: 0, damaged: 0, missing: 0, value: 0 },
-      ),
-    [lines],
-  );
 
   if (error && !view)
     return (
@@ -203,51 +174,7 @@ function Deliveries() {
         <Skeleton />
       </div>
     );
-  const productOf = (id: string) => view.products.find((p) => p.id === id);
-  const q = query.trim().toLowerCase();
-  const candidates = q
-    ? view.products
-        .filter((p) => p.name.toLowerCase().includes(q) && !lines.some((l) => l.productId === p.id))
-        .slice(0, 6)
-    : [];
-  const set = (i: number, patch: Partial<Draft>) =>
-    setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  const problems: string[] = [];
-  if (!location) problems.push('Choisir le lieu de réception.');
-  if (lines.length === 0) problems.push('Ajouter au moins un produit.');
-  if (lines.some((l) => l.accepted + l.damaged + l.toReturn === 0))
-    problems.push('Chaque ligne doit compter au moins une unité livrée.');
   const open = view.damages.filter((d) => d.left > 0);
-
-  async function submit() {
-    if (problems.length > 0) return;
-    setBusy(true);
-    try {
-      await svc.capture('stock.receive', {
-        receiptId: uuidv7(),
-        locationId: location,
-        ...(supplier.trim() ? { supplierName: supplier.trim() } : {}),
-        ...(reference.trim() ? { reference: reference.trim() } : {}),
-        lines: lines.map((l) => ({
-          productId: l.productId,
-          qty: l.accepted,
-          unitCostFg: l.costFg,
-          ...(l.damaged > 0 ? { damagedQty: l.damaged } : {}),
-          ...(l.toReturn > 0 ? { toReturnQty: l.toReturn } : {}),
-          ...(l.expected !== null ? { expectedQty: l.expected } : {}),
-        })),
-      });
-      toast('pending', 'Réception envoyée · en attente de confirmation du serveur');
-      setLines([]);
-      setSupplier('');
-      setReference('');
-      void load();
-    } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Saisie impossible');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="nx-stack nx-stack--lg">
@@ -257,7 +184,7 @@ function Deliveries() {
         value={tab}
         onChange={(v) => setTab(v)}
         items={[
-          { value: 'control', label: 'Restes à la reprise' },
+          { value: 'control', label: 'Reprise du stock' },
           {
             value: 'match',
             label: `Écarts${view.variances.length ? ` · ${String(view.variances.length)}` : ''}`,
@@ -270,154 +197,9 @@ function Deliveries() {
           { value: 'history', label: 'Bons reçus' },
         ]}
       />
-      {tab === 'control' && <RemainderCheck view={view} reload={() => void load()} />}
+      {tab === 'control' && <TakeoverPanel />}
       {tab === 'match' && <VarianceMatch view={view} reload={() => void load()} />}
-      {tab === 'new' && (
-        <div className="nx-ops-split" data-delivery-form>
-          <Card title="Bon de livraison">
-            <div className="nx-stack">
-              <SelectField
-                label="Lieu de réception"
-                value={location}
-                onChange={setLocation}
-                options={view.locations.map((l) => ({
-                  value: l.id,
-                  label: l.counterName ? `${l.counterName} · ${l.name}` : l.name,
-                }))}
-              />
-              <TextField label="Fournisseur" value={supplier} onValue={setSupplier} />
-              <TextField label="Référence du bon" value={reference} onValue={setReference} />
-              <TextField
-                label="Ajouter un produit"
-                value={query}
-                onValue={setQuery}
-                placeholder="Nom du produit"
-              />
-              {candidates.map((p) => (
-                <Button
-                  key={p.id}
-                  variant="secondary"
-                  icon="plus"
-                  block
-                  onClick={() => {
-                    setLines([
-                      ...lines,
-                      {
-                        productId: p.id,
-                        expected: null,
-                        accepted: 0,
-                        damaged: 0,
-                        toReturn: 0,
-                        costFg: p.costFg ?? 0,
-                      },
-                    ]);
-                    setQuery('');
-                  }}
-                >
-                  {p.name}
-                </Button>
-              ))}
-            </div>
-          </Card>
-          <Card title="Quantités">
-            <div className="nx-stack">
-              {lines.length === 0 && (
-                <EmptyState icon="box" title="Aucun produit">
-                  Recherchez un produit du bon pour l’ajouter.
-                </EmptyState>
-              )}
-              {lines.map((l, i) => {
-                const p = productOf(l.productId);
-                const delivered = l.accepted + l.damaged + l.toReturn;
-                const missing = Math.max(0, (l.expected ?? 0) - delivered);
-                return (
-                  <div key={l.productId} className="nx-variance" data-delivery-line>
-                    <div className="nx-variance__head">
-                      <span className="nx-orow__title">{p?.name ?? ''}</span>
-                      <Button
-                        variant="ghost"
-                        size="md"
-                        icon="x"
-                        onClick={() => setLines(lines.filter((_, j) => j !== i))}
-                      >
-                        Retirer
-                      </Button>
-                    </div>
-                    <div className="nx-grid-2">
-                      <Qty
-                        label="Attendues (bon)"
-                        value={l.expected ?? 0}
-                        min={0}
-                        max={10_000}
-                        onChange={(v) => set(i, { expected: v })}
-                      />
-                      <Qty
-                        label="Acceptées (vendables)"
-                        value={l.accepted}
-                        min={0}
-                        max={10_000}
-                        onChange={(v) => set(i, { accepted: v })}
-                      />
-                      <Qty
-                        label="Abîmées"
-                        value={l.damaged}
-                        min={0}
-                        max={10_000}
-                        onChange={(v) => set(i, { damaged: v })}
-                      />
-                      <Qty
-                        label="À retourner"
-                        value={l.toReturn}
-                        min={0}
-                        max={10_000}
-                        onChange={(v) => set(i, { toReturn: v })}
-                      />
-                    </div>
-                    <TextField
-                      label="Coût unitaire (FG)"
-                      inputMode="numeric"
-                      value={l.costFg ? new Intl.NumberFormat('fr-FR').format(l.costFg) : ''}
-                      onValue={(v) => set(i, { costFg: digits(v) })}
-                      hint="Figé à l’entrée : chaque sortie gardera ce coût."
-                    />
-                    <p className="nx-subtle">
-                      Livrées {delivered}
-                      {missing > 0 ? ` · manquantes ${String(missing)}` : ''}
-                    </p>
-                  </div>
-                );
-              })}
-              {lines.length > 0 && (
-                <dl className="nx-impact" data-delivery-summary>
-                  <dt>Vendables</dt>
-                  <dd className="nx-num nx-mint">{totals.accepted}</dd>
-                  <dt>Registre des dommages</dt>
-                  <dd className="nx-num nx-amber">{totals.damaged}</dd>
-                  <dt>Manquantes</dt>
-                  <dd className="nx-num">{totals.missing}</dd>
-                  <dt>Valeur au coût</dt>
-                  <dd className="nx-num">{fgText(totals.value)}</dd>
-                </dl>
-              )}
-              {problems.length > 0 && lines.length > 0 && (
-                <Banner tone="pending" title="À compléter" icon="alert">
-                  {problems.join(' ')}
-                </Banner>
-              )}
-              <Button
-                block
-                size="lg"
-                icon="checkCircle"
-                busy={busy}
-                disabled={problems.length > 0 || !view.caps.receive}
-                onClick={() => void submit()}
-              >
-                Enregistrer la livraison
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
+      {tab === 'new' && <DeliveryForm view={view} reload={() => void load()} />}
       {tab === 'damages' && (
         <Card title="Registre des dommages" flush>
           <div className="nx-stack" style={{ padding: 16 }} data-damage-register>

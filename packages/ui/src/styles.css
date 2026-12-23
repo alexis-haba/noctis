@@ -4913,3 +4913,38 @@ button.nx-place {
   align-items: end;
   gap: 12px 16px;
 }
+
+/* D99 / D101 : faits d'une fiche (reprise du stock, fournisseur) — libellé discret, valeur lisible. */
+.nx-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+.nx-facts dt {
+  color: var(--nx-text-subtle);
+  font-size: var(--nx-fs-xs);
+}
+.nx-facts dd {
+  margin: 2px 0 0;
+  color: var(--nx-text);
+  font-size: var(--nx-fs-sm);
+  font-weight: 600;
+}
+/* D100 : une règle de gestion (explication, valeur recommandée, conséquences, valeur actuelle). */
+.nx-rule {
+  display: grid;
+  gap: 8px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--nx-line);
+}
+.nx-rule:last-child {
+  border-bottom: 0;
+}
+.nx-rule__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}

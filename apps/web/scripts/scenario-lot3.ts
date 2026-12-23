@@ -68,28 +68,30 @@ const boss = await k.device('patronne', 'phone');
 try {
   await k.signIn(gp, k.acc('prestigeGerant'));
 
-  // ---------------------------------------------------------------- 3.2 · livraison et dommages (S30)
+  // ---------------------------------------------------------------- 3.2 / D101 · livraison et dommages (S30)
   await nav(gp, '/stock/livraisons');
   await gp.getByRole('button', { name: 'Nouvelle livraison' }).click({ timeout: T });
   const form = gp.locator('[data-delivery-form]');
   await form.waitFor({ timeout: T });
-  await form.getByLabel('Fournisseur').fill('Brasserie de démonstration');
+  await form.getByRole('button', { name: 'Occasionnel' }).click();
+  await form.getByLabel('Nom du fournisseur occasionnel').fill('Brasserie de démonstration');
+  await form.getByLabel('Document remis').selectOption('delivery_note');
   const blRef = `BL-${String(Date.now()).slice(-6)}`;
-  await form.getByLabel('Référence du bon').fill(blRef);
-  await form.getByLabel('Ajouter un produit').fill('Skol');
+  await form.getByLabel('Référence du document').fill(blRef);
+  await form.getByLabel('Ajouter une boisson du catalogue').fill('Skol');
   await form.getByRole('button', { name: skol.name, exact: true }).click();
   const line = gp.locator('[data-delivery-line]').first();
-  await line.getByRole('textbox', { name: 'Saisir · Attendues (bon)' }).fill('100');
+  await line.getByRole('textbox', { name: 'Saisir · Facturées (unités)' }).fill('100');
   await line.getByRole('textbox', { name: 'Saisir · Acceptées (vendables)' }).fill('96');
-  await line.getByRole('textbox', { name: 'Saisir · Abîmées' }).fill('4');
+  await line.getByRole('textbox', { name: 'Saisir · Endommagées' }).fill('4');
   const summary = await gp.locator('[data-delivery-summary]').innerText();
   check(
-    /Vendables\s*96/.test(summary) && /dommages\s*4/i.test(summary),
+    /Vendables\s*96/.test(summary) && /retourner\s*4/i.test(summary),
     'S30 · 100 livrées dont 4 cassées : 96 vendables, 4 au registre des dommages (avant envoi)',
   );
   await shot(gp, 'S30-01-livraison', 'S30 · Livraison : acceptées, abîmées, au coût du bon', false);
   const before = await bal('stock_quarantine', 'a.product_id = $3', [skol.id]);
-  await gp.getByRole('button', { name: 'Enregistrer la livraison' }).click();
+  await gp.getByRole('button', { name: 'Confirmer la réception' }).click();
   const receipt = await until(
     () =>
       one<{ id: string; accepted: number; damaged: number; delivered: number }>(
@@ -136,8 +138,8 @@ try {
     'S30 · Perte définitive enregistrée, au coût figé, imputée à personne',
   );
 
-  // ---------------------------------------------------------------- 3.3 · restes à la reprise (S33, S43)
-  // La veille : un apport réel à l'étagère du Bar 1, puis fin de service (c'est elle qui recevra l'écart).
+  // ---------------------------------------------------------------- D99 · prise en charge du stock (S33, S43)
+  // La veille : un apport réel à l'étagère du Bar 1, comptage de clôture, puis fin de service.
   const eve = newId();
   await must(
     gpDev.op('night.open', { nightId: eve, label: 'Lot 3 · Veille', openingMode: 'manager' }),
@@ -147,6 +149,25 @@ try {
       receiptId: newId(),
       locationId: bar1.shelfId,
       lines: [{ productId: skol.id, qty: 6, unitCostFg: skol.unitCostFg }],
+    }),
+  );
+  const shelfStock = async () =>
+    (
+      await k.db.query<{ product_id: string; name: string; qty: string }>(
+        `SELECT a.product_id, p.name, sum(b.balance) AS qty FROM club.account_balance b
+           JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
+           JOIN club.product p ON p.club_id = a.club_id AND p.id = a.product_id
+          WHERE a.club_id = $1 AND a.location_id = $2 AND a.unit = 'unit' AND a.kind IN ('stock_free', 'stock_reserved')
+          GROUP BY a.product_id, p.name HAVING sum(b.balance) > 0`,
+        [fx.id, bar1.shelfId],
+      )
+    ).rows;
+  await must(
+    gpDev.op('stock.count', {
+      countId: newId(),
+      locationId: bar1.shelfId,
+      kind: 'closing',
+      lines: (await shelfStock()).map((r) => ({ productId: r.product_id, countedQty: n(r.qty) })),
     }),
   );
   await must(gpDev.op('night.end_service', { nightId: eve }));
@@ -159,62 +180,128 @@ try {
     }),
   );
   const prev = await one<{ id: string; label: string }>(
-    `SELECT id, label FROM club.night WHERE club_id = $1 AND id <> $2 AND opened_at <
-       (SELECT opened_at FROM club.night WHERE id = $2) ORDER BY opened_at DESC LIMIT 1`,
-    [fx.id, nightId],
+    `SELECT id, label FROM club.night WHERE club_id = $1 AND id = $2`,
+    [fx.id, eve],
   );
-  const left = (
-    await k.db.query<{ product_id: string; name: string; qty: string }>(
-      `SELECT a.product_id, p.name, sum(b.balance) AS qty FROM club.account_balance b
-         JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
-         JOIN club.product p ON p.club_id = a.club_id AND p.id = a.product_id
-        WHERE a.club_id = $1 AND a.location_id = $2 AND a.kind IN ('stock_free', 'stock_reserved')
-        GROUP BY a.product_id, p.name HAVING sum(b.balance) > 0`,
+  const left = await shelfStock();
+  const short = left.find((r) => n(r.qty) >= 2);
+  // La patronne demande un contrôle du Bar 1 : recomptage complet obligatoire, à l'aveugle.
+  const ownerDev = new Device(fx.id, fx.owner);
+  await must(
+    ownerDev.op('stock.check_request', {
+      requestId: newId(),
+      locationIds: [bar1.shelfId],
+      surprise: false,
+      note: 'Contrôle avant la soirée',
+    }),
+  );
+  await nav(gp, '/accueil');
+  await nav(gp, '/stock/livraisons');
+  await gp.getByRole('button', { name: 'Reprise du stock' }).click({ timeout: T });
+  const panel = gp.locator('[data-takeover-panel]');
+  await panel.waitFor({ timeout: T });
+  const pick = panel.getByLabel('Emplacement');
+  if ((await pick.count()) > 0) await pick.selectOption(bar1.shelfId);
+  const tcard = gp.locator(`[data-takeover="${bar1.shelfId}"]`);
+  await tcard.getByText('Recomptage complet exigé').waitFor({ timeout: T });
+  const blindText = await tcard.innerText();
+  check(
+    blindText.includes('Contrôle demandé par le patron') &&
+      !left.some((r) => blindText.includes(`${r.name}\n${String(n(r.qty))}`)),
+    'D99 · Contrôle exigé : motif affiché, aucune quantité théorique révélée',
+  );
+  await shot(
+    gp,
+    'D99-01-reprise-controle-exige',
+    'D99 · Reprise du stock — Bar 1 : recomptage exigé, à l’aveugle',
+    false,
+  );
+  for (const r of left)
+    await tcard
+      .getByRole('textbox', { name: `Saisir · ${r.name}`, exact: true })
+      .fill(String(n(r.qty) - (r === short ? 2 : 0)));
+  const bottles = (
+    await k.db.query<{ number: number; product: string; ml: string }>(
+      `SELECT b.number, p.name AS product, (SELECT sum(e.ml) FROM club.bottle_event e WHERE e.club_id = b.club_id
+              AND e.bottle_id = b.id) AS ml
+         FROM club.open_bottle b JOIN club.product p ON p.club_id = b.club_id AND p.id = b.product_id
+        WHERE b.club_id = $1 AND b.location_id = $2 AND b.status = 'open'`,
       [fx.id, bar1.shelfId],
     )
   ).rows;
-  const short = left.find((r) => n(r.qty) >= 2);
-  await nav(gp, '/accueil');
-  await nav(gp, '/stock/livraisons');
-  await gp.getByRole('button', { name: 'Restes à la reprise' }).click({ timeout: T });
-  const ctl = gp.locator('[data-remainder-check]');
-  await ctl.waitFor({ timeout: T });
-  await ctl.getByLabel('Emplacement').selectOption(bar1.shelfId);
-  for (const r of left)
-    await ctl
-      .getByRole('textbox', { name: `Saisir · ${r.name}` })
-      .fill(String(n(r.qty) - (r === short ? 2 : 0)));
-  await ctl.scrollIntoViewIfNeeded();
-  await gp.getByRole('heading', { name: 'Restes à la reprise' }).first().scrollIntoViewIfNeeded();
-  await shot(
-    gp,
-    'S33-01-restes-a-l-aveugle',
-    'S33 · Restes comptés à l’aveugle, avant tout mouvement',
-    false,
-  );
-  await ctl.getByRole('button', { name: 'Valider les restes' }).click();
+  for (const b of bottles)
+    await tcard
+      .getByRole('textbox', { name: `Saisir · N° ${String(b.number)} · ${b.product} (ml)` })
+      .fill(String(n(b.ml)));
+  await tcard.getByRole('button', { name: 'Valider le comptage et prendre en charge' }).click();
   const v33 = await until(
     () =>
-      one<{ qty: number; night_id: string }>(
-        `SELECT v.qty, v.night_id FROM club.stock_variance v JOIN club.stock_count c ON c.club_id = v.club_id AND c.id = v.source_id
-          WHERE v.club_id = $1 AND c.night_id = $2 AND c.kind = 'opening' AND c.location_id = $3`,
+      one<{ qty: number; night_id: string; attribution: string }>(
+        `SELECT v.qty, v.night_id, v.attribution FROM club.stock_variance v
+           JOIN club.stock_takeover t ON t.club_id = v.club_id AND t.count_id = v.source_id
+          WHERE v.club_id = $1 AND t.night_id = $2 AND t.location_id = $3`,
         [fx.id, nightId, bar1.shelfId],
       ),
     (r) => r !== undefined,
   );
   check(
-    v33?.qty === -2 && v33.night_id === prev?.id,
+    v33?.qty === -2 && v33.night_id === prev?.id && v33.attribution === 'previous_night',
     `S33 · ${short?.name ?? ''} : 2 manquantes rattachées à la soirée précédente « ${prev?.label ?? ''} », à examiner`,
   );
-  await ctl.getByText('Restes contrôlés').waitFor({ timeout: T });
+  const tk = await one<{ required: string; status: string; reasons: unknown }>(
+    `SELECT required, status, reasons FROM club.stock_takeover WHERE club_id = $1 AND night_id = $2 AND location_id = $3`,
+    [fx.id, nightId, bar1.shelfId],
+  );
+  const noTx = await one<{ n: number }>(
+    `SELECT count(*)::int AS n FROM club.ledger_tx t JOIN club.stock_takeover k ON k.club_id = t.club_id
+        AND k.operation_id = t.operation_id
+      WHERE t.club_id = $1 AND k.night_id = $2 AND t.kind IN ('stock_receipt', 'stock_damaged')`,
+    [fx.id, nightId],
+  );
+  check(
+    tk?.required === 'full' && tk.status === 'counted' && noTx?.n === 0,
+    'D99 · Prise en charge comptée : mode et motif gardés, jamais une entrée de marchandises',
+  );
+  await tcard.getByText('Stock pris en charge').waitFor({ timeout: T });
   await shot(
     gp,
-    'S33-02-restes-controles',
-    'S33 · Reste confirmé : base de la soirée (FIN-01)',
+    'D99-02-stock-pris-en-charge',
+    'D99 · Stock pris en charge, écart à examiner',
     false,
   );
-  // Un apport au magasin avant son contrôle : le contrôle n'y est plus possible (S43 : l'écart d'hier ne se mêle
-  // jamais aux apports d'aujourd'hui).
+  // Mode strict sur le magasin : aucun approvisionnement avant la prise en charge.
+  await must(
+    ownerDev.op('rule.set', {
+      ruleVersionId: newId(),
+      key: 'stock.takeover.mode',
+      scope: 'location',
+      scopeId: storeroom,
+      value: 'strict',
+      reason: 'Magasin sensible',
+    }),
+  );
+  const strict = await applyOperation(
+    app,
+    gpDev.op('stock.receive', {
+      receiptId: newId(),
+      locationId: storeroom,
+      lines: [{ productId: malta.id, qty: 48, unitCostFg: malta.unitCostFg }],
+    }),
+  );
+  check(
+    strict.status === 'rejected' && strict.errorCode === 'VALIDATION',
+    'D99 · Mode strict : approvisionnement refusé avant la prise en charge du magasin',
+  );
+  await must(
+    ownerDev.op('rule.set', {
+      ruleVersionId: newId(),
+      key: 'stock.takeover.mode',
+      scope: 'location',
+      scopeId: storeroom,
+      value: null,
+      reason: 'Retour au mode de l’établissement',
+    }),
+  );
   await must(
     gpDev.op('stock.receive', {
       receiptId: newId(),
@@ -222,68 +309,18 @@ try {
       lines: [{ productId: malta.id, qty: 48, unitCostFg: malta.unitCostFg }],
     }),
   );
-  await nav(gp, '/accueil');
-  await nav(gp, '/stock/livraisons');
-  await gp.getByRole('button', { name: 'Restes à la reprise' }).click({ timeout: T });
-  await ctl.waitFor({ timeout: T });
-  await ctl.getByLabel('Emplacement').selectOption(storeroom);
-  await ctl.getByText('Contrôle impossible').waitFor({ timeout: T });
-  check(true, 'S43 · Après un mouvement, le contrôle des restes est refusé (écran et serveur)');
+  // D100 : règles de gestion (patronne).
+  await k.signIn(boss, k.acc('multi'));
+  await nav(boss, '/reglages');
+  const rules = boss.locator('[data-business-rules]');
+  await rules.waitFor({ timeout: T * 2 });
+  await rules.scrollIntoViewIfNeeded();
   await shot(
-    gp,
-    'S33-03-mouvement-deja-fait',
-    'S43 · Mouvement déjà fait : contrôle refusé',
-    false,
+    boss,
+    'D100-01-regles-de-gestion',
+    'D100 · Règles de gestion : recommandé, conséquences, héritage',
   );
-
-  // Mode flexible (choix de la patronne) : contrôle tardif exceptionnel, motivé, écart « période indéterminée ».
-  const ownerDev = new Device(fx.id, fx.owner);
-  await must(ownerDev.op('club.remainder_mode', { settingId: newId(), mode: 'flexible' }));
-  const atStore = (
-    await k.db.query<{ product_id: string; name: string; qty: string }>(
-      `SELECT a.product_id, p.name, sum(b.balance) AS qty FROM club.account_balance b
-         JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
-         JOIN club.product p ON p.club_id = a.club_id AND p.id = a.product_id
-        WHERE a.club_id = $1 AND a.location_id = $2 AND a.kind IN ('stock_free', 'stock_reserved')
-        GROUP BY a.product_id, p.name HAVING sum(b.balance) > 0`,
-      [fx.id, storeroom],
-    )
-  ).rows;
-  const lateShort = atStore.find((r) => r.product_id !== malta.id && n(r.qty) >= 1) ?? atStore[0];
-  await nav(gp, '/accueil');
-  await nav(gp, '/stock/livraisons');
-  await gp.getByRole('button', { name: 'Restes à la reprise' }).click({ timeout: T });
-  await ctl.getByLabel('Emplacement').selectOption(storeroom);
-  await ctl.getByText('Contrôle tardif exceptionnel').waitFor({ timeout: T });
-  await ctl.getByLabel('Motif du retard').fill('Gérant arrivé après la livraison du magasin');
-  for (const r of atStore)
-    await ctl
-      .getByRole('textbox', { name: `Saisir · ${r.name}` })
-      .fill(String(n(r.qty) - (r === lateShort ? 1 : 0)));
-  await gp.getByRole('heading', { name: 'Restes à la reprise' }).first().scrollIntoViewIfNeeded();
-  await shot(
-    gp,
-    'S33-04-controle-tardif',
-    'Mode flexible : contrôle tardif motivé, mouvements reconstitués',
-    false,
-  );
-  await ctl.getByRole('button', { name: 'Valider les restes' }).click();
-  const lateV = await until(
-    () =>
-      one<{ attribution: string; night_id: string; moved: number | null }>(
-        `SELECT v.attribution, v.night_id, l.moved_qty AS moved FROM club.stock_variance v
-           JOIN club.stock_count c ON c.club_id = v.club_id AND c.id = v.source_id
-           JOIN club.stock_count_line l ON l.club_id = c.club_id AND l.count_id = c.id AND l.product_id = v.product_id
-          WHERE v.club_id = $1 AND c.night_id = $2 AND c.location_id = $3 AND c.late_reason IS NOT NULL`,
-        [fx.id, nightId, storeroom],
-      ),
-    (r) => r !== undefined,
-  );
-  check(
-    lateV?.attribution === 'undetermined' && lateV.night_id === nightId && lateV.moved !== null,
-    'Contrôle tardif : écart « période indéterminée », jamais attribué à une ancienne soirée ; mouvements reconstitués',
-  );
-  await must(ownerDev.op('club.remainder_mode', { settingId: newId(), mode: 'strict' }));
+  const lateShort = short;
 
   // ---------------------------------------------------------------- 3.3 · rapprochement (S28)
   const shelfMalta = await bal('stock_free', 'a.location_id = $3 AND a.product_id = $4', [
@@ -312,7 +349,6 @@ try {
       lines: [{ productId: malta.id, countedQty: storeMalta - 24 }],
     }),
   );
-  await k.signIn(boss, k.acc('multi'));
   await nav(gp, '/accueil');
   await nav(gp, '/stock/livraisons');
   await gp.getByRole('button', { name: /^Écarts/ }).click();
@@ -384,7 +420,7 @@ try {
   const row = gp
     .locator('[data-variance]')
     .filter({ hasText: lateShort?.name ?? '' })
-    .filter({ hasText: 'période indéterminée' })
+    .filter({ hasText: prev?.label ?? 'Lot 3 · Veille' })
     .first();
   await row.getByRole('button', { name: 'Recompter (erreur de saisie)' }).click({ timeout: T });
   const rbox = dialog(gp);
@@ -419,10 +455,10 @@ try {
       one<{ n: number; orig: number }>(
         `SELECT (SELECT count(*)::int FROM club.stock_variance v WHERE v.club_id = $1 AND v.status = 'explained'
                    AND v.source_id IN (SELECT id FROM club.stock_count WHERE club_id = $1 AND location_id = $2
-                                        AND night_id = $3 AND (late_reason IS NOT NULL OR kind = 'recount'))) AS n,
+                                        AND night_id = $3 AND kind IN ('opening', 'recount'))) AS n,
                 (SELECT count(*)::int FROM club.stock_count WHERE club_id = $1 AND location_id = $2 AND night_id = $3
-                   AND late_reason IS NOT NULL) AS orig`,
-        [fx.id, storeroom, nightId],
+                   AND kind = 'opening') AS orig`,
+        [fx.id, bar1.shelfId, nightId],
       ),
     (r) => (r?.n ?? 0) >= 2,
     120,

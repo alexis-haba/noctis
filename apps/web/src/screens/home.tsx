@@ -64,6 +64,12 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     label: 'Contrôle du stock',
     icon: 'clipboard',
   };
+  // D101 : répertoire des fournisseurs, factures et dettes.
+  const suppliers: NavEntry = {
+    href: '#/stock/fournisseurs',
+    label: 'Fournisseurs',
+    icon: 'building',
+  };
   const handover: NavEntry = { href: '#/comptoir/releve', label: 'Relève', icon: 'userSwap' };
   const closing: NavEntry = { href: '#/cloture', label: 'Clôture', icon: 'checkCircle' };
   // D82 : soirées nécessitant une intervention (gérant principal, patron).
@@ -96,7 +102,7 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     case 'manager':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, counter, stock, deliveries, floor] },
+          { title: 'Exploitation', items: [board, counter, stock, deliveries, suppliers, floor] },
           { title: 'Fin de service', items: [handover, closing] },
           { title: 'Équipe', items: [accords] },
           others([settings]),
@@ -106,7 +112,10 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     case 'head_manager':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, counter, stock, deliveries, floor, sup] },
+          {
+            title: 'Exploitation',
+            items: [board, counter, stock, deliveries, suppliers, floor, sup],
+          },
           { title: 'Fin de service', items: [handover, closing, todo] },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
@@ -117,7 +126,10 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     case 'partner':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, synth, floor, deliveries, closing, todo] },
+          {
+            title: 'Exploitation',
+            items: [board, synth, floor, deliveries, suppliers, closing, todo],
+          },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
         ],

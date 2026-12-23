@@ -8,6 +8,7 @@ import {
   type OperationType,
   type Payload,
 } from '@noctis/domain';
+import { BusinessRulesCard } from './rules.tsx';
 import {
   Badge,
   Banner,
@@ -346,52 +347,10 @@ function Places({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
             </Card>
           );
         })}
-        <Card title="Approvisionnement">
-          <div className="nx-stack" data-storeroom-mode>
-            <p className="nx-subtle">
-              {cfg.storeroomMode === 'simple'
-                ? 'Mode simple : le gérant affecté prend lui-même au magasin et confirme sa réception.'
-                : 'Double contrôle : celui qui sort du magasin et celui qui réceptionne sont deux personnes distinctes.'}{' '}
-              Chaque mouvement est journalisé ; une même sortie n’est jamais comptée deux fois.
-            </p>
-            {canEdit && (cfg.role === 'owner' || cfg.role === 'partner') && (
-              <SelectField
-                label="Mode de l’établissement"
-                value={cfg.storeroomMode ?? 'dual'}
-                onChange={(mode) =>
-                  void run('club.storeroom_mode', { settingId: uuidv7(), mode }, 'Mode envoyé')
-                }
-                options={[
-                  { value: 'dual', label: 'Double contrôle (deux personnes)' },
-                  { value: 'simple', label: 'Simple (le gérant se sert lui-même)' },
-                ]}
-              />
-            )}
-          </div>
-        </Card>
-        <Card title="Contrôle des restes">
-          <div className="nx-stack" data-remainder-mode>
-            <p className="nx-subtle">
-              {cfg.remainderMode === 'flexible'
-                ? 'Mode flexible : un contrôle tardif reste possible, à titre exceptionnel, avec un motif ; son écart reste « période indéterminée ».'
-                : 'Mode strict : les restes se contrôlent avant tout mouvement de l’emplacement, sinon le contrôle est refusé.'}{' '}
-              Un écart n’est jamais attribué arbitrairement à une ancienne soirée.
-            </p>
-            {canEdit && (cfg.role === 'owner' || cfg.role === 'partner') && (
-              <SelectField
-                label="Contrôle des restes"
-                value={cfg.remainderMode ?? 'strict'}
-                onChange={(mode) =>
-                  void run('club.remainder_mode', { settingId: uuidv7(), mode }, 'Mode envoyé')
-                }
-                options={[
-                  { value: 'strict', label: 'Strict (avant tout mouvement)' },
-                  { value: 'flexible', label: 'Flexible (contrôle tardif motivé)' },
-                ]}
-              />
-            )}
-          </div>
-        </Card>
+        {/* D100 : règles de gestion (remplace les réglages « Approvisionnement » et « Contrôle des restes »). */}
+        {(cfg.role === 'owner' || cfg.role === 'partner' || cfg.role === 'head_manager') && (
+          <BusinessRulesCard />
+        )}
         <Card title="Magasins">
           {storerooms.length === 0 ? (
             <p className="nx-subtle">Aucun magasin.</p>
