@@ -72,35 +72,258 @@ async function assignedTo(ctx: OpContext, locationId: string): Promise<boolean> 
 }
 
 /** S57 : entrée simple au magasin, au coût de réception (S56). */
+/**
+ * S30 / D17 : réception. Les acceptées entrent au disponible au coût du bon ; les abîmées et les articles à retourner
+ * vont au registre des dommages (quarantaine de l'emplacement), au même coût, jamais au vendable. Les manquantes
+ * (attendues − livrées) restent sur le bon, sans mouvement de stock.
+ */
 export async function stockReceive(
   ctx: OpContext,
   p: Payload<'stock.receive'>,
 ): Promise<HandlerResult> {
-  await ctx.require('s57.enregistrer_une_entree_simple', {
-    assigned: (await assignedTo(ctx, p.locationId)) || (await ctx.missionCovers('storeroom')),
-  });
+  const detailed = p.lines.some(
+    (l) => (l.damagedQty ?? 0) > 0 || (l.toReturnQty ?? 0) > 0 || l.expectedQty !== undefined,
+  );
+  const assigned = (await assignedTo(ctx, p.locationId)) || (await ctx.missionCovers('storeroom'));
+  await ctx.require(
+    detailed ? 's30.receptionner_une_livraison' : 's57.enregistrer_une_entree_simple',
+    { assigned },
+  );
   await ctx.one(
     'SELECT 1 FROM club.stock_location WHERE club_id = $1 AND id = $2 AND active',
     [ctx.clubId, p.locationId],
     'Lieu',
   );
+  const night = (
+    await ctx.q<{ id: string }>(
+      "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating' LIMIT 1",
+      [ctx.clubId],
+    )
+  )[0]?.id;
+  const seen = new Set<string>();
+  for (const l of p.lines) {
+    if (seen.has(l.productId))
+      fail('VALIDATION', 'Un produit par ligne de réception', { productId: l.productId });
+    seen.add(l.productId);
+    if (l.qty + (l.damagedQty ?? 0) + (l.toReturnQty ?? 0) === 0)
+      fail('VALIDATION', 'Ligne vide : indiquer au moins une quantité livrée', {
+        productId: l.productId,
+      });
+  }
   let total = 0;
+  const damages: {
+    productId: string;
+    cause: 'damaged' | 'to_return';
+    qty: number;
+    value: number;
+    tx: string;
+  }[] = [];
   for (const l of p.lines) {
     const ext = await ctx.ledger.account('stock_external', {}, l.productId);
     const free = await ctx.ledger.account('stock_free', { location: p.locationId }, l.productId);
-    const value = l.qty * l.unitCostFg;
-    total += value;
-    await ctx.ledger.lock(ext, free);
-    await ctx.ledger.post(
-      'stock_receipt',
-      { occurredAt: ctx.at, operationId: ctx.env.id, source: ['stock_receipt', p.receiptId] },
+    const quarantine = await ctx.ledger.account(
+      'stock_quarantine',
+      { location: p.locationId },
+      l.productId,
+    );
+    await ctx.ledger.lock(ext, free, quarantine);
+    const parts: [string, number, 'damaged' | 'to_return' | null][] = [
+      [free, l.qty, null],
+      [quarantine, l.damagedQty ?? 0, 'damaged'],
+      [quarantine, l.toReturnQty ?? 0, 'to_return'],
+    ];
+    for (const [account, q, cause] of parts) {
+      if (q === 0) continue;
+      const value = q * l.unitCostFg;
+      total += value;
+      const tx = await ctx.ledger.post(
+        cause ? 'stock_damaged' : 'stock_receipt',
+        {
+          nightId: night ?? null,
+          occurredAt: ctx.at,
+          operationId: ctx.env.id,
+          source: ['stock_receipt', p.receiptId],
+        },
+        [
+          { account: ext, amount: -q, valueFg: -value },
+          { account, amount: q, valueFg: value },
+        ],
+      );
+      if (cause) damages.push({ productId: l.productId, cause, qty: q, value, tx });
+    }
+  }
+  await ctx.c.query(
+    `INSERT INTO club.stock_receipt (club_id, id, location_id, night_id, supplier_name, reference, note, received_by, at,
+       value_fg, operation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [
+      ctx.clubId,
+      p.receiptId,
+      p.locationId,
+      night ?? null,
+      p.supplierName ?? null,
+      p.reference ?? null,
+      p.note ?? null,
+      ctx.actor,
+      ctx.at,
+      total,
+      ctx.env.id,
+    ],
+  );
+  let no = 0;
+  for (const l of p.lines) {
+    const damaged = l.damagedQty ?? 0;
+    const back = l.toReturnQty ?? 0;
+    await ctx.c.query(
+      `INSERT INTO club.stock_receipt_line (club_id, receipt_id, line_no, product_id, qty_expected, qty_delivered,
+         qty_accepted, qty_damaged, qty_to_return, unit_cost_fg) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
-        { account: ext, amount: -l.qty, valueFg: -value },
-        { account: free, amount: l.qty, valueFg: value },
+        ctx.clubId,
+        p.receiptId,
+        ++no,
+        l.productId,
+        l.expectedQty ?? null,
+        l.qty + damaged + back,
+        l.qty,
+        damaged,
+        back,
+        l.unitCostFg,
       ],
     );
   }
-  return { result: { receiptId: p.receiptId, valueFg: total } };
+  for (const d of damages)
+    await ctx.c.query(
+      `INSERT INTO club.damage_record (club_id, location_id, product_id, night_id, source, source_id, cause, qty, value_fg,
+         recorded_by, at, ledger_tx_id, operation_id) VALUES ($1, $2, $3, $4, 'receipt', $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [
+        ctx.clubId,
+        p.locationId,
+        d.productId,
+        night ?? null,
+        p.receiptId,
+        d.cause,
+        d.qty,
+        d.value,
+        ctx.actor,
+        ctx.at,
+        d.tx,
+        ctx.env.id,
+      ],
+    );
+  const missing = p.lines.reduce(
+    (a, l) =>
+      a + Math.max(0, (l.expectedQty ?? 0) - (l.qty + (l.damagedQty ?? 0) + (l.toReturnQty ?? 0))),
+    0,
+  );
+  return {
+    ...(night ? { nightId: night } : {}),
+    result: {
+      receiptId: p.receiptId,
+      valueFg: total,
+      accepted: p.lines.reduce((a, l) => a + l.qty, 0),
+      damaged: damages.reduce((a, d) => a + d.qty, 0),
+      missing,
+    },
+  };
+}
+
+/**
+ * S30 : décision sur un dommage, par une personne habilitée (S44), motif obligatoire. Retour au fournisseur : les
+ * articles quittent l'établissement (avoir attendu, suivi fournisseur en Pro). Perte définitive : compte de perte
+ * de la cause, au coût figé. Une décision ne dépasse jamais le reste du constat.
+ */
+export async function damageDecide(
+  ctx: OpContext,
+  p: Payload<'damage.decide'>,
+): Promise<HandlerResult> {
+  const d = await ctx.one<{
+    id: string;
+    location_id: string;
+    product_id: string;
+    night_id: string | null;
+    qty: number;
+    value_fg: number;
+    cause: string;
+  }>(
+    'SELECT id, location_id, product_id, night_id, qty, value_fg, cause FROM club.damage_record WHERE club_id = $1 AND id = $2 FOR UPDATE',
+    [ctx.clubId, p.damageId],
+    'Dommage',
+  );
+  await ctx.require('s44.examiner_les_ecarts_de_stock', {
+    assigned: await assignedTo(ctx, d.location_id),
+  });
+  const done = await ctx.one<{ q: number }>(
+    'SELECT coalesce(sum(qty), 0)::int AS q FROM club.damage_decision WHERE club_id = $1 AND damage_id = $2',
+    [ctx.clubId, d.id],
+    'Décisions',
+  );
+  const left = d.qty - done.q;
+  if (left <= 0) fail('ALREADY_DONE', 'Dommage déjà traité');
+  if (p.qty > left) fail('VALIDATION', `Quantité supérieure au reste (${String(left)})`, { left });
+  const quarantine = await ctx.ledger.account(
+    'stock_quarantine',
+    { location: d.location_id },
+    d.product_id,
+  );
+  const target =
+    p.decision === 'returned'
+      ? await ctx.ledger.account('stock_external', {}, d.product_id)
+      : await ctx.ledger.account(
+          'stock_loss',
+          { night: d.night_id ?? undefined, ref: 'damaged' },
+          d.product_id,
+        );
+  // Coût figé du constat (D17), réparti au prorata entier : la dernière décision solde la valeur restante.
+  const spent = await ctx.one<{ v: number }>(
+    'SELECT coalesce(sum(value_fg), 0)::bigint AS v FROM club.damage_decision WHERE club_id = $1 AND damage_id = $2',
+    [ctx.clubId, d.id],
+    'Valeur',
+  );
+  const value = p.qty === left ? d.value_fg - spent.v : Math.floor((d.value_fg * p.qty) / d.qty);
+  await ctx.ledger.lock(quarantine, target);
+  if ((await ctx.ledger.balance(quarantine)).qty < p.qty)
+    fail('STOCK_INSUFFICIENT', 'Quantité absente de la quarantaine de cet emplacement');
+  const tx = await ctx.ledger.post(
+    p.decision === 'returned' ? 'stock_supplier_return' : 'stock_write_off',
+    {
+      nightId: d.night_id,
+      occurredAt: ctx.at,
+      operationId: ctx.env.id,
+      source: ['damage_decision', p.decisionId],
+    },
+    [
+      { account: quarantine, amount: -p.qty, valueFg: -value },
+      { account: target, amount: p.qty, valueFg: value },
+    ],
+  );
+  await ctx.c.query(
+    `INSERT INTO club.damage_decision (club_id, id, damage_id, decision, qty, value_fg, reason, reference, decided_by, at,
+       ledger_tx_id, operation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+    [
+      ctx.clubId,
+      p.decisionId,
+      d.id,
+      p.decision,
+      p.qty,
+      value,
+      p.reason,
+      p.reference ?? null,
+      ctx.actor,
+      ctx.at,
+      tx,
+      ctx.env.id,
+    ],
+  );
+  await ctx.audit(
+    'damage.decide',
+    'damage_record',
+    d.id,
+    { decision: p.decision, qty: p.qty },
+    p.reason,
+  );
+  return {
+    ...(d.night_id ? { nightId: d.night_id } : {}),
+    result: { left: left - p.qty, valueFg: value },
+  };
 }
 
 export async function stockTransferSend(
@@ -374,10 +597,28 @@ export async function stockCount(
     const q = Math.min(d.qty, qtyFree);
     if (q <= 0) continue;
     const m = await ctx.ledger.moveStock(free, quarantine, q);
-    await ctx.ledger.post(
+    const tx = await ctx.ledger.post(
       'stock_damaged',
       { nightId, occurredAt: ctx.at, operationId: ctx.env.id, source: ['stock_count', p.countId] },
       m.entries,
+    );
+    // Registre des dommages (S30) : constat daté, au coût figé de la sortie du disponible.
+    await ctx.c.query(
+      `INSERT INTO club.damage_record (club_id, location_id, product_id, night_id, source, source_id, cause, qty, value_fg,
+         recorded_by, at, ledger_tx_id, operation_id) VALUES ($1, $2, $3, $4, 'count', $5, 'damaged', $6, $7, $8, $9, $10, $11)`,
+      [
+        ctx.clubId,
+        p.locationId,
+        d.productId,
+        nightId ?? null,
+        p.countId,
+        q,
+        m.valueFg,
+        ctx.actor,
+        ctx.at,
+        tx,
+        ctx.env.id,
+      ],
     );
   }
   return { nightId, result: { variances, damaged } };

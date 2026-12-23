@@ -84,6 +84,7 @@ const OP_LABEL: Record<string, string> = {
   'quarantine.resolve': 'Traitement d’une quarantaine',
   'club.storeroom_mode': 'Mode d’approvisionnement',
   'stock.receive': 'Réception de stock',
+  'damage.decide': 'Décision sur un dommage',
   'tab.transfer': 'Reprise ou déplacement de facture',
   'tab.unpaid': 'Qualification d’un impayé',
   'variance.assign': 'Traitement d’un écart confié',

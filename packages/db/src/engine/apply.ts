@@ -61,6 +61,7 @@ import {
   clubStoreroomMode,
   stockCount,
   stockReceive,
+  damageDecide,
   stockTransferReceive,
   stockTransferSend,
 } from './handlers/stock.ts';
@@ -124,6 +125,7 @@ const HANDLERS: Record<OperationType, Handler> = {
   'variance.assign': varianceAssign,
   'club.storeroom_mode': clubStoreroomMode,
   'stock.receive': stockReceive,
+  'damage.decide': damageDecide,
   'stock.transfer.send': stockTransferSend,
   'stock.transfer.receive': stockTransferReceive,
   'stock.count': stockCount,

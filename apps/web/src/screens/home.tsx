@@ -58,6 +58,12 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
   const floorShort: NavEntry = { ...floor, label: 'Salle' };
   // Planches 08 à 10 : stock du comptoir, relève et clôture provisoire.
   const stock: NavEntry = { href: '#/comptoir/stock', label: 'Stock', icon: 'box' };
+  // Lot 3 · 3.2 : livraisons et registre des dommages.
+  const deliveries: NavEntry = {
+    href: '#/stock/livraisons',
+    label: 'Livraisons',
+    icon: 'clipboard',
+  };
   const handover: NavEntry = { href: '#/comptoir/releve', label: 'Relève', icon: 'userSwap' };
   const closing: NavEntry = { href: '#/cloture', label: 'Clôture', icon: 'checkCircle' };
   // D82 : soirées nécessitant une intervention (gérant principal, patron).
@@ -90,7 +96,7 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     case 'manager':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, counter, stock, floor] },
+          { title: 'Exploitation', items: [board, counter, stock, deliveries, floor] },
           { title: 'Fin de service', items: [handover, closing] },
           { title: 'Équipe', items: [accords] },
           others([settings]),
@@ -100,7 +106,7 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     case 'head_manager':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, counter, stock, floor, sup] },
+          { title: 'Exploitation', items: [board, counter, stock, deliveries, floor, sup] },
           { title: 'Fin de service', items: [handover, closing, todo] },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
@@ -111,7 +117,7 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     case 'partner':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, synth, floor, closing, todo] },
+          { title: 'Exploitation', items: [board, synth, floor, deliveries, closing, todo] },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
         ],

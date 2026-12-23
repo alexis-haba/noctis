@@ -14,6 +14,7 @@ import { SettingsScreen } from './screens/settings.tsx';
 import { TeamMemberScreen, TeamScreen } from './screens/team.tsx';
 import { CounterScreen, DirectSaleScreen } from './screens/counter.tsx';
 import { ClosingScreen, CounterStockScreen, HandoverScreen } from './screens/counter-ops.tsx';
+import { DeliveriesScreen } from './screens/deliveries.tsx';
 import { InterventionsScreen } from './screens/interventions.tsx';
 import { OpenNightScreen, ServiceHomeScreen } from './screens/night.tsx';
 import { MoneyScreen, MyTabsScreen, NewOrderScreen, TabScreen } from './screens/order.tsx';
@@ -69,6 +70,7 @@ const SCREENS: Record<string, () => React.JSX.Element | null> = {
   '/comptoir': CounterScreen,
   '/comptoir/vente': DirectSaleScreen,
   '/comptoir/stock': CounterStockScreen,
+  '/stock/livraisons': DeliveriesScreen,
   '/comptoir/releve': HandoverScreen,
   '/cloture': ClosingScreen,
   '/interventions': InterventionsScreen,

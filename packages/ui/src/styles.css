@@ -4893,3 +4893,15 @@ button.nx-place {
     grid-column: 1 / -1;
   }
 }
+
+/* Lot 3 : grille de deux champs (quantités d'une ligne de livraison) ; une colonne sur petit téléphone. */
+.nx-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 380px) {
+  .nx-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

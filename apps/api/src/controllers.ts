@@ -56,6 +56,7 @@ import { serviceSnapshot, serviceStamp } from './service.reads.ts';
 import { closingView } from './closing.reads.ts';
 import { contributionsView } from './contributions.reads.ts';
 import { interventionsView } from './interventions.reads.ts';
+import { receivingView } from './stock.reads.ts';
 import { nextWake } from './wake.ts';
 import {
   auditClub,
@@ -622,6 +623,13 @@ export class ClubController {
     if (id && !id.success) throw notFound();
     const ctx = await this.clubs.context(auth);
     return closingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString(), id?.data);
+  }
+
+  /** Lot 3 · 3.2 : livraisons (bons de réception) et registre des dommages. */
+  @Get('stock/receiving')
+  async receiving(@Auth() auth: AuthContext) {
+    const ctx = await this.clubs.context(auth);
+    return receivingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
   }
 
   /** D82 : soirées nécessitant une intervention (paginées). */

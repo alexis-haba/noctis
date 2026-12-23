@@ -56,6 +56,7 @@
     "demo:lot2c": "node apps/web/scripts/scenario-lot2c.ts",
     "demo:lot2d": "node apps/web/scripts/scenario-lot2d.ts",
     "demo:lot2e": "node apps/web/scripts/scenario-lot2e.ts",
+    "demo:lot3": "node apps/web/scripts/scenario-lot3.ts",
     "demo:acces": "node apps/web/scripts/scenario-acces.ts",
     "demo:d34": "node apps/web/scripts/scenario-d34.ts",
     "demo:d66": "node apps/web/scripts/scenario-d66.ts",

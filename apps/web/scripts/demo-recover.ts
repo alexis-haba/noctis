@@ -176,8 +176,9 @@ export async function recoverNight(
       await tryAs([gp], (d) =>
         d.op('line.decide', { decisions: [{ lineId: l.id, accept: false, reason: REASON }] }),
       );
-    const c = await db.connect();
-    try {
+    // Aucune connexion retenue : le pool sert chaque lecture (sûr même avec une seule connexion).
+    {
+      const c = db;
       // Espèces tardives : déposées au coffre par l'ancien titulaire, comptées par une autre personne (D77).
       const safe = (
         await one<{ id: string }>(
@@ -210,8 +211,6 @@ export async function recoverNight(
           await tryAs([gp], (d) =>
             d.op('tab.unpaid', { caseId: newId(), tabId: u.tabId, reason: REASON }),
           );
-    } finally {
-      c.release();
     }
     for (const q of await one<{ id: string }>(
       `SELECT q.operation_id AS id FROM club.quarantine_item q

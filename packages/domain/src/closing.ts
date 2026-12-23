@@ -52,7 +52,6 @@ export interface DrawerReport {
   readonly varianceFg: Fg | null;
 }
 
-
 export function drawerReport(flows: readonly DrawerFlow[], counted?: Fg | null): DrawerReport {
   const byKind = Object.fromEntries([...DRAWER_IN, ...DRAWER_OUT].map((k) => [k, 0])) as Record<
     DrawerFlowKind,

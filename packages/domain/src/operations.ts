@@ -165,13 +165,38 @@ export const PAYLOADS = {
     transferId: id,
     reason,
   }),
+  /**
+   * S30 : réception. `qty` = acceptées (vendables). Abîmées et à retourner vont au registre des dommages, jamais
+   * au vendable ; `expectedQty` (bon fournisseur) fait apparaître les manquantes. Coût figé à l'entrée (D17).
+   */
   'stock.receive': z.object({
     receiptId: id,
     locationId: anyId,
+    supplierName: z.string().trim().min(1).max(120).optional(),
+    reference: z.string().trim().min(1).max(80).optional(),
+    note: z.string().trim().min(1).max(300).optional(),
     lines: z
-      .array(z.object({ productId: anyId, qty, unitCostFg: fgAmount.nonnegative() }))
+      .array(
+        z.object({
+          productId: anyId,
+          qty: z.number().int().nonnegative(),
+          unitCostFg: fgAmount.nonnegative(),
+          damagedQty: z.number().int().nonnegative().optional(),
+          toReturnQty: z.number().int().nonnegative().optional(),
+          expectedQty: z.number().int().nonnegative().optional(),
+        }),
+      )
       .min(1)
       .max(200),
+  }),
+  /** S30 : décision nommée sur un dommage : retour au fournisseur (avoir attendu) ou perte définitive. */
+  'damage.decide': z.object({
+    decisionId: id,
+    damageId: anyId,
+    decision: z.enum(['returned', 'written_off']),
+    qty,
+    reason: z.string().trim().min(3).max(300),
+    reference: z.string().trim().min(1).max(80).optional(),
   }),
   'stock.transfer.send': z.object({
     transferId: id,
