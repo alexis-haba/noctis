@@ -26,6 +26,7 @@ import { OpContext } from './context.ts';
 import { OpError, fromPg } from './errors.ts';
 import {
   lineCancel,
+  refundPay,
   lineCancelDecline,
   lineCancelRequest,
   lineDecide,
@@ -116,6 +117,7 @@ const HANDLERS: Record<OperationType, Handler> = {
   'shift.close': shiftClose,
   'shift.handover': shiftHandover,
   'shift.handover_reroute': shiftHandoverReroute,
+  'refund.pay': refundPay,
   'variance.review': varianceReview,
   'quarantine.resolve': (ctx, p) => quarantineResolve(ctx, p, HANDLERS),
   'tab.unpaid': tabUnpaid,

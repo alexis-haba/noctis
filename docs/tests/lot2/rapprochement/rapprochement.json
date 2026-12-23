@@ -241,8 +241,8 @@
     ],
     "money": {
       "drawers": 128000,
-      "waiterCash": 20000,
-      "transit": 0,
+      "waiterCash": 0,
+      "transit": 20000,
       "safe": 10000,
       "cashVariance": 7000,
       "receivable": 70000,

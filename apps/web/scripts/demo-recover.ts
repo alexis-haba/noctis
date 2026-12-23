@@ -11,6 +11,7 @@ import {
   appUrl,
   createPool,
   Device,
+  heldCashOf,
   lateCashOf,
   newId,
   unqualifiedDueOf,
@@ -88,6 +89,22 @@ export async function recoverNight(
     return false;
   };
 
+  /** Remises d'argent en transit : confirmées au montant déclaré par une autre personne habilitée. */
+  const confirmTransfers = async () => {
+    for (const t of await one<{ id: string; a: number; by: string; holder: string | null }>(
+      `SELECT t.id, t.amount_declared_fg AS a, t.declared_by AS by, s.holder_member_id AS holder
+         FROM club.money_transfer t
+         JOIN club.ledger_account acc ON acc.club_id = t.club_id AND acc.id = t.to_account_id
+         LEFT JOIN club.shift s ON s.club_id = acc.club_id AND s.id = acc.shift_id
+        WHERE t.night_id = $1 AND t.status = 'declared'`,
+      [nightId],
+    ))
+      await tryAs(
+        [t.holder, gp, owner].filter((m) => m !== t.by),
+        (d) => d.op('money.transfer.confirm', { transferId: t.id, amountReceivedFg: t.a }),
+      );
+  };
+
   for (let round = 0; round < 3 && (await status()) !== 'closed_final'; round++) {
     if ((await status()) === 'operating') await send(as(gp).op('night.end_service', { nightId }));
     // Lignes acceptées non remises : remises par le titulaire encore présent, sinon annulées (motif).
@@ -117,19 +134,7 @@ export async function recoverNight(
               }),
             ),
       );
-    // Remises d'argent en transit : confirmées au montant déclaré par une autre personne habilitée.
-    for (const t of await one<{ id: string; a: number; by: string; holder: string | null }>(
-      `SELECT t.id, t.amount_declared_fg AS a, t.declared_by AS by, s.holder_member_id AS holder
-         FROM club.money_transfer t
-         JOIN club.ledger_account acc ON acc.club_id = t.club_id AND acc.id = t.to_account_id
-         LEFT JOIN club.shift s ON s.club_id = acc.club_id AND s.id = acc.shift_id
-        WHERE t.night_id = $1 AND t.status = 'declared'`,
-      [nightId],
-    ))
-      await tryAs(
-        [t.holder, gp, owner].filter((m) => m !== t.by),
-        (d) => d.op('money.transfer.confirm', { transferId: t.id, amountReceivedFg: t.a }),
-      );
+    await confirmTransfers();
     for (const p of await one<{ id: string }>(
       "SELECT id FROM club.payment WHERE night_id = $1 AND status = 'declared'",
       [nightId],
@@ -142,6 +147,15 @@ export async function recoverNight(
       await tryAs([gp, owner], (d) =>
         d.op('stock.transfer.receive', { transferId: s.id, qtyReceived: s.q }),
       );
+    // Remboursements dus au client par la caisse qui a encaissé : versés par son titulaire.
+    for (const r of await one<{ id: string; holder: string }>(
+      `SELECT d.id, s.holder_member_id AS holder FROM club.refund_due d
+         JOIN club.shift s ON s.club_id = d.club_id AND s.id = d.shift_id
+        WHERE d.night_id = $1 AND s.closed_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM club.refund_payout x WHERE x.club_id = d.club_id AND x.refund_due_id = d.id)`,
+      [nightId],
+    ))
+      await tryAs([r.holder], (d) => d.op('refund.pay', { payoutId: newId(), refundDueId: r.id }));
     // Caisses encore ouvertes : comptées par leur titulaire au solde du registre (aucun écart inventé).
     for (const s of await one<{ id: string; holder: string; bal: number }>(
       `SELECT s.id, s.holder_member_id AS holder,
@@ -217,6 +231,28 @@ export async function recoverNight(
     if ((await status()) === 'closed_provisional')
       await send(as(gp).op('night.close_final', { nightId }));
   }
+  if ((await status()) === 'closed_final') {
+    // D77 après la définitive : espèces régularisées encore détenues, déposées au coffre puis confirmées.
+    const safe = (
+      await one<{ id: string }>(
+        "SELECT id FROM club.money_account WHERE club_id = $1 AND kind = 'safe' ORDER BY id LIMIT 1",
+        [clubId],
+      )
+    )[0]?.id;
+    if (safe)
+      for (const h of await heldCashOf(db, clubId, nightId))
+        await tryAs([h.holderId], (d) =>
+          d.op('money.transfer.declare', {
+            transferId: newId(),
+            kind: 'safe_deposit',
+            nightId,
+            ...(h.shiftId ? { fromShiftId: h.shiftId } : {}),
+            toMoneyAccountId: safe,
+            amountFg: h.amountFg,
+          }),
+        );
+    await confirmTransfers();
+  }
   return status();
 }
 
@@ -273,7 +309,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const r of (
       await db.query<{ id: string; club_id: string }>(
         `SELECT n.id, n.club_id FROM club.night n JOIN platform.club c ON c.id = n.club_id
-          WHERE c.is_demo AND n.status = 'closed_provisional'`,
+          WHERE c.is_demo AND (n.status = 'closed_provisional'
+             OR (n.status = 'closed_final' AND (
+                  EXISTS (SELECT 1 FROM club.money_transfer t WHERE t.club_id = n.club_id AND t.night_id = n.id AND t.status = 'declared')
+                  OR EXISTS (SELECT 1 FROM club.account_balance b JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
+                              WHERE a.club_id = n.club_id AND a.night_id = n.id AND a.kind = 'waiter_cash' AND b.balance > 0))))`,
       )
     ).rows)
       targets.set(r.id, r.club_id);

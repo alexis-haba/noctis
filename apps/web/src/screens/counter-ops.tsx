@@ -883,7 +883,7 @@ interface ClosingView {
   };
   variances: Variance[];
   late: {
-    shiftId: string;
+    shiftId: string | null;
     counterName: string;
     holderId: string;
     holderName: string;
@@ -1716,12 +1716,14 @@ function Closing() {
         <Card title="Argent arrivé après comptage">
           <div className="nx-stack" id="closing-late" data-closing-late>
             {view.late.map((l) => (
-              <div key={l.shiftId} className="nx-variance">
+              <div key={l.shiftId ?? l.holderId} className="nx-variance">
                 <div className="nx-variance__head">
                   <span>
                     <span className="nx-orow__title">{l.counterName}</span>
                     <span className="nx-orow__sub" style={{ display: 'block' }}>
-                      Tiroir clos de {plainName(l.holderName)}
+                      {l.shiftId
+                        ? `Tiroir clos de ${plainName(l.holderName)}`
+                        : `Détenu par ${plainName(l.holderName)} après la clôture définitive`}
                     </span>
                   </span>
                   <span className="nx-num nx-amber">{fgText(l.amountFg)}</span>
@@ -1738,7 +1740,7 @@ function Closing() {
                           transferId: uuidv7(),
                           kind: 'safe_deposit',
                           nightId: night.id,
-                          fromShiftId: l.shiftId,
+                          ...(l.shiftId ? { fromShiftId: l.shiftId } : {}),
                           toMoneyAccountId: view.safeId ?? '',
                           amountFg: l.amountFg,
                         }),
@@ -1759,7 +1761,7 @@ function Closing() {
                           transferId: uuidv7(),
                           kind: 'cash_handover',
                           nightId: night.id,
-                          fromShiftId: l.shiftId,
+                          fromShiftId: l.shiftId ?? '',
                           toShiftId: l.toShiftId ?? '',
                           amountFg: l.amountFg,
                         }),

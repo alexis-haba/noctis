@@ -1,6 +1,6 @@
 # Rapprochement financier indépendant
 
-Généré le 2026-12-23T12:11:58.822Z sur la base de développement (dernière soirée de chaque établissement). SQL brut, sans le code de l'API. Montants en FG entiers.
+Généré le 2026-12-23T12:52:02.907Z sur la base de développement (dernière soirée de chaque établissement). SQL brut, sans le code de l'API. Montants en FG entiers.
 
 ## Prestige Club · Fin de service (service_ended)
 
@@ -48,7 +48,7 @@ Argent : caisses 155 000 FG · détenu par les serveurs 0 FG · en transit 0 F
 | Bar 8 | 0 FG | 0 FG | 0 FG | 0 FG | 0 FG | 0 FG | 0 FG |
 | **Établissement** | **235 000 FG** | **235 000 FG** | **70 000 FG** | 0 FG | 0 FG | 165 000 FG | 0 FG |
 
-Argent : caisses 128 000 FG · détenu par les serveurs 20 000 FG · en transit 0 FG (distinct du détenu) · coffre 10 000 FG · écarts 7 000 FG · règlements cash 165 000 FG.
+Argent : caisses 128 000 FG · détenu par les serveurs 0 FG · en transit 20 000 FG (distinct du détenu) · coffre 10 000 FG · écarts 7 000 FG · règlements cash 165 000 FG.
 
 - ✅ Bar 1 : ventes du registre = boissons remises (lignes) : 215 000 FG / 215 000 FG
 - ✅ Bar 2 : ventes du registre = boissons remises (lignes) : 20 000 FG / 20 000 FG

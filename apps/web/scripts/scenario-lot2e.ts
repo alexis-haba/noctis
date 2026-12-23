@@ -1213,6 +1213,60 @@ try {
       r2?.r === 'rejected_with_reason',
       'Clôture 6 · Doublon refusé avec motif, conservé au journal',
     );
+    // Passage des impayés qualifiés au reste à recouvrer du rapprochement : seul l'encaissement régularisé le
+    // réduit, une seule fois (le doublon refusé ne compte pas).
+    const tally = await one<{ qualified: number; left: number }>(
+      `SELECT (SELECT coalesce(sum(amount_fg), 0) FROM club.unpaid_case WHERE club_id = $1 AND night_id = $2)::bigint AS qualified,
+              (SELECT coalesce(sum(greatest(0, (l.qty - l.cancelled_qty - l.refused_qty) * (l.unit_price_fg - l.unit_discount_fg)
+                       - l.paid_fg - l.credited_fg)), 0) FROM club.order_line l
+                WHERE l.club_id = $1 AND l.status IN ('accepted', 'delivered')
+                  AND l.tab_id IN (SELECT tab_id FROM club.unpaid_case WHERE club_id = $1 AND night_id = $2))::bigint AS left`,
+      [fx.id, nightId],
+    );
+    check(
+      tally !== undefined && tally.left === tally.qualified - debt.due,
+      `Clôture 6 · Impayés : ${String(tally?.qualified ?? 0)} FG qualifiés − ${String(debt.due)} FG régularisés = ${String(tally?.left ?? 0)} FG à recouvrer`,
+    );
+    // D77 après la définitive : l'argent régularisé, détenu par le serveur, se dépose au coffre en deux temps.
+    const safe = await one<{ id: string }>(
+      "SELECT id FROM club.money_account WHERE club_id = $1 AND kind = 'safe' ORDER BY id LIMIT 1",
+      [fx.id],
+    );
+    const dep = await tryOp(
+      holderDev().op('money.transfer.declare', {
+        transferId: newId(),
+        kind: 'safe_deposit',
+        nightId,
+        toMoneyAccountId: safe?.id ?? '',
+        amountFg: debt.due,
+      }),
+    );
+    await nav(gp, '/accueil');
+    await nav(gp, '/cloture');
+    const depCard = gp.locator('[data-safe-deposit]').first();
+    await depCard.waitFor({ timeout: T });
+    await depCard.getByLabel('Montant compté (FG)').fill(String(debt.due));
+    await shot(
+      gp,
+      'D77-03-depot-apres-definitive',
+      'Après la définitive : espèces régularisées déposées au coffre, comptées par le gérant principal',
+      false,
+    );
+    await depCard.getByRole('button', { name: 'Confirmer la réception au coffre' }).click();
+    const held = await until(
+      () =>
+        one<{ fg: number }>(
+          `SELECT coalesce(sum(e.amount), 0)::bigint AS fg FROM club.ledger_entry e
+             JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+            WHERE a.club_id = $1 AND a.night_id = $2 AND a.kind = 'waiter_cash'`,
+          [fx.id, nightId],
+        ),
+      (r) => r?.fg === 0,
+    );
+    check(
+      dep.status === 'applied' && held?.fg === 0,
+      `Clôture 6 · D77 : ${String(debt.due)} FG détenus par le serveur après la définitive déposés au coffre (deux temps)`,
+    );
   } else check(false, 'Clôture 6 · Aucun impayé qualifié à recouvrer');
 } catch (e) {
   await k.failure();

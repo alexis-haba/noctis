@@ -2,6 +2,7 @@
 // la créance restant au registre). D76 : après la définitive, une saisie légitime se régularise (rejouée au nom
 // et à l'heure de son auteur, rapport complémentaire, rapport définitif intact) ; un doublon possible est signalé.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { heldCashOf } from '../src/index.ts';
 import {
   Device,
   apply,
@@ -252,5 +253,56 @@ describe('D76 · saisies reçues après la clôture définitive', () => {
       }),
     );
     expect(again.errorCode).toBe('ALREADY_DONE');
+  });
+});
+
+describe('D77 · espèces régularisées après la définitive', () => {
+  it('détenues par le serveur : signalées, déposées au coffre en deux temps, jamais sans issue', async () => {
+    const amount = unpaid.amountFg;
+    expect(await heldCashOf(admin, club.id, n.nightId)).toEqual([
+      { holderId: waiterId, shiftId: null, amountFg: amount },
+    ]);
+    // Après la définitive, seul le dépôt au coffre passe : aucune remise à une caisse.
+    const handover = await apply(
+      app,
+      waiter.op('money.transfer.declare', {
+        transferId: newId(),
+        kind: 'cash_handover',
+        nightId: n.nightId,
+        toShiftId: n.shifts.get(club.counters[0]!.id)!,
+        amountFg: amount,
+      }),
+    );
+    expect(handover.status).not.toBe('applied');
+    const transferId = newId();
+    await ok(
+      app,
+      waiter.op('money.transfer.declare', {
+        transferId,
+        kind: 'safe_deposit',
+        nightId: n.nightId,
+        toMoneyAccountId: club.safeId,
+        amountFg: amount,
+      }),
+    );
+    const self = await apply(
+      app,
+      waiter.op('money.transfer.confirm', { transferId, amountReceivedFg: amount }),
+    );
+    expect(self.status).not.toBe('applied');
+    const safeBefore = await balanceOf(admin, club.id, 'safe', { money_account_id: club.safeId });
+    await ok(app, n.gp.op('money.transfer.confirm', { transferId, amountReceivedFg: amount }));
+    expect(await balanceOf(admin, club.id, 'safe', { money_account_id: club.safeId })).toBe(
+      safeBefore + amount,
+    );
+    expect(await heldCashOf(admin, club.id, n.nightId)).toEqual([]);
+    const [unbalanced] = await sql<{ n: number }>(
+      admin,
+      `SELECT count(*)::int AS n FROM (SELECT tx_id FROM club.ledger_entry e JOIN club.ledger_account a
+          ON a.club_id = e.club_id AND a.id = e.account_id WHERE a.unit = 'FG' AND e.club_id = $1
+        GROUP BY tx_id HAVING sum(e.amount) <> 0) x`,
+      [club.id],
+    );
+    expect(unbalanced?.n).toBe(0);
   });
 });

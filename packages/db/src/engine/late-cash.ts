@@ -51,3 +51,36 @@ export async function lateCashOf(
     amountFg: x.late,
   }));
 }
+
+export interface HeldCash {
+  /** Serveur qui détient les espèces, ou ancien titulaire du tiroir déjà compté. */
+  holderId: string;
+  shiftId: string | null;
+  amountFg: number;
+}
+
+/**
+ * D77 après la définitive : espèces encore détenues hors caisse ouverte et hors coffre (régularisation D76 d'un
+ * encaissement reçu en retard). Chacune reste « à déposer au coffre » au nom de son détenteur, jamais effacée.
+ */
+export async function heldCashOf(
+  c: Pick<pg.PoolClient, 'query'>,
+  clubId: string,
+  nightId: string,
+): Promise<HeldCash[]> {
+  const waiters = await c.query<{ member_id: string; fg: number }>(
+    `SELECT a.member_id, coalesce(sum(e.amount), 0)::bigint AS fg
+       FROM club.ledger_account a JOIN club.ledger_entry e ON e.club_id = a.club_id AND e.account_id = a.id
+      WHERE a.club_id = $1 AND a.night_id = $2 AND a.kind = 'waiter_cash'
+      GROUP BY a.member_id HAVING sum(e.amount) > 0`,
+    [clubId, nightId],
+  );
+  return [
+    ...waiters.rows.map((w) => ({ holderId: w.member_id, shiftId: null, amountFg: w.fg })),
+    ...(await lateCashOf(c, clubId, nightId)).map((l) => ({
+      holderId: l.holderId,
+      shiftId: l.shiftId,
+      amountFg: l.amountFg,
+    })),
+  ];
+}

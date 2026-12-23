@@ -274,7 +274,14 @@ export const PAYLOADS = {
     remainingMl: z.number().int().positive().max(100000).optional(),
     /** D58 : remboursement explicite, par paiement d'origine (même moyen), jamais au-delà de l'encaissé. */
     refunds: z
-      .array(z.object({ paymentId: id, amountFg: positiveFg }))
+      .array(
+        z.object({
+          paymentId: id,
+          amountFg: positiveFg,
+          /** Espèces encaissées à la caisse d'un autre comptoir (Pro) : somme due, versée par cette caisse. */
+          refundDueId: id.optional(),
+        }),
+      )
       .max(20)
       .optional(),
     /** D58 : annulation autorisée de la part à crédit (S25), écriture inverse sans paiement fictif. */
@@ -443,6 +450,8 @@ export const PAYLOADS = {
       .min(1)
       .max(100),
   }),
+  /** Versement d'une somme due au client par le titulaire de la caisse qui a encaissé (complément D86–D97). */
+  'refund.pay': z.object({ payoutId: id, refundDueId: id }),
   'payment.confirm': z.object({ paymentId: id, accept: z.boolean(), reason: reason.optional() }),
   'money.transfer.declare': z.object({
     transferId: id,

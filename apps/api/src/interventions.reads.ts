@@ -1,7 +1,7 @@
 // D82 : soirées nécessitant une intervention, paginées (les rapports détaillés relèvent du Lot 3). Une soirée y
 // figure tant qu'il reste : une clôture à terminer, un écart non arbitré (D75), une quarantaine ouverte, un impayé
-// non recouvré (D83) ou des espèces tardives (D77). Sert aussi de notification (cloche) aux personnes autorisées.
-import { lateCashOf, roleAt, withClub } from '@noctis/db';
+// non recouvré (D83) ou des espèces tardives (D77), y compris celles arrivées par régularisation après la définitive. Sert aussi de notification (cloche) aux personnes autorisées.
+import { heldCashOf, lateCashOf, roleAt, withClub } from '@noctis/db';
 import type pg from 'pg';
 import type { ClubContext } from './club.service.ts';
 import { ApiError } from './errors.ts';
@@ -45,10 +45,23 @@ export async function interventionsView(
     const role = await roleAt(c, { clubId, memberId: ctx.memberId, at });
     if (!['owner', 'partner', 'head_manager'].includes(role ?? ''))
       throw new ApiError(403, 'RIGHT_DENIED', 'Réservé au gérant principal et au patron');
+    // D77 après la définitive : soirées régularisées dont des espèces restent à déposer au coffre.
+    const regularized = (
+      await c.query<{ id: string }>(
+        `SELECT n.id FROM club.night n WHERE n.club_id = $1 AND n.status = 'closed_final'
+            AND EXISTS (SELECT 1 FROM club.ledger_tx t WHERE t.club_id = n.club_id AND t.night_id = n.id
+                         AND t.recorded_at > n.final_closed_at)`,
+        [clubId],
+      )
+    ).rows;
+    const held: string[] = [];
+    for (const r of regularized)
+      if ((await heldCashOf(c, clubId, r.id)).length > 0) held.push(r.id);
     const candidates = `
       SELECT n.id FROM club.night n
        WHERE n.club_id = $1 AND (
          n.status IN ('service_ended', 'closed_provisional')
+         OR n.id = ANY($HELD::uuid[])
          OR EXISTS (SELECT 1 FROM club.cash_variance v WHERE v.club_id = n.club_id AND v.night_id = n.id AND v.status = 'to_review')
          OR EXISTS (SELECT 1 FROM club.stock_variance v WHERE v.club_id = n.club_id AND v.night_id = n.id AND v.status = 'to_review')
          OR EXISTS (SELECT 1 FROM club.quarantine_item q JOIN club.operation o ON o.club_id = q.club_id AND o.id = q.operation_id
@@ -57,8 +70,12 @@ export async function interventionsView(
                      WHERE u.club_id = n.club_id AND u.night_id = n.id AND l.status IN ('accepted', 'delivered')
                        AND ${LINE_DUE} > 0))`;
     const total =
-      (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM (${candidates}) x`, [clubId]))
-        .rows[0]?.n ?? 0;
+      (
+        await c.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM (${candidates.replace('$HELD', '$2')}) x`,
+          [clubId, held],
+        )
+      ).rows[0]?.n ?? 0;
     const rows = (
       await c.query<{
         id: string;
@@ -88,9 +105,9 @@ export async function interventionsView(
                 (SELECT coalesce(sum(${LINE_DUE}), 0) FROM club.order_line l
                   WHERE l.club_id = n.club_id AND l.status IN ('accepted', 'delivered')
                     AND l.tab_id IN (SELECT u.tab_id FROM club.unpaid_case u WHERE u.club_id = n.club_id AND u.night_id = n.id))::bigint AS unpaid_fg
-           FROM club.night n WHERE n.club_id = $1 AND n.id IN (${candidates})
+           FROM club.night n WHERE n.club_id = $1 AND n.id IN (${candidates.replace('$HELD', '$5')})
           ORDER BY n.opened_at DESC LIMIT $3 OFFSET $4`,
-        [clubId, ctx.memberId, size, (page - 1) * size],
+        [clubId, ctx.memberId, size, (page - 1) * size, held],
       )
     ).rows;
     const nights: InterventionNight[] = [];
@@ -106,7 +123,10 @@ export async function interventionsView(
         quarantine: r.quarantine,
         unpaid: r.unpaid,
         unpaidFg: r.unpaid_fg,
-        lateCash: r.status === 'closed_final' ? 0 : (await lateCashOf(c, clubId, r.id)).length,
+        lateCash: (r.status === 'closed_final'
+          ? await heldCashOf(c, clubId, r.id)
+          : await lateCashOf(c, clubId, r.id)
+        ).length,
       });
     const assignedToMe =
       (

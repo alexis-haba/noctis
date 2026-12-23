@@ -920,6 +920,32 @@ export async function serviceSnapshot(
         toCollectFg: minePos.servedDueFg,
         reservedFg: minePos.reservedFg,
       };
+      base.refundsDue = (
+        await c.query<{
+          id: string;
+          amount_fg: number;
+          product: string;
+          counter_name: string;
+          reason: string;
+        }>(
+          `SELECT d.id, d.amount_fg, p.name AS product, ct.name AS counter_name, lc.reason
+             FROM club.refund_due d
+             JOIN club.line_cancellation lc ON lc.club_id = d.club_id AND lc.id = d.cancellation_id
+             JOIN club.order_line l ON l.club_id = lc.club_id AND l.id = lc.line_id
+             JOIN club.product p ON p.club_id = l.club_id AND p.id = l.product_id
+             JOIN club.counter ct ON ct.club_id = l.club_id AND ct.id = l.counter_id
+            WHERE d.club_id = $1 AND d.shift_id = $2
+              AND NOT EXISTS (SELECT 1 FROM club.refund_payout x WHERE x.club_id = d.club_id AND x.refund_due_id = d.id)
+            ORDER BY d.at`,
+          [clubId, mine.shift_id],
+        )
+      ).rows.map((r) => ({
+        id: r.id,
+        amountFg: r.amount_fg,
+        product: r.product,
+        counterName: r.counter_name,
+        reason: r.reason,
+      }));
     }
     if (supervise) {
       // Étape 1.8 : synthèse provisoire (lecture seule) tant que la soirée n'est pas clôturée (Lot 3).

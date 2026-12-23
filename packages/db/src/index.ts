@@ -22,7 +22,7 @@ export {
 } from './engine/rights.ts';
 export { approvalKeyAad } from './engine/handlers/authorization.ts';
 export { localSecret, ROOT } from './config.ts';
-export { lateCashOf, type LateCash } from './engine/late-cash.ts';
+export { heldCashOf, lateCashOf, type HeldCash, type LateCash } from './engine/late-cash.ts';
 export { duplicatesIn, unqualifiedDueOf } from './engine/handlers/after-close.ts';
 export { buildFixtures, detId, type FxClub, type Fixtures } from './fixtures.ts';
 export { Device, newId } from './ops.ts';

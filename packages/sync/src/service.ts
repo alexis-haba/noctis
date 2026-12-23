@@ -367,6 +367,14 @@ export interface ServiceSnapshot {
   /** Gérant à son comptoir : ventes du comptoir, espèces de sa caisse, reste à encaisser (maquette 091). */
   /** toCollectFg : reste à encaisser sur le servi ; reservedFg : accepté non remis (prévisionnel). */
   myCounter: { salesFg: number; drawerFg: number; toCollectFg: number; reservedFg: number } | null;
+  /** Remboursements dus au client que MA caisse (celle qui a encaissé) verse elle-même (Pro, D86–D97). */
+  refundsDue?: {
+    id: string;
+    amountFg: number;
+    product: string;
+    counterName: string;
+    reason: string;
+  }[];
   /** Équipe active (nom et rôle) : supervision et comptoir seulement. */
   staff: { memberId: string; name: string; role: Role }[];
   /** D34 : demandes d'accord reçues ou envoyées (24 h), et responsables habilités par droit. */

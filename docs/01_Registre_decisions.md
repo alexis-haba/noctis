@@ -97,18 +97,18 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D83 | Impayé qualifié : titulaire, auteurs du crédit et responsable du recouvrement distincts ; jamais dette du serveur ; recouvrement au Lot 3 | ✅ | 2026-12-23 |
 | D84 | Contributions individuelles au Lot 2 ; mécanismes avancés au Lot 7.10 Pro | ✅ | 2026-12-23 |
 | D85 | Accord consigné par un témoin habilité (ligne de matrice dédiée) et retrait sans effet rétroactif | ✅ | 2026-12-23 |
-| D86 | Recouvrement d’impayé dans la soirée du jour, lié à l’impayé ; abandon de créance par le patron, motif obligatoire | 🟡 | 2026-12-23 |
-| D87 | Valideur Mobile Money désigné ; paiement « à confirmer » bloquant la définitive (report au dossier de suivi sur décision nommée) | 🟡 | 2026-12-23 |
-| D88 | Tolérance de mesure (ml) réglable par établissement, 0 par défaut ; reprise de la bouteille ouverte au reste mesuré | 🟡 | 2026-12-23 |
-| D89 | Offerts et consommations internes au coût figé, plafond par soirée, accord nommé au-delà | 🟡 | 2026-12-23 |
-| D90 | Pourboire privé non saisi ; pourboire collecté tracé au bénéficiaire, jamais mêlé à la monnaie due | 🟡 | 2026-12-23 |
-| D91 | Solde client réservé au client nommé ; aucune donnée personnelle dans les journaux | 🟡 | 2026-12-23 |
-| D92 | Reçus numérotés sans trou, duplicata tracé ; mentions légales selon un modèle fourni par le fondateur | 🟡 | 2026-12-23 |
-| D93 | Cahier central corrigé par le gérant principal ou le patron, motif obligatoire, versions conservées | 🟡 | 2026-12-23 |
-| D94 | Fonds de caisse réglable par comptoir, sorti du coffre par remise en deux temps | 🟡 | 2026-12-23 |
-| D95 | Avances de frais : plafond, justificatif facultatif, reste à restituer suivi sans retenue automatique | 🟡 | 2026-12-23 |
-| D96 | Rapports selon le rôle ; export PDF au Lot 3, Excel/CSV au Lot 4 | 🟡 | 2026-12-23 |
-| D97 | Relève du gérant principal, entrant absent : délégation exceptionnelle au patron, à un associé habilité ou à un remplaçant préalablement désigné ; auto-validation interdite | 🟡 | 2026-12-23 |
+| D86 | Recouvrement total ou partiel, pendant ou hors soirée, rattaché à la créance ; journal hors service, justificatifs ; abandon par le patron ou un associé habilité | ✅ | 2026-12-23 |
+| D87 | Plusieurs valideurs désignés, jamais l’auteur ; références contrôlées (doublons, partiels, affectations multiples) ; jamais de confirmation automatique | ✅ | 2026-12-23 |
+| D88 | Bouteille ouverte suivie individuellement (emplacement, doses, reste, transferts, écarts) ; formats de service ; tolérance versionnée, 0 ml ; restes repris avant les apports | ✅ | 2026-12-23 |
+| D89 | Offerts et internes : plafonds par soirée et par autorisateur ; coût réel et valeur commerciale ; bénéficiaire, autorisateur, motif ; réduction au net vendu | ✅ | 2026-12-23 |
+| D90 | Pourboires privés confidentiels ; collectés attribués au bénéficiaire et suivis jusqu’à leur remise | ✅ | 2026-12-23 |
+| D91 | Solde client nommé ; rien ne disparaît automatiquement ; monnaie d’un client anonyme parti conservée à restituer, avec référence | ✅ | 2026-12-23 |
+| D92 | Reçus : modèles par établissement, démonstration identifiée ; mentions fiscales à valider avant usage officiel | ✅ | 2026-12-23 |
+| D93 | Cahier central : corrections selon les droits avant la définitive ; après, approbation du patron ou d’un associé habilité sur demande du gérant principal | ✅ | 2026-12-23 |
+| D94 | Fonds de caisse par comptoir, provenance tracée, deux temps ; fonds initial, réapprovisionnement, recettes et restitution distincts | ✅ | 2026-12-23 |
+| D95 | Avances de frais : échéance, plafond, justificatifs, restitutions partielles confirmées ; distinctes des avances sur salaire ; aucune retenue automatique (D18) | ✅ | 2026-12-23 |
+| D96 | Rapports selon droits, délégations et isolation ; PDF détaillé et synthétique, téléphone et impression | ✅ | 2026-12-23 |
+| D97 | Relève exceptionnelle : patron, associé habilité ou remplaçant désigné (mission datée) ; aucune auto-validation ; espèces en transit jusqu’à réception | ✅ | 2026-12-23 |
 
 ---
 
@@ -794,7 +794,7 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - **Exemple chiffré (test `lot2-d74`)** : attendu 60 000, sortant 55 000, entrant 52 000 → écart initial −5 000, entre comptages −3 000, global −8 000 ; caisse de l'entrant 52 000 ; recomptage à 54 000 → +2 000 inscrit, caisse 54 000 ; arbitrage « erreur de comptage » par le gérant principal ; dette du personnel 0.
 
 ### D75 · Écart non arbitré et clôture définitive ✅ (validée avec ajustements le 23/12/2026)
-- La clôture définitive est **permise** avec des écarts non arbitrés : ils restent au nom de leur titulaire, visibles et arbitrables après le verrouillage. **Aucune retenue automatique** (D8).
+- La clôture définitive est **permise** avec des écarts non arbitrés : ils restent au nom de leur titulaire, visibles et arbitrables après le verrouillage. **Aucune retenue automatique** (D18).
 - **Dossier de suivi** (`club.variance_assignment`, inaltérable) : à la définitive, chaque écart non arbitré est confié à qui verrouille (responsable du traitement). Le patron, ou un gérant principal habilité (s41), peut le confier (`variance.assign`, motif facultatif) à une personne qui peut arbitrer (patron, associé, gérant principal). La dernière affectation fait foi ; l'historique reste complet. Statut : « À examiner » jusqu'à l'arbitrage (D74).
 - **Notification** : le badge et la liste « À traiter » (D82) signalent aux personnes autorisées les soirées qui gardent un écart, avec le nombre d'écarts qui leur sont confiés.
 - Tests : `lot2-finalisation` (affectation à la définitive, réaffectation refusée à un gérant et vers un serveur, arbitrage après verrouillage, dette du personnel 0).
@@ -892,6 +892,21 @@ Réservés au Lot 7.10 Pro : partage paramétrable (70/30), classements avancés
 - **Retrait** (`tab.share_withdraw`, motif) : par le titulaire, le demandeur ou un gérant. Il ne vaut que pour l'avenir : il prend effet après la dernière commande déjà reçue du demandeur sur la facture. Les saisies capturées avant restent valables ; celles d'après sont refusées.
 - **Règle des 60 s vérifiée** : une coupure prolongée ne met pas en quarantaine les commandes légitimes. Les droits sont revérifiés à la réception, et un accord ou un poste toujours valides le restent. Testé avec des coupures de 5 min, 30 min et 3 h, avec accords, retraits et synchronisations dans plusieurs ordres (`lot2-outage`, 12 cas).
 
-### D86 à D97 · Préparation du Lot 3 🟡 (proposées le 23/12/2026)
+### D86 à D97 · Lot 3 ✅ (validées le 23/12/2026)
 
-Propositions détaillées (recommandations, conséquences, exceptions, exemples chiffrés) : [12_Decisions_D86_D97.md](12_Decisions_D86_D97.md). Elles deviennent ✅ sur validation écrite du fondateur.
+Base : [12_Decisions_D86_D97.md](12_Decisions_D86_D97.md). Les ajustements du fondateur ci-dessous priment sur ce document.
+
+- **D86 · Recouvrement** : remboursement total ou partiel, pendant une soirée ou en dehors. Hors soirée, l'opération entre au **journal hors service** de l'établissement. Elle porte des justificatifs, le solde restant et son rattachement à la créance initiale. Le chiffre d'affaires n'est jamais compté deux fois : il reste celui du jour de la vente. L'abandon de créance est réservé au patron ou à un associé explicitement habilité, avec un motif.
+- **D87 · Mobile Money et banque** : plusieurs valideurs peuvent être désignés. L'auteur d'un paiement ne le valide jamais lui-même. Les contrôles portent sur la référence de transaction, les doublons, les montants partiels et les affectations à plusieurs factures. Un paiement en attente ne devient jamais confirmé automatiquement. La définitive reste bloquée, sauf report nommé au dossier de suivi (D75).
+- **D88 · Bouteilles ouvertes** : chaque bouteille ouverte est suivie individuellement (emplacement, doses servies, reste, transferts, écarts). Les formats de service sont configurables, en ml. La tolérance est versionnée, par établissement, et vaut 0 ml par défaut. Les restes mesurés sont repris avant les nouveaux approvisionnements.
+- **D89 · Offerts et consommations internes** : plafonds configurables par soirée et par personne habilitée. On conserve le coût réel et la valeur commerciale offerte, ainsi que le bénéficiaire, l'autorisateur et le motif. Une réduction commerciale compte au chiffre d'affaires pour le montant net réellement vendu.
+- **D90 · Pourboires** : les pourboires privés restent confidentiels. Les pourboires collectés sont attribués au bénéficiaire désigné et suivis jusqu'à leur remise effective.
+- **D91 · Solde client** : aucun solde positif ni aucune créance ne disparaît automatiquement, même après douze mois. La conservation des données personnelles fera l'objet d'une décision séparée. Si un client anonyme part sans récupérer sa monnaie, la somme est conservée à restituer, avec une référence traçable.
+- **D92 · Reçus** : modèles personnalisables par établissement (logo, coordonnées, références, articles, réductions, paiements, monnaie rendue, duplicatas). Les modèles de démonstration sont clairement identifiés. Les mentions fiscales et réglementaires doivent être validées avant tout usage officiel.
+- **D93 · Cahier central** : avant la définitive, les corrections suivent les droits. Après la définitive, toute correction financière exige l'approbation du patron ou d'un associé habilité, sur demande que le gérant principal peut soumettre. On conserve l'original, les motifs, les écritures correctives et les rapports complémentaires.
+- **D94 · Fonds de caisse** : configurable par comptoir, provenance tracée, confirmation en deux temps. Le fonds initial, le réapprovisionnement en espèces, les recettes et la restitution du fonds restent distincts.
+- **D95 · Avances de frais** : échéance, plafond configurable, justificatifs, restitutions partielles et confirmation de chaque restitution. Elles sont distinctes des avances sur salaire. Aucune retenue automatique (D18).
+- **D96 · Rapports** : ils respectent les droits, les délégations et l'isolation des établissements. Rapports PDF détaillé et synthétique, lisibles au téléphone et à l'impression.
+- **D97 · Relève exceptionnelle** : délégation au patron, à un associé habilité ou à un remplaçant désigné à l'avance (mission datée, avec sa durée). Aucune auto-validation. Les espèces restent en transit jusqu'à leur réception.
+- **Complément (remboursement entre comptoirs)** : la caisse qui a réellement encaissé peut rembourser directement, après autorisation, une consommation servie par un autre comptoir, sans attendre sa fermeture. L'annulation, le retour physique et le remboursement restent trois gestes distincts.
+- **Références** : les retenues sur salaire relèvent de D18 ; D8 concerne la billetterie.

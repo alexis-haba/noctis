@@ -13,6 +13,7 @@ export type AccountKind =
   | 'transit'
   | 'tab_receivable'
   | 'customer_credit'
+  | 'change_due'
   | 'cash_variance'
   | 'sales'
   | 'offered'

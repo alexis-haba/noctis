@@ -375,6 +375,25 @@ export async function shiftOpen(
 }
 
 /** S41 : clôture de comptoir avec comptage ; tout écart devient un écart à examiner (jamais effacé). */
+/** Une somme due au client par cette caisse se verse avant sa fermeture ou sa relève : elle n'est jamais oubliée. */
+async function assertNoRefundDue(ctx: OpContext, shiftId: string): Promise<void> {
+  const r = await ctx.one<{ n: number; fg: number }>(
+    `SELECT count(*)::int AS n, coalesce(sum(d.amount_fg), 0)::bigint AS fg FROM club.refund_due d
+      WHERE d.club_id = $1 AND d.shift_id = $2
+        AND NOT EXISTS (SELECT 1 FROM club.refund_payout x WHERE x.club_id = d.club_id AND x.refund_due_id = d.id)`,
+    [ctx.clubId, shiftId],
+    'Remboursements dus',
+  );
+  if (r.n > 0)
+    fail(
+      'VALIDATION',
+      `Remboursement de ${String(r.fg)} FG à verser au client avant de fermer cette caisse`,
+      {
+        refundDueFg: r.fg,
+      },
+    );
+}
+
 export async function shiftClose(
   ctx: OpContext,
   p: Payload<'shift.close'>,
@@ -395,6 +414,7 @@ export async function shiftClose(
     nightId: s.night_id,
     assigned: s.holder_member_id === ctx.actor,
   });
+  await assertNoRefundDue(ctx, s.id);
   const r = await countAndClose(ctx, s, p.cashCountId, p.countedCashFg);
   return {
     nightId: s.night_id,
@@ -485,6 +505,7 @@ export async function shiftHandover(
     'Poste',
   );
   if (s.closed_at) fail('ALREADY_DONE', 'Poste déjà clos : relève déjà faite');
+  await assertNoRefundDue(ctx, s.id);
   const till = s.kind === 'provisional';
   const n = await ctx.night(s.night_id);
   if (n.status !== 'operating') fail('NIGHT_NOT_OPERATING', 'Soirée non ouverte');

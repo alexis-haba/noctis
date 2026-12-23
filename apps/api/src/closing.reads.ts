@@ -9,7 +9,8 @@ import {
   roleAt,
   unqualifiedDueOf,
   withClub,
-  type LateCash,
+  heldCashOf,
+  type HeldCash,
 } from '@noctis/db';
 import { REGULARIZABLE_TYPES, type OperationType } from '@noctis/domain';
 import type pg from 'pg';
@@ -65,9 +66,12 @@ export interface ClosingView {
     assigneeName: string | null;
     assignments: { to: string; by: string; at: string; note: string | null }[];
   }[];
-  /** Argent arrivé après comptage dans un tiroir clos : son ancien titulaire le remet. */
+  /**
+   * Argent arrivé après comptage dans un tiroir clos : son ancien titulaire le remet. Après la définitive (D77),
+   * aussi les espèces d'un encaissement régularisé détenues par un serveur (shiftId null) : dépôt au coffre seul.
+   */
   late: {
-    shiftId: string;
+    shiftId: string | null;
     counterName: string;
     holderId: string;
     holderName: string;
@@ -154,7 +158,14 @@ export async function closingView(
                  -- Soirée verrouillée gardée à l'écran tant qu'une saisie arrivée après reste en quarantaine.
                  OR EXISTS (SELECT 1 FROM club.quarantine_item q
                               JOIN club.operation o ON o.club_id = q.club_id AND o.id = q.operation_id
-                             WHERE q.club_id = night.club_id AND o.night_id = night.id AND q.status = 'open'))
+                             WHERE q.club_id = night.club_id AND o.night_id = night.id AND q.status = 'open')
+                 -- D77 : espèces régularisées encore détenues par un serveur, ou dépôt au coffre à confirmer.
+                 OR EXISTS (SELECT 1 FROM club.money_transfer t
+                             WHERE t.club_id = night.club_id AND t.night_id = night.id AND t.status = 'declared')
+                 OR EXISTS (SELECT 1 FROM club.account_balance b
+                              JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
+                             WHERE a.club_id = night.club_id AND a.night_id = night.id AND a.kind = 'waiter_cash'
+                               AND b.balance > 0))
           ORDER BY opened_at DESC LIMIT 1`,
         [clubId, nightId ?? null],
       )
@@ -327,7 +338,12 @@ export async function closingView(
           v.involved.includes(ctx.memberId) ||
           v.recountHolderId === ctx.memberId,
       ),
-      late: await lateRows(c, clubId, night.id, lateCash),
+      late: await lateRows(
+        c,
+        clubId,
+        night.id,
+        night.status === 'closed_final' ? await heldCashOf(c, clubId, night.id) : lateCash,
+      ),
       safeId:
         (
           await c.query<{ id: string }>(
@@ -563,8 +579,26 @@ async function variancesOf(c: pg.PoolClient, clubId: string, nightId: string) {
 }
 
 /** Argent tardif par tiroir clos, avec la caisse ouverte qui peut le recevoir (même comptoir d'abord). */
-async function lateRows(c: pg.PoolClient, clubId: string, nightId: string, late: LateCash[]) {
+async function lateRows(c: pg.PoolClient, clubId: string, nightId: string, late: HeldCash[]) {
   if (late.length === 0) return [];
+  const waiters = late.filter((l) => l.shiftId === null);
+  const names = new Map(
+    (
+      await c.query<{ id: string; name: string }>(
+        'SELECT id, display_name AS name FROM club.member WHERE club_id = $1 AND id = ANY($2::uuid[])',
+        [clubId, waiters.map((w) => w.holderId)],
+      )
+    ).rows.map((m) => [m.id, m.name]),
+  );
+  const held = waiters.map((w) => ({
+    shiftId: null,
+    counterName: 'Encaissement régularisé',
+    holderId: w.holderId,
+    holderName: names.get(w.holderId) ?? '',
+    amountFg: w.amountFg,
+    toShiftId: null,
+    toCounterName: null,
+  }));
   const r = await c.query<{
     shift_id: string;
     counter_name: string;
@@ -584,16 +618,19 @@ async function lateRows(c: pg.PoolClient, clubId: string, nightId: string, late:
       WHERE s.club_id = $1 AND s.night_id = $2 AND s.id = ANY($3::uuid[]) ORDER BY ct.name`,
     [clubId, nightId, late.map((l) => l.shiftId)],
   );
-  return r.rows.map((x) => {
-    const l = late.find((y) => y.shiftId === x.shift_id);
-    return {
-      shiftId: x.shift_id,
-      counterName: x.counter_name,
-      holderId: l?.holderId ?? '',
-      holderName: x.holder_name,
-      amountFg: l?.amountFg ?? 0,
-      toShiftId: x.to_shift,
-      toCounterName: x.to_counter,
-    };
-  });
+  return [
+    ...held,
+    ...r.rows.map((x) => {
+      const l = late.find((y) => y.shiftId === x.shift_id);
+      return {
+        shiftId: x.shift_id,
+        counterName: x.counter_name,
+        holderId: l?.holderId ?? '',
+        holderName: x.holder_name,
+        amountFg: l?.amountFg ?? 0,
+        toShiftId: x.to_shift,
+        toCounterName: x.to_counter,
+      };
+    }),
+  ];
 }

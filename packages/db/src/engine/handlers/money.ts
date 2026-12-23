@@ -2,6 +2,7 @@
 import type { Payload } from '@noctis/domain';
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
+import { lateCashOf } from '../late-cash.ts';
 import { checkAuthorization } from './authorization.ts';
 import type { HandlerResult } from './types.ts';
 
@@ -239,11 +240,21 @@ export async function moneyTransferDeclare(
   p: Payload<'money.transfer.declare'>,
 ): Promise<HandlerResult> {
   const n = await ctx.night(p.nightId, { mode: 'read' });
-  if (n.status === 'closed_final' && ctx.regularizing !== n.id)
+  // D77 après la définitive : des espèces arrivées par régularisation (D76) chez un serveur ou dans un tiroir déjà
+  // compté ne restent jamais sans issue. Leur détenteur les dépose au coffre, en deux temps ; rien d'autre ne passe.
+  const afterFinal = n.status === 'closed_final' && ctx.regularizing !== n.id;
+  if (afterFinal && p.kind !== 'safe_deposit')
     fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
   let from: string;
   let to: string;
-  if (p.kind === 'cash_handover') {
+  if (afterFinal && !p.fromShiftId) {
+    if (!p.toMoneyAccountId) fail('VALIDATION', 'Coffre requis');
+    await ctx.require('s41.rendre_ses_comptes', { nightId: n.id, ownRecord: true });
+    from = await ctx.ledger.account('waiter_cash', { member: ctx.actor, night: n.id });
+    to = await ctx.ledger.account('safe', { money: p.toMoneyAccountId });
+    if ((await ctx.ledger.balance(from)).qty < p.amountFg)
+      fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
+  } else if (p.kind === 'cash_handover') {
     if (!p.toShiftId) fail('VALIDATION', 'Poste destinataire requis');
     if (!p.fromShiftId)
       await ctx.require('s41.rendre_ses_comptes', { nightId: n.id, ownRecord: true });
@@ -276,6 +287,22 @@ export async function moneyTransferDeclare(
       nightId: n.id,
       assigned: s.holder_member_id === ctx.actor,
     });
+    if (afterFinal) {
+      if (s.holder_member_id !== ctx.actor)
+        fail('RIGHT_DENIED', 'Seul l’ancien titulaire dépose l’argent de son tiroir');
+      const late = (await lateCashOf(ctx.c, ctx.clubId, n.id)).find(
+        (l) => l.shiftId === p.fromShiftId,
+      );
+      // Rien d'arrivé après le comptage : la saisie relève de la régularisation (quarantaine, D76).
+      if ((late?.amountFg ?? 0) < p.amountFg)
+        fail(
+          'PERIOD_CLOSED',
+          'Après la définitive, seules les espèces arrivées après le comptage se déposent',
+          {
+            heldFg: late?.amountFg ?? 0,
+          },
+        );
+    }
     from = await ctx.ledger.account('drawer', { shift: p.fromShiftId });
     to = await ctx.ledger.account('safe', { money: p.toMoneyAccountId });
   }
@@ -339,7 +366,7 @@ export async function moneyTransferConfirm(
     'Transfert',
   );
   const n = await ctx.night(t.night_id, { mode: 'read' });
-  if (n.status === 'closed_final' && ctx.regularizing !== n.id)
+  if (n.status === 'closed_final' && ctx.regularizing !== n.id && t.kind !== 'safe_deposit')
     fail('PERIOD_CLOSED', 'Soirée clôturée définitivement', { nightId: n.id });
   if (t.status !== 'declared') fail('ALREADY_DONE', 'Transfert déjà confirmé');
   if (t.declared_by === ctx.actor)
@@ -562,7 +589,7 @@ export async function expenseRecord(
 /**
  * D74 : examen d'un écart de caisse ou de stock. Contestation (personne concernée), recomptage journalisé
  * d'une caisse reçue (titulaire du poste qui l'a reçue, tant qu'il est ouvert) et arbitrage nommé (gérant
- * principal ou patron, jamais sur son propre écart). Aucun geste ne crée de dette ni de retenue (D8).
+ * principal ou patron, jamais sur son propre écart). Aucun geste ne crée de dette ni de retenue (D18).
  */
 export async function varianceReview(
   ctx: OpContext,

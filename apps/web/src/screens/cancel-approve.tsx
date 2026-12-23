@@ -133,7 +133,14 @@ export function CancelApproveDialog({
   );
   const refundSum = split.reduce((a, b) => a + b, 0);
   const refundHere = line !== undefined && snap.myShift?.counterId === line.counterId;
-  const cashInSplit = pays.some((r, i) => r.p.method === 'cash' && (split[i] ?? 0) > 0);
+  // Pro : espèces encaissées par la caisse ouverte d'un autre comptoir. Elle verse elle-même au client.
+  const collectedAt = (r: (typeof pays)[number]) =>
+    r.p.method === 'cash' && r.p.shiftId !== null && line !== undefined
+      ? snap.counters.find((c) => c.shift?.id === r.p.shiftId && c.id !== line.counterId)
+      : undefined;
+  const cashInSplit = pays.some(
+    (r, i) => r.p.method === 'cash' && (split[i] ?? 0) > 0 && collectedAt(r) === undefined,
+  );
   const mlValue = Number(ml);
   const problems: string[] = [];
   if (impact && impact.fromDelivered > 0 && !def) problems.push('Choisir le devenir du produit.');
@@ -164,7 +171,11 @@ export function CancelApproveDialog({
       ...(impact.refundFg > 0
         ? {
             refunds: pays
-              .map((r, i) => ({ paymentId: r.p.id, amountFg: split[i] ?? 0 }))
+              .map((r, i) => ({
+                paymentId: r.p.id,
+                amountFg: split[i] ?? 0,
+                ...(collectedAt(r) ? { refundDueId: uuidv7() } : {}),
+              }))
               .filter((r) => r.amountFg > 0),
           }
         : {}),
@@ -254,6 +265,11 @@ export function CancelApproveDialog({
               <TextField
                 key={r.p.id}
                 label={`${METHOD[r.p.method] ?? r.p.method} · encaissé ${fgText(r.left)}`}
+                {...(collectedAt(r)
+                  ? {
+                      hint: `Encaissé par la caisse du ${collectedAt(r)?.name ?? ''} : elle rend la somme au client elle-même.`,
+                    }
+                  : {})}
                 inputMode="numeric"
                 value={String(split[i] ?? 0)}
                 onValue={(v) => {

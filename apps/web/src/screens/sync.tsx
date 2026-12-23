@@ -96,6 +96,7 @@ const OP_LABEL: Record<string, string> = {
   'line.deliver': 'Remise des boissons',
   'line.serve': 'Acceptation et remise',
   'line.cancel': 'Annulation',
+  'refund.pay': 'Remboursement versé',
   'line.cancel_request': 'Demande d’annulation',
   'line.cancel_decline': 'Refus d’annulation',
   'tab.share_request': 'Demande d’ajout à une facture',

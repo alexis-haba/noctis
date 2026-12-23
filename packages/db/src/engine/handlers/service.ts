@@ -790,6 +790,7 @@ export async function lineCancel(
     method: string;
     shiftId: string | null;
     moneyAccountId: string | null;
+    dueId?: string;
   }[] = [];
   if (refundFg > 0 || (p.refunds?.length ?? 0) > 0) {
     const asked = p.refunds ?? [];
@@ -825,7 +826,39 @@ export async function lineCancel(
         });
       let account: string;
       let shiftId: string | null = null;
-      if (pay.method === 'cash') {
+      if (pay.method === 'cash' && r.refundDueId !== undefined) {
+        // Complément D86–D97 (Pro) : la caisse qui a réellement encaissé verse elle-même, sans attendre sa
+        // fermeture. L'annulation autorisée inscrit la somme due au client ; son titulaire la verse (refund.pay).
+        const origin = await ctx.one<{
+          shift_id: string | null;
+          closed: boolean;
+          counter_id: string | null;
+        }>(
+          `SELECT p.shift_id, (s.closed_at IS NOT NULL) AS closed, s.counter_id FROM club.payment p
+             LEFT JOIN club.shift s ON s.club_id = p.club_id AND s.id = p.shift_id
+            WHERE p.club_id = $1 AND p.id = $2`,
+          [ctx.clubId, r.paymentId],
+          'Paiement',
+        );
+        if (origin.shift_id === null || origin.counter_id === line.counter_id)
+          fail(
+            'VALIDATION',
+            'Remboursement à la caisse qui a encaissé : seulement pour un autre comptoir',
+            {
+              field: 'refunds',
+            },
+          );
+        if (origin.closed)
+          fail(
+            'SHIFT_REQUIRED',
+            'Caisse qui a encaissé déjà fermée : elle remet d’abord la somme (remise d’argent)',
+            {
+              field: 'refunds',
+            },
+          );
+        shiftId = origin.shift_id;
+        account = await ctx.ledger.account('change_due', { ref: r.refundDueId });
+      } else if (pay.method === 'cash') {
         // Espèces : sortie de la caisse de celui qui valide, sur ce comptoir.
         const shift = await ctx.heldShift(n.id, line.counter_id);
         if (shift?.closed_at !== null)
@@ -868,6 +901,7 @@ export async function lineCancel(
         method: pay.method,
         shiftId,
         moneyAccountId: pay.money_account_id,
+        ...(r.refundDueId !== undefined && pay.method === 'cash' ? { dueId: r.refundDueId } : {}),
       });
     }
   }
@@ -903,18 +937,18 @@ export async function lineCancel(
       ctx.env.id,
       outcome,
       refundFg,
-      refunds.find((r) => r.shiftId !== null)?.shiftId ?? null,
+      refunds.find((r) => r.shiftId !== null && r.dueId === undefined)?.shiftId ?? null,
       outcome === 'opened_kept' ? (p.remainingMl ?? null) : null,
       creditRelease,
       authorizedBy,
     ],
   );
   // Remboursés et crédits libérés AVANT la baisse du net : la ligne n'est jamais « trop payée », même un instant.
-  for (const r of refunds)
-    await ctx.c.query(
+  for (const r of refunds) {
+    const refund = await ctx.one<{ id: string }>(
       `INSERT INTO club.refund (club_id, night_id, cancellation_id, line_id, payment_id, method, amount_fg, shift_id,
          money_account_id, by_member_id, at, ledger_tx_id, operation_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
       [
         ctx.clubId,
         n.id,
@@ -930,7 +964,28 @@ export async function lineCancel(
         tx,
         ctx.env.id,
       ],
+      'Remboursement',
     );
+    if (r.dueId !== undefined)
+      await ctx.c.query(
+        `INSERT INTO club.refund_due (club_id, id, night_id, refund_id, cancellation_id, payment_id, shift_id, amount_fg,
+           ordered_by, at, ledger_tx_id, operation_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          ctx.clubId,
+          r.dueId,
+          n.id,
+          refund.id,
+          p.cancellationId,
+          r.paymentId,
+          r.shiftId,
+          r.amount,
+          ctx.actor,
+          ctx.at,
+          tx,
+          ctx.env.id,
+        ],
+      );
+  }
   for (const c of credits)
     await ctx.c.query(
       `INSERT INTO club.credit_cancellation (club_id, credit_id, line_id, cancellation_id, amount_fg, authorized_by, at,
@@ -983,6 +1038,53 @@ export async function lineCancel(
     nightId: n.id,
     result: { cancelledQty: cancelled, status, refundFg, creditReleasedFg: creditRelease },
   };
+}
+
+/**
+ * Complément D86–D97 : le titulaire de la caisse qui a encaissé verse la somme due au client. L'annulation et le
+ * devenir de l'article ont été décidés par le gérant d'origine ; seul le geste d'argent reste ici.
+ */
+export async function refundPay(ctx: OpContext, p: Payload<'refund.pay'>): Promise<HandlerResult> {
+  const due = await ctx.one<{ id: string; night_id: string; shift_id: string; amount_fg: number }>(
+    'SELECT id, night_id, shift_id, amount_fg FROM club.refund_due WHERE club_id = $1 AND id = $2 FOR UPDATE',
+    [ctx.clubId, p.refundDueId],
+    'Remboursement dû',
+  );
+  const paid = await ctx.q<{ id: string }>(
+    'SELECT id FROM club.refund_payout WHERE club_id = $1 AND refund_due_id = $2',
+    [ctx.clubId, due.id],
+  );
+  if (paid.length > 0) fail('ALREADY_DONE', 'Remboursement déjà versé');
+  const n = await ctx.night(due.night_id, { mode: 'followup' });
+  const shift = await ctx.one<{ holder_member_id: string; closed_at: Date | null }>(
+    'SELECT holder_member_id, closed_at FROM club.shift WHERE club_id = $1 AND id = $2',
+    [ctx.clubId, due.shift_id],
+    'Poste',
+  );
+  if (shift.holder_member_id !== ctx.actor)
+    fail('RIGHT_DENIED', 'Seul le titulaire de la caisse qui a encaissé verse ce remboursement');
+  if (shift.closed_at !== null) fail('SHIFT_REQUIRED', 'Caisse fermée');
+  const drawer = await ctx.ledger.account('drawer', { shift: due.shift_id });
+  const owed = await ctx.ledger.account('change_due', { ref: due.id });
+  const tx = await ctx.ledger.post(
+    'refund_payout',
+    {
+      nightId: n.id,
+      occurredAt: ctx.at,
+      operationId: ctx.env.id,
+      source: ['refund_payout', p.payoutId],
+    },
+    [
+      { account: drawer, amount: -due.amount_fg },
+      { account: owed, amount: due.amount_fg },
+    ],
+  );
+  await ctx.c.query(
+    `INSERT INTO club.refund_payout (club_id, id, refund_due_id, shift_id, paid_by, at, ledger_tx_id, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [ctx.clubId, p.payoutId, due.id, due.shift_id, ctx.actor, ctx.at, tx, ctx.env.id],
+  );
+  return { nightId: n.id, result: { amountFg: due.amount_fg, shiftId: due.shift_id } };
 }
 
 /**

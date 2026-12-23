@@ -232,6 +232,55 @@ describe('S63 · encaissement global multi-comptoirs (Pro)', () => {
     refundCase = { tabId: t.tabId, b: t.b, paymentId };
   });
 
+  it('remboursement direct par la caisse qui a encaissé, sans attendre sa fermeture', async () => {
+    const t = await twoCounterTab(16, bar3);
+    const paymentId = newId();
+    await ok(app, pay(bar1Dev, t.tabId, [t.a, t.b], paymentId));
+    const before = await drawer(bar1);
+    const bar3Dev = n.managerDevices.get(bar3.id)!;
+    const refundDueId = newId();
+    // Annulation et retour décidés au Bar 3 ; la somme devient due au client, à verser par le Bar 1.
+    await ok(
+      app,
+      bar3Dev.op('line.cancel', {
+        cancellationId: newId(),
+        lineId: t.b,
+        qty: 1,
+        reason: 'Bouteille refusée par le client',
+        outcome: 'returned',
+        refunds: [{ paymentId, amountFg: eau.priceFg, refundDueId }],
+      }),
+    );
+    expect(await drawer(bar1)).toBe(before);
+    expect(await drawer(bar3)).toBe(0);
+    // Tant que la somme n'est pas versée, la caisse du Bar 1 ne ferme pas : rien n'est oublié.
+    const blocked = await apply(
+      app,
+      bar1Dev.op('shift.close', {
+        shiftId: n.shifts.get(bar1.id)!,
+        cashCountId: newId(),
+        countedCashFg: before,
+      }),
+    );
+    expect(blocked.status).toBe('rejected');
+    expect(String(blocked.result['message'])).toContain('à verser au client');
+    // Seul le titulaire de la caisse qui a encaissé verse : pas le gérant du Bar 3.
+    const denied = await apply(app, bar3Dev.op('refund.pay', { payoutId: newId(), refundDueId }));
+    expect(denied.errorCode).toBe('RIGHT_DENIED');
+    await ok(app, bar1Dev.op('refund.pay', { payoutId: newId(), refundDueId }));
+    expect(await drawer(bar1)).toBe(before - eau.priceFg);
+    const again = await apply(app, bar1Dev.op('refund.pay', { payoutId: newId(), refundDueId }));
+    expect(again.errorCode).toBe('ALREADY_DONE');
+    const [owed] = await sql<{ fg: string }>(
+      admin,
+      `SELECT coalesce(sum(e.amount), 0) AS fg FROM club.ledger_entry e
+         JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+        WHERE a.club_id = $1 AND a.kind = 'change_due' AND a.dim_key = $2`,
+      [club.id, `ref=${refundDueId}`],
+    );
+    expect(Number(owed!.fg)).toBe(0);
+  });
+
   it('écart : la caisse qui a encaissé pour les autres en répond à son comptage', async () => {
     const shiftId = n.shifts.get(bar1.id)!;
     const bal = await drawer(bar1);

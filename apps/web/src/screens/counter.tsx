@@ -65,6 +65,60 @@ export function CounterScreen() {
   );
 }
 
+/**
+ * Pro (complément D86–D97) : ma caisse a encaissé une consommation d'un autre comptoir, annulée depuis. Je rends
+ * la somme au client moi-même, sans attendre la fermeture. Visible même en Rush : un client attend.
+ */
+function RefundsDue() {
+  const svc = useService();
+  const toast = useToast();
+  const snap = svc.snap as ServiceSnapshot;
+  const [busy, setBusy] = useState<string | null>(null);
+  const dues = snap.refundsDue ?? [];
+  if (dues.length === 0) return null;
+  return (
+    <div className="nx-stack nx-stack--sm" data-refunds-due>
+      {dues.map((d) => (
+        <Banner
+          key={d.id}
+          tone="pending"
+          icon="coins"
+          title={`Remboursement à verser : ${fgText(d.amountFg)}`}
+          action={
+            <Button
+              size="md"
+              icon="check"
+              busy={busy === d.id}
+              onClick={() => {
+                setBusy(d.id);
+                void svc
+                  .capture('refund.pay', { payoutId: uuidv7(), refundDueId: d.id })
+                  .then(() => {
+                    toast(
+                      'pending',
+                      'Remboursement envoyé · en attente de confirmation du serveur',
+                    );
+                  })
+                  .catch((e: unknown) => {
+                    toast('error', e instanceof Error ? e.message : 'Saisie impossible');
+                  })
+                  .finally(() => {
+                    setBusy(null);
+                  });
+              }}
+            >
+              Rendu au client
+            </Button>
+          }
+        >
+          {d.product} · annulé au {d.counterName} ({d.reason}). Encaissé par votre caisse : rendez
+          la somme au client, puis confirmez.
+        </Banner>
+      ))}
+    </div>
+  );
+}
+
 function Counter() {
   const svc = useService();
   const snap = svc.snap as ServiceSnapshot;
@@ -191,6 +245,7 @@ function Counter() {
           )}
         </span>
       </div>
+      <RefundsDue />
       {!rush && (
         <button
           type="button"

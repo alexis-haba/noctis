@@ -104,3 +104,9 @@ Les décisions D75 à D85 sont dans le registre, chacune avec une recommandation
 - impayés qualifiés (D83) ;
 - contributions du Lot 2 (D84) ;
 - accord consigné et retrait d'accord (D85).
+
+## Compléments du 23/12/2026 (validation du Lot 3)
+
+- **Impayés Horizon : 90 000 FG puis 70 000 FG.** À la capture C-04c, trois impayés sont qualifiés, pour un total de 90 000 FG (50 000 + 20 000 + 20 000). Après la définitive, l'encaissement hors ligne de la facture n° 5 (20 000 FG) arrive en quarantaine. Le gérant principal le régularise (D76) ; le même encaissement venu d'un second téléphone est refusé comme doublon. Il reste donc 90 000 − 20 000 = **70 000 FG** à recouvrer : c'est la colonne « Reste à encaisser » du rapprochement. Le chiffre d'affaires ne change pas (vente comptée une fois), et la facture n° 5 passe « Impayé recouvré ». Contrôle automatique : scénario lot2e, « Clôture 6 · Impayés ».
+- **Les 20 000 FG détenus par le serveur après la définitive (D77).** Ce sont les espèces de cette régularisation. Elles ne restent jamais sans issue : la soirée reste affichée et signalée dans « À traiter ». Son détenteur les dépose au coffre en deux temps, et une autre personne habilitée les compte (capture D77-03). Après la définitive, seul ce dépôt est accepté, jamais une remise à une caisse. Tests : `db:lot2-after-close` et lot2e.
+- **Remboursement direct par la caisse qui a encaissé (Pro).** L'annulation et le devenir de l'article sont décidés au comptoir d'origine. La somme devient due au client. Le titulaire de la caisse qui a encaissé la verse (« Rendu au client »), sans attendre sa fermeture. Sa caisse ne ferme pas tant qu'un remboursement reste dû. Test : `db:lot2-pro-payment`.

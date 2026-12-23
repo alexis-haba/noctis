@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-23T12:11:52.753Z",
+  "when": "2026-12-23T12:51:57.392Z",
   "ok": true,
   "steps": [
     "✔ S32 · Soirée ouverte depuis l’interface par le serveur désigné",
@@ -41,6 +41,8 @@
     "✔ Clôture 6 · Régularisée par le gérant principal : rapport complémentaire, définitif inchangé",
     "✔ Clôture 6 · Doublon signalé : la régularisation exige une vérification explicite",
     "✔ Clôture 6 · Doublon refusé avec motif, conservé au journal",
+    "✔ Clôture 6 · Impayés : 90000 FG qualifiés − 20000 FG régularisés = 70000 FG à recouvrer",
+    "✔ Clôture 6 · D77 : 20000 FG détenus par le serveur après la définitive déposés au coffre (deux temps)",
     "✔ Aucune erreur JavaScript (0) "
   ],
   "shots": [
@@ -171,6 +173,10 @@
     {
       "file": "C-07-doublon-possible.png",
       "title": "Doublon possible : régularisation impossible sans vérification"
+    },
+    {
+      "file": "D77-03-depot-apres-definitive.png",
+      "title": "Après la définitive : espèces régularisées déposées au coffre, comptées par le gérant principal"
     }
   ]
 }
