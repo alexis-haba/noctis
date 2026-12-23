@@ -11,6 +11,7 @@
 import { applyOperation, appUrl, buildFixtures, createPool, Device, newId } from '@noctis/db';
 import type { OperationEnvelope } from '@noctis/domain';
 import { join, resolve } from 'node:path';
+import { beginRun } from './demo-recover.ts';
 import { ROOT, startKit, T } from './demo-kit.ts';
 
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'docs/tests/lot2/finalisation'));
@@ -71,6 +72,8 @@ const openShiftOf = async (member: string) =>
 const textOf = async (p: Page, sel: string) =>
   (await p.locator(sel).first().innerText()).replace(/\s+/g, ' ');
 
+// Arrêt brutal d'une exécution précédente : ses soirées sont d'abord menées à la clôture définitive.
+const run = await beginRun('lot2e', fx.id);
 const running = await k.db.query<{ id: string }>(
   "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating'",
   [fx.id],
@@ -120,6 +123,7 @@ try {
     (r) => r !== undefined,
   );
   const nightId = need(night, 'soirée').id;
+  run.track(nightId);
   check(
     night?.opening_mode === 'designated_waiter',
     'S32 · Soirée ouverte depuis l’interface par le serveur désigné',
@@ -1221,5 +1225,6 @@ check(
   k.jsErrors.length === 0,
   `Aucune erreur JavaScript (${String(k.jsErrors.length)}) ${k.jsErrors.join(' | ')}`,
 );
+run.done();
 await k.close('scenario-lot2e.json', { ok: true });
 console.info(`\nLot 2 · D74 et clôture : scénario réussi, ${String(k.shots.length)} captures.`);

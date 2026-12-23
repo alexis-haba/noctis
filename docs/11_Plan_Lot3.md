@@ -70,7 +70,7 @@ Chaque étape livre la règle (`packages/domain` d'abord, invariant 10), le mote
 | D94 | **Fonds de caisse** : montant fixe ou libre, et d'où vient-il (coffre) ? | Montant réglable par comptoir, sorti du coffre par une remise en deux temps. |
 | D95 | **Avances de frais** : plafond, justificatif (photo), délai de restitution | Justificatif photo facultatif au départ ; reste à restituer suivi au nom de la personne, jamais retenu automatiquement (D8). |
 | D96 | **Contenu des rapports** : ce que voient le patron, le gérant principal et le gérant | Patron : tout ; gérant principal : la soirée ; gérant : ses comptoirs. Export PDF au Lot 3, Excel au Lot 4. |
-| D97 | **Relève dont le sortant est le gérant principal** (D79) : il ne peut pas confier lui-même sa caisse si l'entrant est absent | Le patron ou un associé le fait ; à confirmer. |
+| D97 | **Relève dont le sortant est le gérant principal** (D79) : il ne peut pas confier lui-même sa caisse si l'entrant est absent | Délégation exceptionnelle au **patron**, à un **associé habilité** ou à un **remplaçant préalablement désigné**, motif obligatoire ; **toute auto-validation interdite**. Détail : [12_Decisions_D86_D97.md](12_Decisions_D86_D97.md). |
 
 ## 6. Reporté hors du Lot 3
 

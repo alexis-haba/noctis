@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-23T11:41:25.918Z",
+  "when": "2026-12-23T12:11:52.753Z",
   "ok": true,
   "steps": [
     "✔ S32 · Soirée ouverte depuis l’interface par le serveur désigné",
@@ -28,7 +28,7 @@
     "✔ Clôture · Chaque contrôle en défaut porte son action (« 1 ligne encore en attente ou à remettre Décider Remises d’argent comptées Paiements confirmés Aucun stock en transit Toutes les caisses comptées 5 écarts à examiner (5 constaté(s)) Examiner 10 000 FG arrivés après compta »)",
     "✔ Clôture · Seules les espèces tardives sont signalées (10 000 FG) ; l’argent compté resté au tiroir ne l’est pas",
     "✔ D77 · Dépôt au coffre déclaré par le titulaire, compté et confirmé par l’associé ; blocage levé",
-    "✔ Clôture 4 · 5 écart(s) arbitré(s) par l’associé, motifs journalisés",
+    "✔ Clôture 4 · 4 écart(s) arbitré(s) par l’associé, motifs journalisés",
     "✔ D80 · Remise constatée par le gérant principal, motif journalisé ; le reste dû suit la facture",
     "✔ Clôture 4 · Pendant la résolution, saisie hors ligne antérieure → rattachée (à décider)",
     "✔ Clôture 4 · 3 impayé(s) qualifié(s) (90000 FG), au nom du serveur titulaire",

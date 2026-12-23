@@ -11,6 +11,7 @@
 import { applyOperation, appUrl, buildFixtures, createPool, Device, newId } from '@noctis/db';
 import type { OperationEnvelope } from '@noctis/domain';
 import { join, resolve } from 'node:path';
+import { beginRun } from './demo-recover.ts';
 import { ROOT, startKit, T } from './demo-kit.ts';
 
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'docs/tests/lot2/finalisation'));
@@ -55,6 +56,8 @@ const vipTable = need(
 const guinness = product('guinness');
 const skol = product('skol');
 
+// Arrêt brutal d'une exécution précédente : ses soirées sont d'abord menées à la clôture définitive.
+const run = await beginRun('lot2d', fx.id);
 const running = await k.db.query<{ id: string }>(
   "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating'",
   [fx.id],
@@ -80,6 +83,7 @@ const bal = async (kind: string, where: string, params: unknown[]) =>
   check(plain.status !== 'applied', 'S32 · Un serveur sans mission d’ouverture ne peut pas ouvrir');
 }
 const nightId = newId();
+run.track(nightId);
 await must(gpDev.op('night.open', { nightId, label: 'Fin de service', openingMode: 'manager' }));
 const shift1 = newId();
 const shift2 = newId();
@@ -710,5 +714,6 @@ check(
   k.jsErrors.length === 0,
   `Aucune erreur JavaScript (${String(k.jsErrors.length)}) ${k.jsErrors.join(' | ')}`,
 );
+run.done();
 await k.close('scenario-lot2d.json', { ok: true });
 console.info(`\nLot 2 · finalisation : scénario réussi, ${String(k.shots.length)} captures.`);

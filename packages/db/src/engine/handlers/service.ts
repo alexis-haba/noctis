@@ -834,6 +834,26 @@ export async function lineCancel(
           });
         shiftId = shift?.id ?? '';
         account = await ctx.ledger.account('drawer', { shift: shiftId });
+        // S63 (Pro) : espèces encaissées par la caisse d'un autre comptoir. La caisse qui rembourse ne descend
+        // jamais sous zéro : la caisse qui a encaissé lui remet d'abord la somme, en deux temps (D6, D74).
+        const held = (await ctx.ledger.balance(account)).qty;
+        if (held < r.amountFg) {
+          const origin = (
+            await ctx.q<{ name: string }>(
+              `SELECT ct.name FROM club.payment p JOIN club.shift s ON s.club_id = p.club_id AND s.id = p.shift_id
+                 JOIN club.counter ct ON ct.club_id = s.club_id AND ct.id = s.counter_id
+                WHERE p.club_id = $1 AND p.id = $2 AND s.id <> $3`,
+              [ctx.clubId, r.paymentId, shiftId],
+            )
+          )[0]?.name;
+          fail(
+            'FUNDS_INSUFFICIENT',
+            origin
+              ? `Espèces encaissées à la caisse de ${origin} : elle vous remet d’abord la somme (remise d’argent), puis remboursez`
+              : 'Espèces insuffisantes dans votre caisse pour ce remboursement',
+            { field: 'refunds', heldFg: held, ...(origin ? { collectedAt: origin } : {}) },
+          );
+        }
       } else {
         // Même canal que l'encaissement (Mobile Money, carte, banque) : jamais en espèces par défaut.
         account = await ctx.ledger.account(pay.method === 'bank' ? 'bank' : 'mobile', {

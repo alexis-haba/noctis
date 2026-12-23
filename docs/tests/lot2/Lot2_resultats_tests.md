@@ -6,10 +6,12 @@
 |---|---|---|---|
 | `packages/domain` | 10 | 76 | Tous réussis (dont tests par propriétés) |
 | `packages/sync` | 3 | 17 | Tous réussis |
-| `packages/db` (PostgreSQL réel, RLS) | 29 | 194 | Tous réussis |
+| `packages/db` (PostgreSQL réel, RLS) | 29 | 196 | Tous réussis |
 | `apps/api` | 14 | 107 | Tous réussis |
 | `apps/web` | 2 | 5 | Tous réussis |
-| **Total** | **58** | **399** | **Tous réussis** |
+| **Total** | **58** | **401** | **Tous réussis** |
+
+*Mise à jour du 23/12/2026 : 399 tests à la finalisation, 401 après l’ajout de deux tests (remboursement d’une ligne encaissée à une autre caisse, et sa régularisation).*
 
 ## Finalisation du Lot 2 (D75 à D85 validées)
 

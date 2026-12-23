@@ -97,6 +97,18 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D83 | Impayé qualifié : titulaire, auteurs du crédit et responsable du recouvrement distincts ; jamais dette du serveur ; recouvrement au Lot 3 | ✅ | 2026-12-23 |
 | D84 | Contributions individuelles au Lot 2 ; mécanismes avancés au Lot 7.10 Pro | ✅ | 2026-12-23 |
 | D85 | Accord consigné par un témoin habilité (ligne de matrice dédiée) et retrait sans effet rétroactif | ✅ | 2026-12-23 |
+| D86 | Recouvrement d’impayé dans la soirée du jour, lié à l’impayé ; abandon de créance par le patron, motif obligatoire | 🟡 | 2026-12-23 |
+| D87 | Valideur Mobile Money désigné ; paiement « à confirmer » bloquant la définitive (report au dossier de suivi sur décision nommée) | 🟡 | 2026-12-23 |
+| D88 | Tolérance de mesure (ml) réglable par établissement, 0 par défaut ; reprise de la bouteille ouverte au reste mesuré | 🟡 | 2026-12-23 |
+| D89 | Offerts et consommations internes au coût figé, plafond par soirée, accord nommé au-delà | 🟡 | 2026-12-23 |
+| D90 | Pourboire privé non saisi ; pourboire collecté tracé au bénéficiaire, jamais mêlé à la monnaie due | 🟡 | 2026-12-23 |
+| D91 | Solde client réservé au client nommé ; aucune donnée personnelle dans les journaux | 🟡 | 2026-12-23 |
+| D92 | Reçus numérotés sans trou, duplicata tracé ; mentions légales selon un modèle fourni par le fondateur | 🟡 | 2026-12-23 |
+| D93 | Cahier central corrigé par le gérant principal ou le patron, motif obligatoire, versions conservées | 🟡 | 2026-12-23 |
+| D94 | Fonds de caisse réglable par comptoir, sorti du coffre par remise en deux temps | 🟡 | 2026-12-23 |
+| D95 | Avances de frais : plafond, justificatif facultatif, reste à restituer suivi sans retenue automatique | 🟡 | 2026-12-23 |
+| D96 | Rapports selon le rôle ; export PDF au Lot 3, Excel/CSV au Lot 4 | 🟡 | 2026-12-23 |
+| D97 | Relève du gérant principal, entrant absent : délégation exceptionnelle au patron, à un associé habilité ou à un remplaçant préalablement désigné ; auto-validation interdite | 🟡 | 2026-12-23 |
 
 ---
 
@@ -879,3 +891,7 @@ Réservés au Lot 7.10 Pro : partage paramétrable (70/30), classements avancés
 - **Ordre d'arrivée** : une commande capturée après l'accord, mais reçue avant lui, part en quarantaine. Le gérant principal la **rejoue** ensuite (D76).
 - **Retrait** (`tab.share_withdraw`, motif) : par le titulaire, le demandeur ou un gérant. Il ne vaut que pour l'avenir : il prend effet après la dernière commande déjà reçue du demandeur sur la facture. Les saisies capturées avant restent valables ; celles d'après sont refusées.
 - **Règle des 60 s vérifiée** : une coupure prolongée ne met pas en quarantaine les commandes légitimes. Les droits sont revérifiés à la réception, et un accord ou un poste toujours valides le restent. Testé avec des coupures de 5 min, 30 min et 3 h, avec accords, retraits et synchronisations dans plusieurs ordres (`lot2-outage`, 12 cas).
+
+### D86 à D97 · Préparation du Lot 3 🟡 (proposées le 23/12/2026)
+
+Propositions détaillées (recommandations, conséquences, exceptions, exemples chiffrés) : [12_Decisions_D86_D97.md](12_Decisions_D86_D97.md). Elles deviennent ✅ sur validation écrite du fondateur.

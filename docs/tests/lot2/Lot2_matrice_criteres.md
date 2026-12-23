@@ -86,6 +86,8 @@ Abréviations des preuves :
 
 - **Standard** (Prestige, Baobab) : règlement par comptoir (D6), clôture de bout en bout, impayés, quarantaine, relève : `db:lot2-*`, lot2d.
 - **Pro** (Horizon) : encaissement global sur accord (`db:lot2-pro-payment`), billetterie et tarifs programmés (`db:rights`), scénario lot2e complet.
+- **Encaissement global Pro, en attendant le Lot 7.1** : aucune situation impossible à régulariser. Une caisse ne passe jamais sous zéro. Le remboursement en espèces d’une ligne encaissée à une autre caisse est refusé avec un message qui nomme cette caisse. Celle-ci remet la somme en deux temps, puis le remboursement passe ; le registre reste équilibré (`db:lot2-pro-payment`, 9 tests).
+- **Démonstrations reproductibles** : un journal local (`.local/demo/runs.json`) suit les soirées de chaque scénario. Après un arrêt brutal, la relance — ou `pnpm demo:recover` — mène les soirées interrompues à la clôture définitive, uniquement par des opérations du moteur, sur les clubs de démonstration (`is_demo`) de la base de développement. Les autres clubs ne sont jamais touchés.
 - Les fonctions Pro restent contrôlées par la formule active (entitlements), jamais codées en dur.
 
 ## Ancienne liste des décisions à valider (archivée)

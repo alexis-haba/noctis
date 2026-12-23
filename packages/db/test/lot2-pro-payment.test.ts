@@ -22,7 +22,7 @@ import {
 const { app, admin, close } = pools();
 const club = fx.clubs.horizon;
 const eau = product(club, 'eau');
-const [bar1, bar2] = [club.counters[0]!, club.counters[1]!];
+const [bar1, bar2, bar3] = [club.counters[0]!, club.counters[1]!, club.counters[2]!];
 const waiter = new Device(club.id, club.waiters[7]!);
 const owner = new Device(club.id, club.owner);
 let n: Night;
@@ -30,10 +30,10 @@ let bar1Dev: Device;
 let bar2Dev: Device;
 
 /** Une facture avec une ligne au Bar 1 et une au Bar 2, toutes deux remises. */
-async function twoCounterTab(tableIndex: number) {
+async function twoCounterTab(tableIndex: number, other = bar2) {
   const tabId = newId();
   const lines: string[] = [];
-  for (const [i, ct] of [bar1, bar2].entries()) {
+  for (const [i, ct] of [bar1, other].entries()) {
     const lineId = newId();
     await ok(
       app,
@@ -68,7 +68,7 @@ beforeAll(async () => {
   n = await openNight(app, admin, club, 'Pro · encaissement global');
   bar1Dev = n.managerDevices.get(bar1.id)!;
   bar2Dev = n.managerDevices.get(bar2.id)!;
-  for (const ct of [bar1, bar2])
+  for (const ct of [bar1, bar2, bar3])
     await ok(
       app,
       n.gp.op('stock.receive', {
@@ -207,6 +207,31 @@ describe('S63 · encaissement global multi-comptoirs (Pro)', () => {
     expect(direct.errorCode).toBe('VALIDATION');
   });
 
+  let refundCase: { tabId: string; b: string; paymentId: string } | null = null;
+  it('remboursement d’une ligne encaissée ailleurs : refusé sans les fonds, jamais en négatif', async () => {
+    const t = await twoCounterTab(15, bar3);
+    const paymentId = newId();
+    await ok(app, pay(bar1Dev, t.tabId, [t.a, t.b], paymentId));
+    expect(await drawer(bar3)).toBe(0);
+    const r = await apply(
+      app,
+      n.managerDevices.get(bar3.id)!.op('line.cancel', {
+        cancellationId: newId(),
+        lineId: t.b,
+        qty: 1,
+        reason: 'Bouteille refusée par le client',
+        outcome: 'returned',
+        refunds: [{ paymentId, amountFg: eau.priceFg }],
+      }),
+    );
+    // Les espèces sont dans la caisse du Bar 1 : celle du Bar 3 ne descend jamais sous zéro.
+    expect(r.status).toBe('rejected');
+    expect(r.errorCode).toBe('FUNDS_INSUFFICIENT');
+    expect(r.result['collectedAt']).toBe(bar1.name);
+    expect(await drawer(bar3)).toBe(0);
+    refundCase = { tabId: t.tabId, b: t.b, paymentId };
+  });
+
   it('écart : la caisse qui a encaissé pour les autres en répond à son comptage', async () => {
     const shiftId = n.shifts.get(bar1.id)!;
     const bal = await drawer(bar1);
@@ -222,6 +247,49 @@ describe('S63 · encaissement global multi-comptoirs (Pro)', () => {
       [club.id, n.nightId],
     );
     expect(v).toEqual({ amount_fg: -1000, responsible_member_id: bar1.holder });
+  });
+
+  it('régularisation possible : la caisse close qui a encaissé remet la somme, puis le remboursement passe', async () => {
+    const rc = refundCase!;
+    const transferId = newId();
+    // D74 : l'argent d'un tiroir déjà compté se remet à une caisse ouverte, en deux temps.
+    await ok(
+      app,
+      bar1Dev.op('money.transfer.declare', {
+        transferId,
+        kind: 'cash_handover',
+        nightId: n.nightId,
+        fromShiftId: n.shifts.get(bar1.id)!,
+        toShiftId: n.shifts.get(bar3.id)!,
+        amountFg: eau.priceFg,
+      }),
+    );
+    const bar3Dev = n.managerDevices.get(bar3.id)!;
+    await ok(
+      app,
+      bar3Dev.op('money.transfer.confirm', { transferId, amountReceivedFg: eau.priceFg }),
+    );
+    await ok(
+      app,
+      bar3Dev.op('line.cancel', {
+        cancellationId: newId(),
+        lineId: rc.b,
+        qty: 1,
+        reason: 'Bouteille refusée par le client',
+        outcome: 'returned',
+        refunds: [{ paymentId: rc.paymentId, amountFg: eau.priceFg }],
+      }),
+    );
+    expect(await drawer(bar3)).toBe(0);
+    // Le registre reste équilibré et la facture n'est jamais payée deux fois.
+    const [u] = await sql<{ n: number }>(
+      admin,
+      `SELECT count(*)::int AS n FROM (SELECT t.id FROM club.ledger_tx t JOIN club.ledger_entry e
+          ON e.club_id = t.club_id AND e.tx_id = t.id JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+         WHERE t.club_id = $1 AND t.night_id = $2 AND a.unit = 'FG' GROUP BY t.id HAVING sum(e.amount) <> 0) x`,
+      [club.id, n.nightId],
+    );
+    expect(u?.n).toBe(0);
   });
 });
 
