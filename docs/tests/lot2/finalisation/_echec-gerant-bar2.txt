@@ -1,0 +1,41 @@
+#/comptoir/releve
+NOCTIS
+Prestige Club
+En ligne
+JOURNAL DE LA SOIRÉE
+Relève de gérant
+
+Le sortant compte la caisse ; l’entrant la recompte. Les deux comptages restent distincts.
+
+Comptoir
+Bar 1 · Kadiatou Touré
+Bar 2 · Hawa Kouyaté
+Sortant
+Hawa Kouyaté
+Entrant
+Gérant qui reprend
+Aucun gérant disponible
+Comptage · Bar 2
+Comptage de Hawa Kouyaté (FG)
+
+Comptage à l’aveugle : l’attendu s’affiche après l’envoi, avec l’écart.
+
+Comptage de l’entrant : il le saisit sur son téléphone en recevant la caisse. Un écart entre les deux reste à examiner.
+
+Relève forcée
+Hawa Kouyaté ne fait pas lui-même sa relève : le motif est obligatoire et journalisé. L’argent compté reste en transit à son nom.
+Motif
+À transmettre
+2 factures ouvertes
+Les factures restent à leurs serveurs
+1 commande à remettre
+1 remise en transit
+À compter par l’entrant
+Les opérations passées restent attribuées à leur auteur.
+Ventes, remises et encaissements avant la relève restent au poste du sortant ; ses écarts restent identifiables.
+Confirmer la relève
+Accueil
+Comptoir
+Salle
+Accords
+Compte

@@ -21,6 +21,7 @@ export type AccountKind =
   | 'stock_free'
   | 'stock_reserved'
   | 'stock_transit'
+  | 'stock_quarantine'
   | 'stock_out'
   | 'stock_loss'
   | 'stock_unexplained'
@@ -37,6 +38,7 @@ const NON_NEGATIVE = new Set<AccountKind>([
   'stock_free',
   'stock_reserved',
   'stock_transit',
+  'stock_quarantine',
 ]);
 
 export interface Dims {

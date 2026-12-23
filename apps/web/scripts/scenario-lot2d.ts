@@ -468,6 +468,8 @@ try {
   );
   // L'entrant recompte et confirme (deuxième comptage, distinct).
   await nav(g3, `/comptoir?f=money&id=${ho.transfer_id}`);
+  // D74 : relève à l'aveugle, aucun montant proposé ; l'entrant saisit son propre comptage.
+  await g3.getByLabel('Montant compté (FG)').fill(String(counted));
   await g3.getByRole('button', { name: /^Confirmer \d/ }).waitFor({ timeout: T });
   await shot(
     g3,

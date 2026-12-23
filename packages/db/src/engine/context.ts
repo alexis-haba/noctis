@@ -30,6 +30,18 @@ export interface ShiftRow {
  */
 export const RIGHTS_RECHECK_AFTER_MS = 60_000;
 
+/** S32 : gestes du comptoir permis au serveur désigné sur sa caisse provisoire. */
+const TILL_KEYS = new Set([
+  's36.accepter_une_commande_recue_par_qr',
+  's65.confirmer_la_remise_physique',
+  's14.vendre_directement_au_comptoir',
+  's14.confirmer_un_depot_en_caisse',
+  's41.cloturer_son_comptoir',
+  's15.selectionner_les_commandes_a_regler',
+  // D74 : le serveur désigné compte le stock qu'il transmet à la relève de sa caisse provisoire.
+  's59.compter_le_magasin',
+]);
+
 export class OpContext {
   readonly ledger: Ledger;
   /** Heure de saisie déclarée par l'appareil (date métier, rapports). */
@@ -145,6 +157,16 @@ export class OpContext {
     return true;
   }
 
+  /** S32 : l'auteur tient-il une caisse provisoire ouverte à l'heure de la saisie ? */
+  async onTill(): Promise<boolean> {
+    const r = await this.q(
+      `SELECT 1 FROM club.shift WHERE club_id = $1 AND holder_member_id = $2 AND kind = 'provisional'
+         AND opened_at <= $3::timestamptz AND (closed_at IS NULL OR closed_at >= $3::timestamptz)`,
+      [this.clubId, this.actor, this.at],
+    );
+    return r.length > 0;
+  }
+
   /** Vérifie un droit de la matrice pour un membre (l'acteur par défaut) ; refuse sinon. Point de décision unique. */
   async require(
     key: string,
@@ -154,6 +176,21 @@ export class OpContext {
     if (member === this.actor) await this.role(); // membre parti avant la saisie → MEMBER_INACTIVE
     const { nightId, counterId, ...rest } = facts;
     const scope = { clubId: this.clubId, memberId: member, nightId, counterId };
+    // S32 : le serveur qui tient une caisse provisoire, sous mission de vente, exerce les gestes du comptoir
+    // de cette caisse au titre de « vendre avant la relève » (mission vérifiée à la saisie et à la réception).
+    if (
+      member === this.actor &&
+      TILL_KEYS.has(key) &&
+      facts.assigned === true &&
+      (await this.onTill())
+    ) {
+      const covers = await this.missionCovers('provisional_till', nightId ? { nightId } : {});
+      const d = await decideFor(this.c, { ...scope, at: this.at }, 's32.vendre_avant_la_releve', {
+        missionCovers: covers,
+      });
+      if (!d.allowed) fail('RIGHT_DENIED', d.reason, { key });
+      return;
+    }
     const d = await decideFor(this.c, { ...scope, at: this.at }, key, rest);
     if (!d.allowed) fail('RIGHT_DENIED', d.reason, { key });
     if (this.delayed) {

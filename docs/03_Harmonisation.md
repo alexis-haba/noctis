@@ -152,6 +152,10 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Clôture (provisoire, définitive) | Fermeture, fin de service | `closing` |
 | Relève | Passation | `handover` (`shift_handover`) |
 | Sous-catégorie | Sous-famille | `subcategory` |
+| Examen d’un écart (contestation, recomptage, arbitrage) | Révision, réclamation | `variance_review` (`contest`, `recount`, `arbitrate`) |
+| Mode d’approvisionnement (simple, double contrôle) | Mode magasin | `storeroom_mode` (`simple`, `dual`) |
+| Caisse provisoire | Caisse temporaire | `shift` de type `provisional` (mission `provisional_till`) |
+| Mise en quarantaine (saisie hors période) | Rejet automatique | `quarantine_item` (`quarantine.resolve`) |
 | Régularisation | Rectification | `adjustment` |
 | Contre-passation | Annulation comptable | `reversal` |
 | Registre | Journal des mouvements | `ledger` |

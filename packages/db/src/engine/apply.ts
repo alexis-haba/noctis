@@ -42,9 +42,11 @@ import {
   moneyTransferDeclare,
   paymentConfirm,
   paymentRecord,
+  varianceReview,
 } from './handlers/money.ts';
 import {
   nightCloseFinal,
+  quarantineResolve,
   nightCloseProvisional,
   nightEndService,
   nightOpen,
@@ -55,6 +57,7 @@ import {
   shiftOpen,
 } from './handlers/night.ts';
 import {
+  clubStoreroomMode,
   stockCount,
   stockReceive,
   stockTransferReceive,
@@ -104,6 +107,9 @@ const HANDLERS: Record<OperationType, Handler> = {
   'shift.open': shiftOpen,
   'shift.close': shiftClose,
   'shift.handover': shiftHandover,
+  'variance.review': varianceReview,
+  'quarantine.resolve': quarantineResolve,
+  'club.storeroom_mode': clubStoreroomMode,
   'stock.receive': stockReceive,
   'stock.transfer.send': stockTransferSend,
   'stock.transfer.receive': stockTransferReceive,

@@ -52,7 +52,7 @@ export function DirectSale() {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const favs = useFavorites();
-  if (!snap.night) return <NoNight />;
+  if (!snap.night || snap.night.status !== 'operating') return <NoNight />;
   if (!snap.myShift)
     return (
       <EmptyState icon="register" title="Caisse non ouverte">

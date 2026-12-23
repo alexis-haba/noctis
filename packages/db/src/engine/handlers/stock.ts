@@ -8,6 +8,45 @@ import type { HandlerResult } from './types.ts';
  * « Affecté » pour le stock : la personne a une affectation en cours sur CET emplacement (stock.assign).
  * Un gérant n'agit que sur les emplacements autorisés ; une affectation terminée ne laisse aucun droit.
  */
+/** D74 : approvisionnement « simple » (le gérant affecté prélève et réceptionne) ou « double » (par défaut). */
+export async function storeroomMode(ctx: OpContext): Promise<'simple' | 'dual'> {
+  const r = await ctx.q<{ v: string }>(
+    `SELECT value->>'mode' AS v FROM club.club_setting WHERE club_id = $1 AND key = 'storeroom_mode'
+      AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1`,
+    [ctx.clubId, ctx.at],
+  );
+  return r[0]?.v === 'simple' ? 'simple' : 'dual';
+}
+
+/** D74 : le patron (ou un associé) choisit le mode d'approvisionnement de l'établissement. */
+export async function clubStoreroomMode(
+  ctx: OpContext,
+  p: Payload<'club.storeroom_mode'>,
+): Promise<HandlerResult> {
+  const role = await ctx.role();
+  if (role !== 'owner' && role !== 'partner')
+    fail('RIGHT_DENIED', 'Seul le patron règle l’approvisionnement');
+  await ctx.c.query(
+    `INSERT INTO club.club_setting (club_id, id, key, value, valid_from, set_by)
+     VALUES ($1, $2, 'storeroom_mode', $3, $4, $5)`,
+    [ctx.clubId, p.settingId, { mode: p.mode }, ctx.at, ctx.actor],
+  );
+  await ctx.audit('club.storeroom_mode', 'club_setting', p.settingId, { mode: p.mode });
+  return { nightId: null, result: { mode: p.mode } };
+}
+
+/** D74 : tenir la caisse d'un comptoir vaut affectation à ses rayons et frigos, le temps du poste. */
+async function holdsLocation(ctx: OpContext, locationId: string): Promise<boolean> {
+  const r = await ctx.q(
+    `SELECT 1 FROM club.stock_location l
+       JOIN club.shift s ON s.club_id = l.club_id AND s.counter_id = l.counter_id
+      WHERE l.club_id = $1 AND l.id = $2 AND s.holder_member_id = $3
+        AND s.opened_at <= $4::timestamptz AND (s.closed_at IS NULL OR s.closed_at >= $4::timestamptz)`,
+    [ctx.clubId, locationId, ctx.actor, ctx.at],
+  );
+  return r.length > 0;
+}
+
 async function assignedTo(ctx: OpContext, locationId: string): Promise<boolean> {
   const at = async (t: string) =>
     (
@@ -70,8 +109,13 @@ export async function stockTransferSend(
     "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating'",
     [ctx.clubId],
   );
+  // Mode simple : le gérant affecté à la destination prélève lui-même au magasin (toujours journalisé).
+  const selfSupply =
+    from.kind === 'storeroom' &&
+    (await storeroomMode(ctx)) === 'simple' &&
+    ((await assignedTo(ctx, p.toLocationId)) || (await holdsLocation(ctx, p.toLocationId)));
   const facts = {
-    assigned: await assignedTo(ctx, p.fromLocationId),
+    assigned: selfSupply || (await assignedTo(ctx, p.fromLocationId)),
     missionCovers: await ctx.missionCovers('storeroom'),
     ...(night[0] ? { nightId: night[0].id } : {}),
   };
@@ -141,10 +185,20 @@ export async function stockTransferReceive(
   if (t.status !== 'sent') fail('ALREADY_DONE', 'Transfert déjà réceptionné');
   if (p.qtyReceived > t.qty_sent)
     fail('VALIDATION', 'Quantité reçue supérieure à la quantité envoyée');
-  if (t.sent_by === ctx.actor)
-    fail('SAME_PERSON', "L'expéditeur ne confirme pas sa propre réception");
+  if (t.sent_by === ctx.actor) {
+    // Double contrôle (par défaut) : deux personnes distinctes. Mode simple : le gérant affecté réceptionne
+    // son propre prélèvement au magasin ; la sortie reste unique (statut verrouillé, opération idempotente).
+    const fromStoreroom = await ctx.q(
+      `SELECT 1 FROM club.stock_transfer st JOIN club.stock_location l ON l.club_id = st.club_id AND l.id = st.from_location_id
+        WHERE st.club_id = $1 AND st.id = $2 AND l.kind = 'storeroom'`,
+      [ctx.clubId, t.id],
+    );
+    if (!(fromStoreroom.length > 0 && (await storeroomMode(ctx)) === 'simple'))
+      fail('SAME_PERSON', "L'expéditeur ne confirme pas sa propre réception");
+  }
   await ctx.require('s61.confirmer_la_disponibilite_fraiche', {
-    assigned: await assignedTo(ctx, t.to_location_id),
+    assigned:
+      (await assignedTo(ctx, t.to_location_id)) || (await holdsLocation(ctx, t.to_location_id)),
     ...(t.night_id ? { nightId: t.night_id } : {}),
   });
   const transit = await ctx.ledger.account('stock_transit', { ref: t.id }, t.product_id);
@@ -208,7 +262,7 @@ export async function stockCount(
   p: Payload<'stock.count'>,
 ): Promise<HandlerResult> {
   await ctx.require('s59.compter_le_magasin', {
-    assigned: await assignedTo(ctx, p.locationId),
+    assigned: (await assignedTo(ctx, p.locationId)) || (await holdsLocation(ctx, p.locationId)),
   });
   const night = await ctx.q<{ id: string }>(
     `SELECT id FROM club.night WHERE club_id = $1 AND status IN ('operating', 'service_ended', 'closed_provisional')
@@ -217,12 +271,25 @@ export async function stockCount(
   );
   const nightId = night[0]?.id ?? null;
   await ctx.c.query(
-    `INSERT INTO club.stock_count (club_id, id, night_id, location_id, kind, counted_by, counted_at, operation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [ctx.clubId, p.countId, nightId, p.locationId, p.kind, ctx.actor, ctx.at, ctx.env.id],
+    `INSERT INTO club.stock_count (club_id, id, night_id, location_id, kind, counted_by, counted_at, operation_id, handover_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      ctx.clubId,
+      p.countId,
+      nightId,
+      p.locationId,
+      p.kind,
+      ctx.actor,
+      ctx.at,
+      ctx.env.id,
+      p.handoverId ?? null,
+    ],
   );
   const variances: { productId: string; qty: number }[] = [];
+  const damaged: { productId: string; qty: number }[] = [];
   for (const l of p.lines) {
+    const dmg = l.damagedQty ?? 0;
+    if (dmg > l.countedQty) fail('VALIDATION', 'Endommagées supérieures au compté');
     const free = await ctx.ledger.account('stock_free', { location: p.locationId }, l.productId);
     const reserved = await ctx.ledger.account(
       'stock_reserved',
@@ -239,10 +306,12 @@ export async function stockCount(
     const r = await ctx.ledger.balance(reserved);
     const expected = f.qty + r.qty;
     await ctx.c.query(
-      `INSERT INTO club.stock_count_line (club_id, count_id, product_id, expected_qty, counted_qty) VALUES ($1, $2, $3, $4, $5)`,
-      [ctx.clubId, p.countId, l.productId, expected, l.countedQty],
+      `INSERT INTO club.stock_count_line (club_id, count_id, product_id, expected_qty, counted_qty, damaged_qty, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [ctx.clubId, p.countId, l.productId, expected, l.countedQty, dmg, l.note ?? null],
     );
     const diff = l.countedQty - expected;
+    if (dmg > 0) damaged.push({ productId: l.productId, qty: dmg });
     if (diff === 0) continue;
     // Le manque se prend sur le disponible (jamais négatif) ; un surplus entre au coût moyen courant.
     const adjust = Math.max(diff, -f.qty);
@@ -285,5 +354,24 @@ export async function stockCount(
     );
     variances.push({ productId: l.productId, qty: diff });
   }
-  return { nightId, result: { variances } };
+  // D74 / S30 : les unités endommagées constatées quittent le disponible vers la quarantaine (registre des dommages).
+  for (const d of damaged) {
+    const free = await ctx.ledger.account('stock_free', { location: p.locationId }, d.productId);
+    const quarantine = await ctx.ledger.account(
+      'stock_quarantine',
+      { location: p.locationId },
+      d.productId,
+    );
+    await ctx.ledger.lock(free, quarantine);
+    const qtyFree = (await ctx.ledger.balance(free)).qty;
+    const q = Math.min(d.qty, qtyFree);
+    if (q <= 0) continue;
+    const m = await ctx.ledger.moveStock(free, quarantine, q);
+    await ctx.ledger.post(
+      'stock_damaged',
+      { nightId, occurredAt: ctx.at, operationId: ctx.env.id, source: ['stock_count', p.countId] },
+      m.entries,
+    );
+  }
+  return { nightId, result: { variances, damaged } };
 }

@@ -312,11 +312,29 @@ export async function nightCloseFinal(
   return { nightId: n.id, result: report };
 }
 
-export async function shiftOpen(ctx: OpContext, p: Payload<'shift.open'>): Promise<HandlerResult> {
+export async function shiftOpen(
+  ctx: OpContext,
+  payload: Payload<'shift.open'>,
+): Promise<HandlerResult> {
+  let p = payload;
   const n = await ctx.night(p.nightId);
   if (n.status !== 'operating') fail('NIGHT_NOT_OPERATING', 'Soirée non ouverte');
   const self = p.holderMemberId === ctx.actor;
-  if (p.previousShiftId) {
+  if (p.kind === 'provisional') {
+    // S32 : caisse provisoire du serveur désigné, sous une mission de vente distincte de l'ouverture.
+    if (!self) fail('VALIDATION', 'Caisse provisoire : ouverte par le serveur désigné lui-même');
+    const m = await ctx.q<{ id: string }>(
+      `SELECT id FROM club.mission WHERE club_id = $1 AND member_id = $2 AND kind = 'provisional_till'
+         AND valid @> $3::timestamptz AND (ended_at IS NULL OR ended_at > $3::timestamptz)
+         AND (night_id IS NULL OR night_id = $4) ORDER BY id DESC LIMIT 1`,
+      [ctx.clubId, ctx.actor, ctx.at, n.id],
+    );
+    await ctx.require('s32.vendre_avant_la_releve', {
+      nightId: n.id,
+      missionCovers: m.length > 0,
+    });
+    p = { ...p, missionId: m[0]?.id ?? '' };
+  } else if (p.previousShiftId) {
     await ctx.require('s12.passer_un_comptoir_a_un_collegue', { nightId: n.id, assigned: true });
   } else {
     await ctx.require('s31.ouvrir_la_soiree', {
@@ -448,12 +466,15 @@ export async function shiftHandover(
     counter_id: string;
     holder_member_id: string;
     closed_at: Date | null;
+    kind: string;
+    mission_id: string | null;
   }>(
-    'SELECT id, night_id, counter_id, holder_member_id, closed_at FROM club.shift WHERE club_id = $1 AND id = $2 FOR UPDATE',
+    'SELECT id, night_id, counter_id, holder_member_id, closed_at, kind, mission_id FROM club.shift WHERE club_id = $1 AND id = $2 FOR UPDATE',
     [ctx.clubId, p.fromShiftId],
     'Poste',
   );
   if (s.closed_at) fail('ALREADY_DONE', 'Poste déjà clos : relève déjà faite');
+  const till = s.kind === 'provisional';
   const n = await ctx.night(s.night_id);
   if (n.status !== 'operating') fail('NIGHT_NOT_OPERATING', 'Soirée non ouverte');
   const own = s.holder_member_id === ctx.actor;
@@ -463,11 +484,14 @@ export async function shiftHandover(
   if (p.kind === 'forced' && !p.reason) fail('VALIDATION', 'Relève forcée : motif obligatoire');
   if (p.incomingMemberId === s.holder_member_id)
     fail('VALIDATION', 'L’entrant doit être un autre gérant');
-  await ctx.require('s12.passer_un_comptoir_a_un_collegue', {
-    nightId: n.id,
-    counterId: s.counter_id,
-    assigned: own,
-  });
+  // S32 : le serveur désigné remet sa caisse provisoire au gérant qui arrive (relève à double comptage) ;
+  // sans lui, la reprise est forcée par un responsable.
+  if (!(till && own))
+    await ctx.require('s12.passer_un_comptoir_a_un_collegue', {
+      nightId: n.id,
+      counterId: s.counter_id,
+      assigned: own,
+    });
   // L'entrant doit pouvoir tenir ce comptoir (droit vérifié à son nom, pas à celui de l'auteur).
   await ctx.require(
     's41.cloturer_son_comptoir',
@@ -481,19 +505,22 @@ export async function shiftHandover(
   if (busy.length) fail('VALIDATION', 'L’entrant tient déjà un autre comptoir ouvert');
   const closed = await countAndClose(ctx, s, p.cashCountId, p.countedCashFg);
   await ctx.c.query(
+    // Poste « regular » (le poste « provisional » est la caisse provisoire du serveur désigné, S32) ;
+    // le type de relève (normale, provisoire, forcée) et son motif sont portés par le poste entrant.
     `INSERT INTO club.shift (club_id, id, night_id, counter_id, holder_member_id, kind, opened_at,
-       previous_shift_id, operation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+       previous_shift_id, operation_id, handover_type, handover_reason)
+     VALUES ($1, $2, $3, $4, $5, 'regular', $6, $7, $8, $9, $10)`,
     [
       ctx.clubId,
       p.toShiftId,
       n.id,
       s.counter_id,
       p.incomingMemberId,
-      p.kind === 'provisional' ? 'provisional' : 'regular',
       ctx.at,
       s.id,
       ctx.env.id,
+      p.kind,
+      p.reason ?? null,
     ],
   );
   let transferId: string | null = null;
@@ -562,6 +589,21 @@ export async function shiftHandover(
       ctx.env.id,
     ],
   );
+  if (till && s.mission_id) {
+    // S32 : la reprise met fin aux droits temporaires de vente, sans licence supplémentaire.
+    await ctx.c.query(
+      `UPDATE club.mission SET ended_at = $3, ended_by = $4, end_reason = $5, end_operation_id = $6
+        WHERE club_id = $1 AND id = $2 AND ended_at IS NULL`,
+      [
+        ctx.clubId,
+        s.mission_id,
+        ctx.at,
+        ctx.actor,
+        'Caisse provisoire reprise par un gérant',
+        ctx.env.id,
+      ],
+    );
+  }
   await ctx.audit('shift.handover', 'shift', s.id, {
     kind: p.kind,
     toShiftId: p.toShiftId,
@@ -577,4 +619,44 @@ export async function shiftHandover(
       transferId,
     },
   };
+}
+
+/**
+ * Clôture : refus motivé d'une saisie hors ligne mise en quarantaine, par qui consolide la soirée. L'opération
+ * reçue reste au journal avec son auteur ; rien n'est supprimé (D21) ; l'élément résolu devient immuable.
+ */
+export async function quarantineResolve(
+  ctx: OpContext,
+  p: Payload<'quarantine.resolve'>,
+): Promise<HandlerResult> {
+  const q =
+    (
+      await ctx.q<{ id: string; status: string; night_id: string | null }>(
+        `SELECT q.id, q.status, o.night_id FROM club.quarantine_item q
+           JOIN club.operation o ON o.club_id = q.club_id AND o.id = q.operation_id
+          WHERE q.club_id = $1 AND q.operation_id = $2 FOR UPDATE OF q`,
+        [ctx.clubId, p.operationId],
+      )
+    )[0] ?? fail('NOT_FOUND', 'Saisie en quarantaine introuvable');
+  if (q.status !== 'open') fail('ALREADY_DONE', 'Saisie déjà traitée');
+  if (q.night_id)
+    await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: q.night_id });
+  else {
+    const role = await ctx.role();
+    if (role !== 'owner' && role !== 'partner' && role !== 'head_manager')
+      fail('RIGHT_DENIED', 'Réservé au gérant principal et au patron');
+  }
+  await ctx.c.query(
+    `UPDATE club.quarantine_item SET status = 'resolved', resolution = $3, resolved_by = $4, resolved_at = $5, note = $6
+      WHERE club_id = $1 AND id = $2`,
+    [ctx.clubId, q.id, p.resolution, ctx.actor, ctx.at, p.note],
+  );
+  await ctx.audit(
+    'quarantine.resolve',
+    'quarantine_item',
+    q.id,
+    { resolution: p.resolution },
+    p.note,
+  );
+  return { nightId: q.night_id, result: { operationId: p.operationId, resolution: p.resolution } };
 }

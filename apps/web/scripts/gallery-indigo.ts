@@ -121,9 +121,9 @@ const finance = (() => {
 </article><article><h3>Rapprochement indépendant (SQL brut, depuis les écritures)</h3>${out}</article></section>`;
 })();
 
-/** Lot 2 : planches 04 à 10 et scénarios métier, joués dans l'application (pnpm demo:lot2d). */
-const scenario = (() => {
-  const json = join(SCEN, 'scenario-lot2d.json');
+/** Lot 2 : planches 04 à 10, D74 et clôture, joués dans l'application (pnpm demo:lot2d, demo:lot2e). */
+const scenarioOf = (file: string, heading: string) => {
+  const json = join(SCEN, file);
   if (!LOT2 || !existsSync(json)) return '';
   const r = JSON.parse(readFileSync(json, 'utf8')) as {
     when: string;
@@ -141,10 +141,16 @@ const scenario = (() => {
         `<figure class="one"><figcaption>${esc(x.title)}</figcaption><img loading="lazy" alt="${esc(x.title)}" src="data:image/png;base64,${readFileSync(join(SCEN, x.file)).toString('base64')}"></figure>`,
     )
     .join('');
-  return `<section class="role" data-role="lot2"><h2>Lot 2 · planches 04 à 10 et scénarios métier</h2>
+  return `<section class="role" data-role="lot2"><h2>${esc(heading)}</h2>
 <article><h3>Vérifications du scénario (${r.ok ? 'réussi' : 'en échec'}, ${esc(r.when.slice(0, 16).replace('T', ' '))} UTC)</h3>${checks}</article>
 <article><h3>Écrans du scénario</h3><div class="grid">${shots}</div></article></section>`;
-})();
+};
+const scenario =
+  scenarioOf('scenario-lot2d.json', 'Lot 2 · planches 04 à 10 et scénarios métier') +
+  scenarioOf(
+    'scenario-lot2e.json',
+    'Lot 2 · D74 relève, caisse provisoire du serveur désigné, planches 06 et 07, clôture de bout en bout',
+  );
 
 const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

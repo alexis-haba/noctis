@@ -85,7 +85,15 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D71 | Configuration par pays versionnée (devise, fuseau, formats monétaires, tarifs, catalogue) ; Guinée seule ouverte | ✅ (préparation) | 2026-12-22 |
 | D72 | Indicateurs d'argent : servi, accepté non remis, en attente et encaissé jamais mélangés ; rapprochement indépendant | ✅ | 2026-12-22 |
 | D73 | Neuf catégories conservées, sous-catégories facultatives et configurables (Martini selon le produit exact) | ✅ | 2026-12-22 |
-| D74 | Relève au comptoir : deux comptages, argent en transit au nom du sortant, saisies tardives gardées à leur auteur | 🟡 (application de S12, à confirmer) | 2026-12-22 |
+| D74 | Relève : double comptage indépendant révélé après les deux validations, trois écarts, examen (contestation, recomptage, arbitrage), stock transmis, approvisionnement simple ou à double contrôle | ✅ (avec ajustements) | 2026-12-23 |
+| D75 | Écart non arbitré : ne bloque pas la clôture définitive, reste visible et arbitrable | 🟡 à confirmer | 2026-12-23 |
+| D76 | Quarantaine : seul le refus motivé et nommé est ouvert ; l'application après coup reste à décider | 🟡 à confirmer | 2026-12-23 |
+| D77 | Argent arrivé après comptage sans caisse ouverte pour le recevoir : ne bloque pas aujourd'hui la définitive | 🟡 à décider | 2026-12-23 |
+| D78 | Caisse provisoire (S32) : gestes couverts par la mission de vente | 🟡 à confirmer | 2026-12-23 |
+| D79 | Relève à l'aveugle : montant du sortant masqué pour tous, supervision comprise, jusqu'au recomptage | 🟡 à confirmer | 2026-12-23 |
+| D80 | Ligne arrivée après la fermeture de la caisse de son comptoir : refus motivé par qui consolide la soirée | 🟡 à confirmer | 2026-12-23 |
+| D81 | Tenir la caisse d'un comptoir vaut affectation à ses emplacements, le temps du poste | 🟡 à confirmer | 2026-12-23 |
+| D82 | Écran de clôture : une seule soirée à la fois (la plus récente non verrouillée, ou verrouillée avec quarantaine) | 🟡 à décider | 2026-12-23 |
 
 ---
 
@@ -752,7 +760,7 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - Usage : recherche (bibliothèque, catalogue, vente directe), filtres (bibliothèque, réglages) et rapports (ventes servies par catégorie puis sous-catégorie, en supervision).
 - La prise de commande garde les seules catégories principales et rien n'y est chargé en plus : la commande reste aussi rapide.
 
-### D74 · Relève au comptoir (S12, planche 09) 🟡
+### D74 · Relève au comptoir (S12, planche 09) ✅ (validée avec ajustements le 23/12/2026)
 *Application de S12, des invariants 12 et 13 et de D6 ; même règle que la remise d'argent.*
 - **Qui fait la relève** : le titulaire, ou un gérant principal ou un patron s'il fait une relève forcée. La relève forcée exige un **motif** et reste journalisée. L'entrant est un gérant ou un gérant principal qui ne tient pas déjà un comptoir.
 - **Premier comptage** : le sortant compte sa caisse à l'aveugle. Un écart est à son nom.
@@ -761,3 +769,35 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
 - **Saisie tardive** : une saisie faite hors ligne par le sortant avant la relève, et reçue après, est appliquée à son heure réelle et en son nom. Son argent reste dans l'**ancien tiroir**, jamais dans la caisse de l'entrant. La clôture le signale (« arrivés après comptage · à remettre »).
 - **Ce qui ne change pas** : une relève ne change ni les prix figés ni le vendeur, et n'efface ni dette ni écart.
 - **Factures d'un serveur sortant** (S13) : un gérant les confie à un collègue, facture par facture, avec un motif. Le reste dû suit la facture. L'argent déjà encaissé reste chez le serveur qui l'a reçu, et les statistiques gardent le vendeur réel.
+
+- **Ajustements validés (23/12/2026)** :
+  - **Double comptage indépendant** : sortant et entrant comptent chacun sans voir l'attendu ni le comptage de l'autre ; les résultats s'affichent après les deux validations. Trois écarts distincts : **initial** (sortant − attendu), **entre les deux comptages** (entrant − sortant), **global** (entrant − attendu). La caisse de l'entrant démarre au montant **réellement reçu et confirmé**. Aucune dette personnelle automatique.
+  - **Examen d'un écart** (`variance.review`) : **contestation** (personne concernée ou gérant), **recomptage** journalisé par le titulaire de la caisse qui a reçu (la différence est inscrite au registre, rien n'est effacé), **arbitrage** nommé par le gérant principal ou le patron, jamais sur son propre écart (décision : erreur de comptage, perte acceptée, suivi avec la personne).
+  - **Stock transmis** : contrôle facultatif dans la relève (compté à l'aveugle, réservées comprises ; endommagé mis à part en quarantaine de stock ; justification). Écarts positifs ou négatifs « à examiner » ; mouvements antérieurs à leurs auteurs réels.
+  - **Approvisionnement** réglé par le patron, par établissement (`club.storeroom_mode`) : **double contrôle** par défaut (celui qui sort et celui qui réceptionne sont deux personnes) ou **simple** (le gérant affecté prend lui-même au magasin et confirme). Chaque mouvement est journalisé ; une même sortie n'est jamais appliquée deux fois.
+  - **Clôture** : chaque anomalie affichée mène à son action de résolution.
+- **Exemple chiffré (test `lot2-d74`)** : attendu 60 000, sortant 55 000, entrant 52 000 → écart initial −5 000, entre comptages −3 000, global −8 000 ; caisse de l'entrant 52 000 ; recomptage à 54 000 → +2 000 inscrit, caisse 54 000 ; arbitrage « erreur de comptage » par le gérant principal ; dette du personnel 0.
+
+### D75 · Écart non arbitré et clôture définitive 🟡
+Constat : la clôture définitive se bloque sur les postes ouverts, l'argent et le stock en transit, les paiements à confirmer, les lignes ouvertes et la quarantaine (D28). Un écart non arbitré **ne la bloque pas** : il reste visible, au nom de son titulaire, et reste arbitrable après le verrouillage. **Recommandation** : garder ce comportement (l'arbitrage peut demander un entretien le lendemain).
+
+### D76 · Traitement de la quarantaine 🟡
+Constat : une saisie reçue hors période reste au journal ; le gérant principal la **refuse avec motif** depuis la clôture (`quarantine.resolve`), y compris après la définitive. « Appliquer » ou « appliquer à titre d'exception » rouvrirait une soirée verrouillée. **Recommandation** : l'application après coup se fera par une écriture de correction sur la soirée suivante (Lot 3), jamais en rouvrant la soirée verrouillée.
+
+### D77 · Argent arrivé après comptage sans caisse ouverte 🟡
+Constat : l'argent reçu dans un tiroir déjà compté reste au nom de son ancien titulaire, qui le remet à une caisse ouverte (`fromShiftId`). Si toutes les caisses sont closes, rien ne bloque aujourd'hui la définitive. **Recommandation** : bloquer la définitive tant que cet argent n'est ni remis ni déposé au coffre (dépôt prévu au Lot 3).
+
+### D78 · Gestes couverts par la caisse provisoire (S32) 🟡
+Avec sa mission de vente, le serveur désigné, à sa caisse provisoire : accepte et remet, vend directement, encaisse et confirme les dépôts, compte et clôture sa caisse, compte le stock qu'il transmet à la relève. Le gérant qui reprend recompte à l'aveugle ; la mission prend fin à la reprise. **À confirmer.**
+
+### D79 · Supervision pendant une relève à l'aveugle 🟡
+Le montant du sortant est masqué pour tous (gérant principal et patron compris) jusqu'au recomptage de l'entrant, pour qu'aucun montant ne circule vers lui. **Recommandation** : garder.
+
+### D80 · Ligne arrivée après la fermeture de la caisse de son comptoir 🟡
+Plus personne ne tient le comptoir : le gérant principal (qui consolide) la **refuse avec motif**, sans mouvement de stock ; l'accepter reste impossible. **À confirmer.**
+
+### D81 · Tenir une caisse vaut affectation au stock du comptoir 🟡
+Pendant son poste, le titulaire d'une caisse compte et réceptionne le stock des emplacements de ce comptoir, même sans affectation explicite (cas de l'entrant d'une relève). **À confirmer**, notamment si le patron retire une affectation en cours de poste.
+
+### D82 · Soirées multiples à clôturer 🟡
+L'écran de clôture présente la soirée la plus récente non verrouillée (ou verrouillée avec une quarantaine ouverte). Une soirée plus ancienne restée non clôturée n'y est plus visible dès qu'une nouvelle est ouverte. **À décider** : liste des soirées à clôturer (proposé au Lot 3 avec les rapports).

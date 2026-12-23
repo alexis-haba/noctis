@@ -44,7 +44,7 @@ type NavGroup = { title: string; items: NavEntry[] };
  * Navigation selon le rôle (D47), groupée comme la planche Nuit Indigo 01 (Exploitation, Équipe, Autres) ;
  * seules les fonctions existantes y figurent. Téléphone : quatre entrées au pouce (planche 02).
  */
-function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } {
+function navFor(role: string | null, till = false): { groups: NavGroup[]; phone: NavEntry[] } {
   const home: NavEntry = { href: '#/accueil', label: 'Accueil', icon: 'home' };
   const board: NavEntry = { href: '#/accueil', label: 'Tableau de bord', icon: 'home' };
   const orders: NavEntry = { href: '#/commandes', label: 'Commandes', icon: 'cart' };
@@ -70,6 +70,16 @@ function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } 
   });
   switch (role) {
     case 'waiter':
+      // S32 : le serveur désigné qui tient une caisse provisoire travaille aussi au comptoir.
+      if (till)
+        return {
+          groups: [
+            { title: 'Service', items: [home, orders, counter, money, floor] },
+            { title: 'Caisse provisoire', items: [stock, handover] },
+            others(),
+          ],
+          phone: [home, counterShort, orders, money, account],
+        };
       return {
         groups: [{ title: 'Service', items: [home, orders, money, floor] }, others()],
         phone: [home, orders, money, account],
@@ -78,7 +88,8 @@ function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } 
       return {
         groups: [
           { title: 'Exploitation', items: [board, counter, stock, floor] },
-          { title: 'Équipe', items: [handover, accords] },
+          { title: 'Fin de service', items: [handover, closing] },
+          { title: 'Équipe', items: [accords] },
           others([settings]),
         ],
         phone: [home, counterShort, floorShort, accords, account],
@@ -97,7 +108,7 @@ function navFor(role: string | null): { groups: NavGroup[]; phone: NavEntry[] } 
     case 'partner':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, synth, floor] },
+          { title: 'Exploitation', items: [board, synth, floor, closing] },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
         ],
@@ -143,7 +154,7 @@ export function AppShell({
       : e.href === '#/accords' && deciding
         ? { ...e, count: deciding }
         : e;
-  const plan = navFor(s.platform ? null : role);
+  const plan = navFor(s.platform ? null : role, svc.snap?.caps.counter === true);
   const platform: NavEntry[] = [
     { href: '#/plateforme', label: 'Établissements', icon: 'building' },
     { href: '#/plateforme/catalogue', label: 'Catalogue', icon: 'bottle' },

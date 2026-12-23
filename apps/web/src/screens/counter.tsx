@@ -52,7 +52,7 @@ export function CounterScreen() {
       rush
       heroPhone={false}
       hero={
-        rush ? undefined : (
+        rush || svc.snap?.night?.status !== 'operating' ? undefined : (
           <Button size="lg" icon="plus" onClick={() => go('/comptoir/vente')}>
             Vente directe
           </Button>
@@ -182,11 +182,13 @@ function Counter() {
             <RushToggle memberId={snap.me.memberId} />
           </span>
           {/* Vente directe toujours à un geste : bandeau sur grand écran, ici sur téléphone et en Rush. */}
-          <span className={rush ? undefined : 'nx-show-phone'}>
-            <Button size="md" icon="plus" onClick={() => go('/comptoir/vente')}>
-              Vente directe
-            </Button>
-          </span>
+          {snap.night.status === 'operating' && (
+            <span className={rush ? undefined : 'nx-show-phone'}>
+              <Button size="md" icon="plus" onClick={() => go('/comptoir/vente')}>
+                Vente directe
+              </Button>
+            </span>
+          )}
         </span>
       </div>
       {!rush && (
@@ -314,7 +316,9 @@ function Counter() {
                       </span>
                       <span className="nx-orow__end">
                         <StatePill tone="new">À compter</StatePill>
-                        <span className="nx-orow__amount">{fgText(t.amountDeclaredFg)}</span>
+                        <span className="nx-orow__amount">
+                          {t.blind ? 'À compter' : fgText(t.amountDeclaredFg)}
+                        </span>
                       </span>
                     </button>
                   ))}
@@ -671,10 +675,13 @@ function OrderDetail({ order }: { order: ServiceOrder }) {
 function TransferDetail({ t }: { t: TransferView }) {
   const svc = useService();
   const toast = useToast();
-  const [counted, setCounted] = useState(t.amountDeclaredFg);
+  // D74 : relève à l'aveugle, l'entrant compte sans voir le comptage du sortant ; révélé après les deux.
+  const blind = t.blind === true;
+  const [counted, setCounted] = useState(blind ? 0 : t.amountDeclaredFg);
+  const [entered, setEntered] = useState(!blind);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const variance = counted - t.amountDeclaredFg;
+  const variance = blind ? 0 : counted - t.amountDeclaredFg;
   async function confirm() {
     setBusy(true);
     try {
@@ -685,9 +692,11 @@ function TransferDetail({ t }: { t: TransferView }) {
       });
       toast(
         variance === 0 ? 'pending' : 'error',
-        variance === 0
-          ? 'Réception envoyée'
-          : `Écart de ${fgText(variance)} : remise mise à examiner`,
+        blind
+          ? 'Comptage envoyé · les deux comptages s’affichent dans le journal de relève'
+          : variance === 0
+            ? 'Réception envoyée'
+            : `Écart de ${fgText(variance)} : remise mise à examiner`,
       );
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Saisie impossible');
@@ -707,13 +716,19 @@ function TransferDetail({ t }: { t: TransferView }) {
           <dt>Déclarée à</dt>
           <dd>{timeText(t.declaredAt)}</dd>
           <dt>Montant déclaré</dt>
-          <dd className="nx-num">{fgText(t.amountDeclaredFg)}</dd>
+          <dd className="nx-num">
+            {blind ? 'Masqué jusqu’à votre comptage' : fgText(t.amountDeclaredFg)}
+          </dd>
         </dl>
         <TextField
           label="Montant compté (FG)"
           inputMode="numeric"
-          value={amountText(counted)}
-          onValue={(v) => setCounted(digits(v))}
+          value={entered ? amountText(counted) || '0' : ''}
+          onValue={(v) => {
+            setEntered(v.trim() !== '');
+            setCounted(digits(v));
+          }}
+          {...(blind ? { hint: 'Comptez les espèces reçues : aucun montant n’est proposé.' } : {})}
         />
         {variance !== 0 && (
           <Banner tone="pending" title={`Écart : ${fgText(variance)} · à examiner`} icon="alert">
@@ -730,16 +745,25 @@ function TransferDetail({ t }: { t: TransferView }) {
           placeholder="Ex. : billet de 10 000 manquant"
         />
         <div className="nx-actions">
+          {!blind && (
+            <Button
+              variant="secondary"
+              icon="refresh"
+              disabled={busy || counted === t.amountDeclaredFg}
+              onClick={() => setCounted(t.amountDeclaredFg)}
+            >
+              Recompter
+            </Button>
+          )}
           <Button
-            variant="secondary"
-            icon="refresh"
-            disabled={busy || counted === t.amountDeclaredFg}
-            onClick={() => setCounted(t.amountDeclaredFg)}
+            block
+            size="lg"
+            icon="checkCircle"
+            busy={busy}
+            disabled={!entered}
+            onClick={() => void confirm()}
           >
-            Recompter
-          </Button>
-          <Button block size="lg" icon="checkCircle" busy={busy} onClick={() => void confirm()}>
-            Confirmer {fgText(counted)}
+            Confirmer {entered ? fgText(counted) : ''}
           </Button>
         </div>
       </div>
@@ -790,7 +814,10 @@ function WatchList({
             <Icon name="coins" />
             <span>
               <strong>
-                Remise d’argent · <span className="nx-amber">{fgText(t.amountDeclaredFg)}</span>
+                Remise d’argent ·{' '}
+                <span className="nx-amber">
+                  {t.blind ? 'à l’aveugle' : fgText(t.amountDeclaredFg)}
+                </span>
               </strong>
               <span className="nx-subtle">{plainName(t.declaredByName)} · à compter</span>
             </span>

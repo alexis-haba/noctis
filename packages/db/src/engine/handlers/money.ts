@@ -242,9 +242,26 @@ export async function moneyTransferDeclare(
   let from: string;
   let to: string;
   if (p.kind === 'cash_handover') {
-    await ctx.require('s41.rendre_ses_comptes', { nightId: n.id, ownRecord: true });
     if (!p.toShiftId) fail('VALIDATION', 'Poste destinataire requis');
-    from = await ctx.ledger.account('waiter_cash', { member: ctx.actor, night: n.id });
+    if (!p.fromShiftId)
+      await ctx.require('s41.rendre_ses_comptes', { nightId: n.id, ownRecord: true });
+    if (p.fromShiftId) {
+      // D74 : argent arrivé dans un tiroir déjà compté (saisie tardive) : son ancien titulaire le remet.
+      const old = await ctx.one<{ holder_member_id: string; closed: boolean }>(
+        'SELECT holder_member_id, closed_at IS NOT NULL AS closed FROM club.shift WHERE club_id = $1 AND id = $2',
+        [ctx.clubId, p.fromShiftId],
+        'Poste',
+      );
+      await ctx.require('s23.confirmer_la_sortie_de_son_tiroir', {
+        nightId: n.id,
+        assigned: old.holder_member_id === ctx.actor,
+      });
+      if (old.holder_member_id !== ctx.actor)
+        fail('RIGHT_DENIED', 'Seul l’ancien titulaire remet l’argent de son tiroir');
+      if (!old.closed) fail('VALIDATION', 'Tiroir encore ouvert : il se compte à la clôture');
+      if (p.fromShiftId === p.toShiftId) fail('VALIDATION', 'Poste destinataire identique');
+      from = await ctx.ledger.account('drawer', { shift: p.fromShiftId });
+    } else from = await ctx.ledger.account('waiter_cash', { member: ctx.actor, night: n.id });
     to = await ctx.ledger.account('drawer', { shift: p.toShiftId });
   } else {
     if (!p.fromShiftId || !p.toMoneyAccountId) fail('VALIDATION', 'Poste et coffre requis');
@@ -536,4 +553,132 @@ export async function expenseRecord(
     ],
   );
   return { nightId: p.nightId ?? null, result: { amountFg: p.amountFg } };
+}
+
+/**
+ * D74 : examen d'un écart de caisse ou de stock. Contestation (personne concernée), recomptage journalisé
+ * d'une caisse reçue (titulaire du poste qui l'a reçue, tant qu'il est ouvert) et arbitrage nommé (gérant
+ * principal ou patron, jamais sur son propre écart). Aucun geste ne crée de dette ni de retenue (D8).
+ */
+export async function varianceReview(
+  ctx: OpContext,
+  p: Payload<'variance.review'>,
+): Promise<HandlerResult> {
+  const table = p.kind === 'cash' ? 'club.cash_variance' : 'club.stock_variance';
+  const v = await ctx.one<{
+    id: string;
+    night_id: string | null;
+    status: string;
+    source: string;
+    source_id: string;
+    responsible: string | null;
+  }>(
+    `SELECT id, night_id, status, source, source_id, ${p.kind === 'cash' ? 'responsible_member_id' : 'NULL::uuid'} AS responsible
+       FROM ${table} WHERE club_id = $1 AND id = $2 FOR UPDATE`,
+    [ctx.clubId, p.varianceId],
+    'Écart',
+  );
+  if (v.status === 'explained') fail('ALREADY_DONE', 'Écart déjà arbitré');
+  const role = await ctx.role();
+  const transfer =
+    p.kind === 'cash' && v.source === 'transfer'
+      ? await ctx.one<{
+          declared_by: string;
+          received_by: string | null;
+          to_account_id: string;
+          amount_received_fg: number | null;
+        }>(
+          'SELECT declared_by, received_by, to_account_id, amount_received_fg FROM club.money_transfer WHERE club_id = $1 AND id = $2',
+          [ctx.clubId, v.source_id],
+          'Remise',
+        )
+      : null;
+  let recount: { fg: number; delta: number; tx: string } | null = null;
+  if (p.action === 'contest') {
+    const involved = [v.responsible, transfer?.declared_by, transfer?.received_by];
+    if (!involved.includes(ctx.actor) && role !== 'head_manager' && role !== 'manager')
+      fail('RIGHT_DENIED', 'Seule une personne concernée conteste un écart');
+  } else if (p.action === 'recount') {
+    const tr =
+      transfer ?? fail('VALIDATION', 'Recomptage : seulement une caisse reçue (remise ou relève)');
+    const recountFg = p.recountFg ?? fail('VALIDATION', 'Recomptage : nouveau montant requis');
+    const to = await ctx.one<{ shift_id: string }>(
+      'SELECT shift_id FROM club.ledger_account WHERE club_id = $1 AND id = $2',
+      [ctx.clubId, tr.to_account_id],
+      'Caisse',
+    );
+    const sh = await ctx.one<{ holder_member_id: string; closed: boolean }>(
+      'SELECT holder_member_id, closed_at IS NOT NULL AS closed FROM club.shift WHERE club_id = $1 AND id = $2',
+      [ctx.clubId, to.shift_id],
+      'Poste',
+    );
+    if (sh.holder_member_id !== ctx.actor)
+      fail('RIGHT_DENIED', 'Le recomptage revient au titulaire de la caisse qui a reçu');
+    if (sh.closed) fail('PERIOD_CLOSED', 'Caisse déjà clôturée : arbitrage seulement');
+    // Base : dernier montant constaté (réception, puis recomptages successifs).
+    const last = await ctx.q<{ fg: number }>(
+      `SELECT recount_fg AS fg FROM club.variance_review WHERE club_id = $1 AND variance_kind = 'cash'
+         AND variance_id = $2 AND action = 'recount' ORDER BY reviewed_at DESC, id DESC LIMIT 1`,
+      [ctx.clubId, v.id],
+    );
+    const base = last[0]?.fg ?? tr.amount_received_fg ?? 0;
+    const delta = recountFg - base;
+    const varianceAcct = await ctx.ledger.account('cash_variance', { night: v.night_id ?? '' });
+    await ctx.ledger.lock(tr.to_account_id, varianceAcct);
+    if (delta < 0) {
+      const b = await ctx.ledger.balance(tr.to_account_id);
+      if (b.qty < -delta) fail('FUNDS_INSUFFICIENT', 'Caisse insuffisante pour ce recomptage');
+    }
+    const tx = await ctx.ledger.post(
+      'variance_recount',
+      {
+        nightId: v.night_id,
+        occurredAt: ctx.at,
+        operationId: ctx.env.id,
+        source: ['variance_review', p.reviewId],
+      },
+      [
+        { account: tr.to_account_id, amount: delta },
+        { account: varianceAcct, amount: -delta },
+      ],
+    );
+    recount = { fg: recountFg, delta, tx };
+  } else {
+    if (!p.decision) fail('VALIDATION', 'Arbitrage : décision obligatoire');
+    if (role !== 'owner' && role !== 'partner')
+      await ctx.require('s41.consolider_et_verrouiller_la_soiree', {
+        ...(v.night_id ? { nightId: v.night_id } : {}),
+      });
+    if (v.responsible === ctx.actor || transfer?.declared_by === ctx.actor)
+      fail('SAME_PERSON', 'On n’arbitre pas son propre écart');
+    await ctx.c.query(
+      `UPDATE ${table} SET status = 'explained', explanation = $3, reviewed_by = $4, reviewed_at = $5
+        WHERE club_id = $1 AND id = $2`,
+      [ctx.clubId, v.id, `${p.decision} : ${p.note}`, ctx.actor, ctx.at],
+    );
+  }
+  await ctx.c.query(
+    `INSERT INTO club.variance_review (club_id, id, variance_kind, variance_id, action, note, recount_fg, delta_fg,
+       decision, ledger_tx_id, reviewed_by, reviewed_at, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+    [
+      ctx.clubId,
+      p.reviewId,
+      p.kind,
+      v.id,
+      p.action,
+      p.note,
+      recount?.fg ?? null,
+      recount?.delta ?? null,
+      p.action === 'arbitrate' ? (p.decision ?? null) : null,
+      recount?.tx ?? null,
+      ctx.actor,
+      ctx.at,
+      ctx.env.id,
+    ],
+  );
+  return {
+    nightId: v.night_id,
+    result: { action: p.action, ...(recount ? { deltaFg: recount.delta } : {}) },
+  };
 }

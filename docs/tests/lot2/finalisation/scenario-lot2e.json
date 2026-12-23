@@ -1,0 +1,102 @@
+{
+  "when": "2026-12-23T09:12:57.836Z",
+  "ok": true,
+  "steps": [
+    "✔ S32 · Soirée ouverte depuis l’interface par le serveur désigné",
+    "✔ S32 · Caisse provisoire ouverte (mission distincte de vente)",
+    "✔ S32 · Vente directe à la caisse provisoire : 40000 FG au tiroir",
+    "✔ D74 · Étape « Stock transmis » proposée dans la relève",
+    "✔ Téléphone · bouton « Confirmer la relève » visible au-dessus de la barre fixe (bas 719 ≤ 762)",
+    "✔ D74 · Relève enregistrée ; caisse provisoire close, mission terminée",
+    "✔ D74 · Stock compté à la relève et rattaché (1 lignes, 1 endommagée mise à part)",
+    "✔ D74 · Entrant : montant du sortant masqué, aucun montant proposé",
+    "✔ D74 · Caisse de l’entrant ouverte au montant réellement reçu et confirmé",
+    "✔ D74 · Trois écarts révélés après les deux validations (« Attendu 40 000 FG Comptage sortant 39 000 FG Comptage entrant 37 000 FG Écart initial (sortant − attendu) -1 000 FG Entre les deux comptages -2 000 FG Écart global (entrant − attendu) -3 000 FG »)",
+    "✔ Remise partielle · après 1 remise sur 3, le reste affiché passe à 2 réservées",
+    "✔ T7 · Même total à l’accueil et dans « Commandes » (75000 FG, part en attente précisée)",
+    "✔ 07 · 1 unité libérée, 1 encore réservée, aucun remboursement",
+    "✔ 06 · Écart de −5 000 FG au nom du serveur, à examiner ; la facture reste réglée",
+    "✔ Clôture 1 · Fin du service ; saisie hors ligne postérieure reçue → quarantaine",
+    "✔ Clôture 1 · Saisie hors ligne antérieure reçue après → rattachée à la soirée",
+    "✔ Clôture 2 · Caisse close ; saisie hors ligne antérieure reçue → ligne sans comptoir ouvert",
+    "✔ Clôture 3 · Clôture provisoire ; saisie hors ligne reçue ensuite → quarantaine",
+    "✔ Clôture · Chaque contrôle en défaut porte son action (« 1 ligne encore en attente ou à remettre Décider Remises d’argent comptées Paiements confirmés Aucun stock en transit Toutes les caisses comptées 4 écarts à examiner (-7 000 FG) Examiner Aucune saisie tardive après compta »)",
+    "✔ Clôture · L’argent compté qui reste au tiroir clos n’est pas signalé comme tardif",
+    "✔ Clôture 4 · 6 écart(s) arbitré(s) par l’associé, motifs journalisés",
+    "✔ Clôture 4 · Pendant la résolution, saisie hors ligne antérieure → rattachée (à décider)",
+    "✔ Clôture 5 · Soirée verrouillée, rapport définitif figé",
+    "✔ Clôture 5 · Saisie hors ligne reçue après la définitive → quarantaine (jamais perdue)",
+    "✔ Clôture 5 · Quarantaine traitée depuis l’écran, opération conservée au journal",
+    "✔ Aucune erreur JavaScript (0) "
+  ],
+  "shots": [
+    {
+      "file": "S32-01-caisse-provisoire.png",
+      "title": "S32 · Le serveur désigné ouvre sa caisse provisoire"
+    },
+    {
+      "file": "S32-02-comptoir-serveur.png",
+      "title": "S32 · Comptoir tenu par le serveur désigné"
+    },
+    {
+      "file": "D74-01-releve-aveugle-stock.png",
+      "title": "D74 · Relève : comptage à l’aveugle et stock transmis"
+    },
+    {
+      "file": "D74-01b-bas-de-page-telephone.png",
+      "title": "Téléphone : bas de page, barre fixe et bouton d’action"
+    },
+    {
+      "file": "D74-02-entrant-compte-a-l-aveugle.png",
+      "title": "D74 · L’entrant compte à l’aveugle"
+    },
+    {
+      "file": "D74-03-trois-ecarts.png",
+      "title": "D74 · Journal : écart initial, entre comptages, global"
+    },
+    {
+      "file": "R-01-reste-apres-remise-partielle.png",
+      "title": "Remise partielle : reste mis à jour (2 sur 3)"
+    },
+    {
+      "file": "T7-01-accueil.png",
+      "title": "Facture : total à l’accueil (servi + en attente)"
+    },
+    {
+      "file": "T7-02-commandes.png",
+      "title": "Facture : même total dans « Commandes »"
+    },
+    {
+      "file": "P07-01-demandes-annulation.png",
+      "title": "Planche 07 · Demandes d’annulation"
+    },
+    {
+      "file": "P07-02-valider-annulation.png",
+      "title": "Planche 07 · Conséquences avant validation"
+    },
+    {
+      "file": "P06-01-remise-argent-ecart.png",
+      "title": "Planche 06 · Remise d’argent : écart à examiner, client à jour"
+    },
+    {
+      "file": "C-01-anomalies-actions.png",
+      "title": "Clôture provisoire : anomalies et leurs actions"
+    },
+    {
+      "file": "C-02-arbitrage.png",
+      "title": "Arbitrage nommé d’un écart (aucune dette automatique)"
+    },
+    {
+      "file": "C-03-refus-motive.png",
+      "title": "Saisie tardive : refus motivé et nommé"
+    },
+    {
+      "file": "C-04-cloture-definitive.png",
+      "title": "Clôture définitive : plus aucun blocage"
+    },
+    {
+      "file": "C-05-quarantaine-apres-definitive.png",
+      "title": "Après la définitive : la saisie reste visible et traitable"
+    }
+  ]
+}

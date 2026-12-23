@@ -111,7 +111,7 @@ function OrderFlow() {
     else reset(routeKey);
   }, [routeKey]);
 
-  if (!snap.night) return <NoNight />;
+  if (!snap.night || !snap.caps.takeOrders) return <NoNight />;
   const night = snap.night;
   const me = snap.me.memberId;
   // Plusieurs caisses ouvertes : le serveur choisit le comptoir (dernier choix retenu sur ce téléphone).
@@ -649,7 +649,14 @@ function MyTabs() {
                   ) : (
                     <StatePill tone="muted">Vide</StatePill>
                   )}
-                  <span className="nx-orow__amount">{fgText(t.billedFg + t.pendingFg)}</span>
+                  <span className="nx-orow__amount">
+                    {fgText(t.billedFg + t.pendingFg)}
+                    {t.pendingFg > 0 && (
+                      <small className="nx-subtle" style={{ display: 'block' }}>
+                        dont {fgText(t.pendingFg)} en attente
+                      </small>
+                    )}
+                  </span>
                 </span>
               </button>
             );

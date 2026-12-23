@@ -1,0 +1,76 @@
+# Lot 2 — matrice des critères (état au 23/12/2026)
+
+Statuts :
+- **Terminé** : règle serveur testée, et parcours joué dans l'interface.
+- **Partiel** : règle testée mais parcours incomplet, ou l'inverse.
+- **Manquant** : non réalisé.
+- **Reporté** : hors du Lot 2 selon la feuille de route ou le registre.
+
+Un critère n'est jamais compté comme terminé sur la seule foi de l'API.
+
+Abréviations des preuves :
+- `db:` → `packages/db/test/…`
+- `api:` → `apps/api/test/…`
+- `dom:` → `packages/domain/src/…`
+- Scénarios (dans l'interface réelle, captures dans `docs/tests/lot2/finalisation/`) :
+  - `lot2d` → `pnpm demo:lot2d`
+  - `lot2e` → `pnpm demo:lot2e`
+
+## Critères de la feuille de route
+
+| # | Critère | Statut | Preuves (tests · parcours) |
+|---|---|---|---|
+| 1 | Contrôle n° 2 (S19) : le gérant principal annule une ligne qu'il a lui-même acceptée | Terminé | `dom:permissions/controls.test.ts` (n° 2) · `db:lot2-cancel` (gérant d'origine, successeur) · lot2e P07 (demande puis validation dans l'interface) |
+| 2 | Contrôle n° 5 (S32) : caisse provisoire du serveur désigné sous mission de vente | Terminé | `db:lot2-s32` (refus sans mission, ventes, reprise, fin de mission, comptage du stock transmis) · lot2e S32-01/02, D74-01 à 03 (ouverture de la soirée, ouverture de la caisse, reprise par le gérant) |
+| 3 | Contrôle n° 8 (S66) : ajout à la facture d'un collègue avec son accord | Terminé | `db:lot1-shared` (D50 : silence, accord, refus) · `dom:controls.test.ts` n° 7 et 8 · scénario lot1c |
+| 4 | T02 : VIP 03, deux comptoirs, ajout refusé → facture séparée, annulation par le mauvais gérant refusée puis acceptée | Partiel | Chaque élément est testé séparément (`db:lot1-shared` refus et facture distincte ; `db:lot1-shared` D6 ; `db:lot2-cancel` gérant d'origine). Il n'existe pas encore de test unique qui enchaîne toute la recette T02. |
+| 5 | Annulation par le gérant principal seulement s'il a accepté la ligne ou remplace officiellement | Terminé | `db:lot2-cancel` (« après la fin de son poste, son successeur valide ; un autre gérant, non ») · `db:rights` (D32) |
+| 6 | Un remplacement expiré ne laisse aucun droit | Terminé | `db:rights` « une mission expirée ne laisse aucun droit résiduel » |
+| 7 | S18 : déplacer un groupe de VIP 05 sans toucher l'autre | Terminé | `db:lot2-transfer` S18 · lot2d (table VIP à plusieurs groupes, changement de table) |
+| 8 | S34 : hausse à minuit sans effet sur une ligne de 23 h 55 | Terminé | `db:lot2-transfer` (prix figés) · `db:lot1-config` (S34) · `db:rights` (prix programmé : Pro seulement) |
+| 9 | S64 : 10 bouteilles du Super VIP à 30 000 FG retirées au Plein air → 300 000 FG, stock du Plein air | Partiel | Tarif par espace en vigueur (`service.ts`, tarif VIP > espace > général) ; sortie au comptoir de la commande. Il manque le test chiffré de la recette S64. |
+| 10 | S65 : 100 / 24 réservées / 12 remises → 88 physiques, 12 réservées, 76 libres | Terminé | `dom:stock.test.ts` · `db:lot2-counter` (remise progressive) · lot2d P04 (tableau du frigo) · lot2e R-01 (reste mis à jour après une remise partielle : 2 sur 3) |
+| 11 | S66 : sans réponse, aucun ajout ; **hors ligne, le gérant consigne l'accord des deux serveurs** | Partiel | En ligne : terminé (`db:lot1-shared`). La consignation hors ligne par le gérant et le retrait d'un accord sont **manquants** (D50 les laisse au Lot 2). |
+| 12 | S12 : qui tenait le comptoir avant et après, avec les deux comptages | Terminé | `db:lot2-handover` (normale, forcée, saisie tardive) · `db:lot2-d74` · `api:service.test` (lecture à l'aveugle) · lot2d P09, lot2e D74-01 à 03 |
+| 13 | S13 : facture de 300 000 FG payée 100 000 reprise avec 200 000 à percevoir, vendeur conservé | Terminé | `db:lot2-transfer` S13 · lot2d S13-01 |
+| 14 | S32 : ventes attribuées à leur auteur ; la reprise met fin à la mission sans licence | Terminé | `db:lot2-s32` · lot2e |
+| 15 | D6 (Standard) : règlement par comptoir, dépôt de chaque part confirmé par son comptoir | Terminé | `db:lot1-shared` D6 · lot2d P05 |
+
+## Points demandés le 23/12/2026
+
+| Point | Statut | Preuves |
+|---|---|---|
+| D74 · double comptage indépendant, révélé après les deux validations, trois écarts | Terminé | `db:lot2-d74` (60 000 / 55 000 / 52 000 → −5 000 / −3 000 / −8 000) · `api:service.test` (aucun montant visible avant le recomptage, pour l'entrant, le gérant principal et le patron) · lot2e D74-02, D74-03 |
+| Caisse de l'entrant au montant reçu, sans dette automatique | Terminé | `db:lot2-d74` (caisse à 52 000, dette du personnel à 0) · lot2e |
+| Contestation, recomptage journalisé, arbitrage | Terminé | `db:lot2-d74` (droits, refus de s'arbitrer soi-même, ALREADY_DONE) · `db:lot2-closing` · lot2e C-02 (arbitrage par l'associé) |
+| Stock transmis : physique, réservé, libre, endommagé, justification | Terminé | `db:lot2-d74` (endommagé mis en quarantaine de stock, écart à examiner, auteur conservé) · lot2e D74-01 (étape « Stock transmis »). Les bouteilles ouvertes viendront avec leur module. |
+| Approvisionnement simple ou à double contrôle, réglé par le patron | Terminé | `db:lot2-d74` (double contrôle par défaut, refus au gérant principal, mode simple, rejeu sans double sortie) · Réglages → « Approvisionnement » |
+| Lignes acceptées non remises, lignes partielles | Terminé | `db:lot2-d74` (l'entrant remet le reste) · lot2e R-01 |
+| Annulation demandée après le départ du gérant d'origine | Terminé | `db:lot2-cancel` (successeur au comptoir) |
+| Argent encore détenu par les serveurs ; crédits et dettes antérieurs | Terminé | `db:lot2-d74` (créance de la facture inchangée) · lot2d P09 (argent détenu par un serveur) |
+| Relève forcée en l'absence du titulaire | Terminé | `db:lot2-handover` (motif, transit au nom du titulaire absent) |
+| Retour du gérant après une relève provisoire | Terminé | `db:lot2-d74` (chaîne titulaire → remplaçant → titulaire) |
+| Saisies hors ligne reçues après la relève | Terminé | `db:lot2-handover` · `db:lot2-d74` (argent tardif dans l'ancien tiroir, remis par son titulaire) |
+| Clôture de bout en bout avec une saisie hors ligne après chaque étape | Terminé | `db:lot2-closing` (5 étapes) · lot2e C-01 à C-05 |
+| Chaque anomalie mène directement à son action | Terminé | lot2e C-01 (Décider, Compter, Réceptionner, Examiner, Remettre, Traiter ; refus motivé des saisies tardives) |
+| Facture T7 : deux montants entre Accueil et Commandes | Terminé (corrigé) | Les deux écrans affichent le même total (servi + en attente) et précisent « dont … en attente ». L'espace affiché à l'accueil suit désormais les factures du serveur. Preuve : lot2e T7-01 et T7-02. |
+| Reste à remettre après une remise partielle | Terminé | lot2e R-01 |
+| Boutons et navigation fixe sur téléphone pendant le défilement | Terminé | lot2e D74-01b (bouton au-dessus de la barre fixe, positions mesurées) |
+| Planches 06 et 07 | Terminé | lot2e P06-01 (75 000 déclarés, 70 000 comptés → écart −5 000 « à examiner », client à jour), P07-01, P07-02 (conséquences avant validation) |
+| Ouverture par le serveur désigné depuis l'interface | Terminé | lot2e S32-01 (et lot1) |
+| Partage hors ligne de facture (S66, consignation par le gérant) | Manquant | Voir le critère n° 11. |
+| Partage des performances (S67) | Manquant / à arbitrer | D50 le place au Lot 2, mais la feuille de route le place en 7.10. |
+| Paiement sur plusieurs comptoirs selon la formule | Partiel | Standard terminé (D6). En Pro, l'encaissement global d'une facture multi-comptoirs n'a pas de test dédié. |
+| Clôture définitive et rapports | Partiel | Clôture définitive terminée. Les rapports (C1/C2, consultation) relèvent du Lot 3. |
+
+## Décisions métier restantes
+
+Les décisions D75 à D82 sont dans le registre, chacune avec une recommandation :
+- écart non arbitré ;
+- quarantaine ;
+- argent tardif sans caisse ouverte ;
+- gestes de la caisse provisoire ;
+- supervision à l'aveugle ;
+- ligne arrivée après la fermeture ;
+- caisse valant affectation ;
+- soirées multiples à clôturer.

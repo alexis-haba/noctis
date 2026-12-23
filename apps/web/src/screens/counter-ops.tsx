@@ -25,7 +25,7 @@ import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
 import { AppShell, useGuard } from './home.tsx';
 import { ProductThumb } from './product-thumb.tsx';
-import { NoNight, PageHead, ViewBanner, WithSnap } from './service-ui.tsx';
+import { NoNight, OP_TITLE, PageHead, ViewBanner, WithSnap } from './service-ui.tsx';
 
 const digits = (v: string) => Number(v.replace(/\D/g, '') || '0');
 const amountText = (v: number) => (v ? new Intl.NumberFormat('fr-FR').format(v) : '');
@@ -198,7 +198,7 @@ function CounterStock() {
               )}
               {incoming.map((t) => {
                 const qty = received[t.transferId] ?? t.qty;
-                const mine = t.sentBy === snap.me.memberId;
+                const mine = t.sentBy === snap.me.memberId && cs.storeroomMode !== 'simple';
                 const physical = current.free + current.reserved;
                 return (
                   <div key={t.transferId} className="nx-stack" data-incoming={t.transferId}>
@@ -360,6 +360,11 @@ function Handover() {
   const [kind, setKind] = useState<'normal' | 'provisional'>('normal');
   const [reason, setReason] = useState('');
   const [confirm, setConfirm] = useState(false);
+  // D74 : contrôle du stock transmis (compté à l'aveugle, endommagé, justification), rattaché à la relève.
+  const [withStock, setWithStock] = useState(false);
+  const [stock, setStock] = useState<
+    Record<string, { qty: string; damaged: number; note: string }>
+  >({});
   if (!snap.night) return <NoNight />;
   const counter = open.find((c) => c.id === counterId) ?? null;
   const holder = counter?.shift ?? null;
@@ -384,7 +389,23 @@ function Handover() {
     (t) =>
       t.kind === 'shift_handover' && t.status === 'declared' && t.toShiftId === snap.myShift?.id,
   );
+  const cs = snap.counterStock;
+  const stockLoc = cs?.locations.find((l) => l.kind === 'fridge') ?? cs?.locations[0];
+  const stockable = !forced && holder !== null && holder.id === snap.myShift?.id && !!stockLoc;
+  const stockRows = stockable
+    ? [
+        ...new Map(
+          snap.catalog
+            .filter((c) => c.stockHere && c.stockHere.free + c.stockHere.reserved > 0)
+            .map((c) => [c.productId, c] as const),
+        ).values(),
+      ].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+    : [];
+  const stockReady = !withStock || stockRows.every((p) => (stock[p.productId]?.qty ?? '') !== '');
+  const setLine = (id: string, v: Partial<{ qty: string; damaged: number; note: string }>) =>
+    setStock((o) => ({ ...o, [id]: { qty: '', damaged: 0, note: '', ...o[id], ...v } }));
   const canSubmit =
+    stockReady &&
     holder !== null &&
     incoming !== '' &&
     (!forced || reason.trim().length >= 3) &&
@@ -399,8 +420,8 @@ function Handover() {
       />
       {toCount.map((t) => (
         <Banner key={t.id} tone="pending" title="Caisse à recompter" icon="coins">
-          {plainName(t.declaredByName)} vous remet le comptoir avec {fgText(t.amountDeclaredFg)}{' '}
-          comptés. Comptez à votre tour dans « Remises d’argent » du comptoir.{' '}
+          {plainName(t.declaredByName)} vous remet le comptoir. Comptez à votre tour, sans voir son
+          comptage : les deux montants s’affichent après les deux validations.{' '}
           <Button variant="ghost" icon="arrowRight" onClick={() => go('/comptoir?f=money')}>
             Compter maintenant
           </Button>
@@ -484,6 +505,63 @@ function Handover() {
                 )}
               </div>
             </Card>
+            {stockable && (
+              <Card title="Stock transmis">
+                <div className="nx-stack" data-handover-stock>
+                  <label className="nx-check">
+                    <input
+                      type="checkbox"
+                      checked={withStock}
+                      onChange={(e) => setWithStock(e.target.checked)}
+                    />
+                    Compter le stock du comptoir avec la relève
+                  </label>
+                  {withStock && (
+                    <>
+                      <p className="nx-subtle">
+                        Comptez les bouteilles présentes, réservées comprises ; le théorique
+                        s’affiche après l’envoi. Les unités endommagées sont mises à part.
+                      </p>
+                      <ul className="nx-list nx-hstock">
+                        {stockRows.map((p) => {
+                          const l = stock[p.productId];
+                          return (
+                            <li key={p.productId}>
+                              <span>
+                                <span className="nx-orow__title">{p.name}</span>
+                                {p.stockHere?.reserved ? (
+                                  <span className="nx-orow__sub" style={{ display: 'block' }}>
+                                    dont {count(p.stockHere.reserved, 'réservée', 'réservées')}
+                                  </span>
+                                ) : null}
+                              </span>
+                              <TextField
+                                label="Compté"
+                                inputMode="numeric"
+                                value={l?.qty ?? ''}
+                                onValue={(v) => setLine(p.productId, { qty: v.replace(/\D/g, '') })}
+                              />
+                              <TextField
+                                label="Endommagé"
+                                inputMode="numeric"
+                                value={l?.damaged ? String(l.damaged) : ''}
+                                onValue={(v) => setLine(p.productId, { damaged: digits(v) })}
+                              />
+                              <TextField
+                                label="Justification"
+                                value={l?.note ?? ''}
+                                maxLength={200}
+                                onValue={(v) => setLine(p.productId, { note: v })}
+                              />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              </Card>
+            )}
             <Card title="À transmettre">
               <ul className="nx-list" data-handover-open>
                 <li>
@@ -553,6 +631,7 @@ function Handover() {
             {journal.map((h) => {
               const name = snap.counters.find((c) => c.id === h.counterId)?.name ?? '';
               const gap = h.incomingCountFg === null ? null : h.incomingCountFg - h.outgoingCountFg;
+              const initial = h.outgoingCountFg - h.expectedFg;
               return (
                 <li key={h.id}>
                   <div className="nx-hjournal">
@@ -560,7 +639,7 @@ function Handover() {
                       <Icon name="userSwap" />
                       <strong>{name}</strong>
                       <span className="nx-subtle">{timeText(h.at)}</span>
-                      {gap === null ? (
+                      {h.blind || gap === null ? (
                         <Badge tone="pending">En transit</Badge>
                       ) : gap === 0 && h.outgoingCountFg === h.expectedFg ? (
                         <Badge tone="confirmed">Écart 0 FG</Badge>
@@ -578,16 +657,31 @@ function Handover() {
                           ? ' · provisoire'
                           : ''}
                     </p>
-                    <dl className="nx-kv">
-                      <dt>Attendu</dt>
-                      <dd className="nx-num">{fgText(h.expectedFg)}</dd>
-                      <dt>Comptage sortant</dt>
-                      <dd className="nx-num">{fgText(h.outgoingCountFg)}</dd>
-                      <dt>Comptage entrant</dt>
-                      <dd className="nx-num">
-                        {h.incomingCountFg === null ? 'en attente' : fgText(h.incomingCountFg)}
-                      </dd>
-                    </dl>
+                    {h.blind || gap === null ? (
+                      <p className="nx-subtle">
+                        Comptages révélés après les deux validations : aucun montant n’est montré à
+                        l’entrant avant son propre comptage.
+                      </p>
+                    ) : (
+                      <dl className="nx-kv" data-handover-gaps>
+                        <dt>Attendu</dt>
+                        <dd className="nx-num">{fgText(h.expectedFg)}</dd>
+                        <dt>Comptage sortant</dt>
+                        <dd className="nx-num">{fgText(h.outgoingCountFg)}</dd>
+                        <dt>Comptage entrant</dt>
+                        <dd className="nx-num">{fgText(h.incomingCountFg ?? 0)}</dd>
+                        <dt>Écart initial (sortant − attendu)</dt>
+                        <dd className={`nx-num ${initial ? 'nx-amber' : 'nx-mint'}`}>
+                          {fgText(initial)}
+                        </dd>
+                        <dt>Entre les deux comptages</dt>
+                        <dd className={`nx-num ${gap ? 'nx-amber' : 'nx-mint'}`}>{fgText(gap)}</dd>
+                        <dt>Écart global (entrant − attendu)</dt>
+                        <dd className={`nx-num ${gap + initial ? 'nx-amber' : 'nx-mint'}`}>
+                          {fgText(gap + initial)}
+                        </dd>
+                      </dl>
+                    )}
                   </div>
                 </li>
               );
@@ -604,9 +698,26 @@ function Handover() {
         onCancel={() => setConfirm(false)}
         onConfirm={() => {
           if (!holder) return;
-          void run('Relève envoyée · l’entrant recompte la caisse', () =>
-            svc.capture('shift.handover', {
-              handoverId: uuidv7(),
+          const handoverId = uuidv7();
+          void run('Relève envoyée · l’entrant recompte la caisse', async () => {
+            if (withStock && stockLoc && stockRows.length)
+              await svc.capture('stock.count', {
+                countId: uuidv7(),
+                locationId: stockLoc.id,
+                kind: 'spot',
+                handoverId,
+                lines: stockRows.map((p) => {
+                  const l = stock[p.productId];
+                  return {
+                    productId: p.productId,
+                    countedQty: Number(l?.qty ?? '0'),
+                    ...(l?.damaged ? { damagedQty: l.damaged } : {}),
+                    ...(l?.note.trim() ? { note: l.note.trim() } : {}),
+                  };
+                }),
+              });
+            return svc.capture('shift.handover', {
+              handoverId,
               fromShiftId: holder.id,
               toShiftId: uuidv7(),
               incomingMemberId: incoming,
@@ -615,10 +726,12 @@ function Handover() {
               transferId: uuidv7(),
               kind: forced ? 'forced' : kind,
               ...(forced ? { reason: reason.trim() } : {}),
-            }),
-          ).then((ok) => {
+            });
+          }).then((ok) => {
             if (!ok) return;
             setConfirm(false);
+            setWithStock(false);
+            setStock({});
             setIncoming('');
             setCounted(0);
             setReason('');
@@ -636,6 +749,20 @@ function Handover() {
 }
 
 // ============================================================================ planche 10 : clôture provisoire
+interface Variance {
+  id: string;
+  kind: 'cash' | 'stock';
+  amount: number;
+  unit: 'FG' | 'unités';
+  label: string;
+  responsibleId: string | null;
+  responsibleName: string | null;
+  status: 'to_review' | 'explained';
+  explanation: string | null;
+  recountHolderId: string | null;
+  involved: string[];
+  reviews: { action: string; note: string; by: string; at: string; recountFg: number | null }[];
+}
 interface ClosingView {
   night: { id: string; label: string; businessDate: string; status: string } | null;
   counters: {
@@ -663,14 +790,64 @@ interface ClosingView {
     lateCash: number;
     lateCashFg: number;
   };
-  caps: { endService: boolean; closeProvisional: boolean };
+  variances: Variance[];
+  late: {
+    shiftId: string;
+    counterName: string;
+    holderId: string;
+    holderName: string;
+    amountFg: number;
+    toShiftId: string | null;
+    toCounterName: string | null;
+  }[];
+  lines: { counterId: string; pending: number; accepted: number }[];
+  orphanLines: { lineId: string; productName: string; counterName: string; qty: number }[];
+  quarantine: {
+    operationId: string;
+    type: string;
+    authorName: string | null;
+    occurredAt: string;
+    reasonCode: string;
+  }[];
+  blockers: Record<string, number>;
+  caps: {
+    endService: boolean;
+    closeProvisional: boolean;
+    closeFinal: boolean;
+    arbitrate: boolean;
+    consolidate: boolean;
+  };
 }
 
 const NIGHT_STATE: Record<string, string> = {
   operating: 'Service en cours',
   service_ended: 'Service terminé',
   closed_provisional: 'Clôture provisoire',
+  closed_final: 'Clôture définitive',
 };
+const BLOCKER: Record<string, [string, string]> = {
+  openShifts: ['caisse ouverte', 'caisses ouvertes'],
+  transfersInTransit: ['remise d’argent en transit', 'remises d’argent en transit'],
+  stockInTransit: ['envoi de stock à réceptionner', 'envois de stock à réceptionner'],
+  paymentsToConfirm: ['paiement à confirmer', 'paiements à confirmer'],
+  linesOpen: ['ligne en attente ou à remettre', 'lignes en attente ou à remettre'],
+  quarantineOpen: ['envoi hors ligne en quarantaine', 'envois hors ligne en quarantaine'],
+};
+const REVIEW: Record<string, string> = {
+  contest: 'Contestation',
+  recount: 'Recomptage',
+  arbitrate: 'Arbitrage',
+};
+const DECISIONS = [
+  { value: 'counting_error', label: 'Erreur de comptage' },
+  { value: 'accepted_loss', label: 'Perte acceptée par l’établissement' },
+  { value: 'staff_follow_up', label: 'Suivi avec la personne (aucune retenue automatique)' },
+] as const;
+type Decision = (typeof DECISIONS)[number]['value'];
+type Ask = 'end' | 'close' | 'final' | null;
+type Review = { v: Variance; action: 'contest' | 'recount' | 'arbitrate' } | null;
+type Refusal = { kind: 'line' | 'quarantine'; id: string; label: string } | null;
+const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 
 export function ClosingScreen() {
   useGuard();
@@ -690,7 +867,12 @@ function Closing() {
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [counted, setCounted] = useState(0);
-  const [ask, setAsk] = useState<'end' | 'close' | null>(null);
+  const [ask, setAsk] = useState<Ask>(null);
+  const [review, setReview] = useState<Review>(null);
+  const [note, setNote] = useState('');
+  const [recount, setRecount] = useState(0);
+  const [decision, setDecision] = useState<Decision>('counting_error');
+  const [refusal, setRefusal] = useState<Refusal>(null);
   const load = () =>
     s
       .call<ClosingView>('/club/closing')
@@ -725,13 +907,23 @@ function Closing() {
   const me = svc.snap?.me.memberId;
   const current = view.counters.find((c) => c.id === sel) ?? view.counters[0] ?? null;
   const k = view.controls;
-  const checks = [
+  const openCounters = view.counters.filter((c) => c.open);
+  const pending = view.lines.reduce((a, l) => a + l.pending, 0);
+  const quarantine = view.blockers['quarantineOpen'] ?? 0;
+  // Chaque contrôle en défaut mène directement à l'écran où il se résout (D74).
+  const checks: { ok: boolean; label: string; go?: [string, () => void] }[] = [
     {
       ok: k.linesOpen === 0,
       label:
         k.linesOpen === 0
           ? 'Commandes traitées'
           : `${count(k.linesOpen, 'ligne', 'lignes')} encore en attente ou à remettre`,
+      go: view.orphanLines.length
+        ? ['Décider', () => jump('closing-orphans')]
+        : [
+            pending ? 'Décider' : 'Remettre',
+            () => go(pending ? '/comptoir?f=new' : '/comptoir?f=deliver'),
+          ],
     },
     {
       ok: k.transfersInTransit === 0,
@@ -739,6 +931,15 @@ function Closing() {
         k.transfersInTransit === 0
           ? 'Remises d’argent comptées'
           : `${count(k.transfersInTransit, 'remise', 'remises')} d’argent en transit`,
+      go: ['Compter', () => go('/comptoir?f=money')],
+    },
+    {
+      ok: k.paymentsToConfirm === 0,
+      label:
+        k.paymentsToConfirm === 0
+          ? 'Paiements confirmés'
+          : `${count(k.paymentsToConfirm, 'paiement', 'paiements')} à confirmer`,
+      go: ['Confirmer', () => go('/comptoir?f=money')],
     },
     {
       ok: k.stockInTransit === 0,
@@ -746,36 +947,92 @@ function Closing() {
         k.stockInTransit === 0
           ? 'Aucun stock en transit'
           : `${count(k.stockInTransit, 'envoi', 'envois')} de stock à réceptionner`,
+      go: ['Réceptionner', () => go('/comptoir/stock')],
     },
     {
-      ok: view.counters.every((c) => !c.open),
-      label: view.counters.every((c) => !c.open)
-        ? 'Toutes les caisses comptées'
-        : count(view.counters.filter((c) => c.open).length, 'caisse ouverte', 'caisses ouvertes'),
+      ok: openCounters.length === 0,
+      label:
+        openCounters.length === 0
+          ? 'Toutes les caisses comptées'
+          : count(openCounters.length, 'caisse ouverte', 'caisses ouvertes'),
+      go: [
+        'Voir',
+        () => {
+          setSel(openCounters[0]?.id ?? null);
+          jump('closing-cash');
+        },
+      ],
     },
     {
       ok: k.variances === 0,
       label:
         k.variances === 0
-          ? 'Aucun écart'
-          : `${count(k.variances, 'écart', 'écarts')} à examiner (${fgText(k.variancesFg)}) · reste visible`,
+          ? 'Aucun écart à examiner'
+          : `${count(k.variances, 'écart', 'écarts')} à examiner (${fgText(k.variancesFg)})`,
+      go: ['Examiner', () => jump('closing-variances')],
     },
     {
       ok: k.lateCash === 0,
       label:
         k.lateCash === 0
           ? 'Aucune saisie tardive après comptage'
-          : `${fgText(k.lateCashFg)} arrivés après comptage (${count(k.lateCash, 'caisse close', 'caisses closes')}) · à remettre`,
+          : `${fgText(k.lateCashFg)} arrivés après comptage (${count(k.lateCash, 'caisse close', 'caisses closes')})`,
+      go: ['Remettre', () => jump('closing-late')],
+    },
+    {
+      ok: quarantine === 0,
+      label:
+        quarantine === 0
+          ? 'Aucun envoi hors ligne en quarantaine'
+          : `${count(quarantine, 'envoi hors ligne', 'envois hors ligne')} en quarantaine`,
+      go: ['Traiter', () => jump('closing-quarantine')],
     },
   ];
   const own = current && current.open && current.holderId === me;
+  const blockers = Object.entries(view.blockers).filter(([, v]) => v > 0);
+  const sendRefusal = () => {
+    if (!refusal) return;
+    const why = note.trim();
+    void run(refusal.kind === 'line' ? 'Refus envoyé' : 'Traitement envoyé', () =>
+      refusal.kind === 'line'
+        ? svc.capture('line.decide', {
+            decisions: [{ lineId: refusal.id, accept: false, reason: why }],
+          })
+        : svc.capture('quarantine.resolve', {
+            operationId: refusal.id,
+            resolution: 'rejected_with_reason',
+            note: why,
+          }),
+    ).then((ok) => {
+      if (ok) setRefusal(null);
+      void load();
+    });
+  };
+  const sendReview = () => {
+    if (!review) return;
+    const { v, action } = review;
+    void run(`${REVIEW[action] ?? 'Examen'} envoyé`, () =>
+      svc.capture('variance.review', {
+        reviewId: uuidv7(),
+        kind: v.kind,
+        varianceId: v.id,
+        action,
+        note: note.trim(),
+        ...(action === 'recount' ? { recountFg: recount } : {}),
+        ...(action === 'arbitrate' ? { decision } : {}),
+      }),
+    ).then((ok) => {
+      if (ok) setReview(null);
+      void load();
+    });
+  };
 
   return (
     <div className="nx-stack nx-stack--lg">
       <PageHead
         eyebrow={`${night.label} · ${NIGHT_STATE[night.status] ?? night.status}`}
         title="Clôture de soirée"
-        sub="La clôture provisoire garde les exceptions visibles ; la clôture définitive viendra avec les comptes du matin."
+        sub="Fin du service, comptage de chaque caisse, clôture provisoire, examen des écarts, puis clôture définitive."
       />
       <div className="nx-ops-split">
         <Card title="Comptoirs">
@@ -821,7 +1078,12 @@ function Closing() {
               {checks.map((c) => (
                 <li key={c.label} data-ok={c.ok || undefined}>
                   <Icon name={c.ok ? 'checkCircle' : 'alertCircle'} />
-                  {c.label}
+                  <span className="nx-checks__label">{c.label}</span>
+                  {!c.ok && c.go && (
+                    <Button variant="secondary" iconEnd="chevronRight" onClick={c.go[1]}>
+                      {c.go[0]}
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -829,7 +1091,7 @@ function Closing() {
         </Card>
         {current && (
           <Card title={`${current.name} · Espèces`}>
-            <div className="nx-stack">
+            <div className="nx-stack" id="closing-cash">
               {current.count ? (
                 <dl className="nx-kv nx-kv--big" data-closing-cash>
                   <dt>Attendu</dt>
@@ -893,22 +1155,266 @@ function Closing() {
                     : 'Clôture provisoire'}
                 </Button>
               )}
+              {view.caps.closeFinal && (
+                <Button block size="lg" icon="lock" busy={busy} onClick={() => setAsk('final')}>
+                  Clôture définitive
+                </Button>
+              )}
             </div>
           </Card>
         )}
       </div>
+      <Card title="Écarts à examiner">
+        <div className="nx-stack" id="closing-variances" data-closing-variances>
+          {view.variances.length === 0 && (
+            <p className="nx-subtle">Aucun écart sur cette soirée.</p>
+          )}
+          {view.variances.map((v) => {
+            const mine = me !== undefined && v.involved.includes(me);
+            const open = v.status === 'to_review';
+            return (
+              <div key={v.id} className="nx-variance" data-variance={v.id}>
+                <div className="nx-variance__head">
+                  <span>
+                    <span className="nx-orow__title">{v.label}</span>
+                    <span className="nx-orow__sub" style={{ display: 'block' }}>
+                      {v.responsibleName
+                        ? `Au nom de ${plainName(v.responsibleName)}`
+                        : 'Sans titulaire'}
+                    </span>
+                  </span>
+                  <span className={`nx-num ${v.amount ? 'nx-amber' : 'nx-mint'}`}>
+                    {v.unit === 'FG'
+                      ? fgText(v.amount)
+                      : `${v.amount < 0 ? '−' : '+'}${count(Math.abs(v.amount), 'unité', 'unités')}`}
+                  </span>
+                  {open ? (
+                    <Badge tone="pending" icon="alert">
+                      À examiner
+                    </Badge>
+                  ) : (
+                    <Badge tone="confirmed" icon="checkCircle">
+                      Arbitré
+                    </Badge>
+                  )}
+                </div>
+                {v.explanation && <p className="nx-subtle">{v.explanation}</p>}
+                {v.reviews.length > 0 && (
+                  <ul className="nx-hjournal">
+                    {v.reviews.map((r) => (
+                      <li key={`${r.action}-${r.at}`}>
+                        <strong>{REVIEW[r.action] ?? r.action}</strong> · {plainName(r.by)} ·{' '}
+                        {timeText(r.at)}
+                        {r.recountFg !== null ? ` · ${fgText(r.recountFg)}` : ''} — {r.note}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {open && (
+                  <div className="nx-row nx-row--wrap">
+                    {(mine || view.caps.arbitrate) && (
+                      <Button
+                        variant="secondary"
+                        icon="alertCircle"
+                        onClick={() => {
+                          setNote('');
+                          setReview({ v, action: 'contest' });
+                        }}
+                      >
+                        Contester
+                      </Button>
+                    )}
+                    {v.kind === 'cash' && v.recountHolderId === me && (
+                      <Button
+                        variant="secondary"
+                        icon="coins"
+                        onClick={() => {
+                          setNote('');
+                          setRecount(0);
+                          setReview({ v, action: 'recount' });
+                        }}
+                      >
+                        Recompter
+                      </Button>
+                    )}
+                    {view.caps.arbitrate && v.responsibleId !== me && (
+                      <Button
+                        icon="check"
+                        onClick={() => {
+                          setNote('');
+                          setReview({ v, action: 'arbitrate' });
+                        }}
+                      >
+                        Arbitrer
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+      {(view.orphanLines.length > 0 || view.quarantine.length > 0) && (
+        <Card title="Saisies arrivées après fermeture">
+          <div className="nx-stack">
+            {view.orphanLines.length > 0 && (
+              <ul className="nx-list" id="closing-orphans" data-closing-orphans>
+                {view.orphanLines.map((l) => (
+                  <li key={l.lineId} className="nx-variance">
+                    <div className="nx-variance__head">
+                      <span>
+                        <span className="nx-orow__title">
+                          {l.qty} × {l.productName}
+                        </span>
+                        <span className="nx-orow__sub" style={{ display: 'block' }}>
+                          {l.counterName} · caisse close, plus personne ne la tient
+                        </span>
+                      </span>
+                      {view.caps.consolidate && (
+                        <Button
+                          variant="secondary"
+                          icon="x"
+                          onClick={() => {
+                            setNote('');
+                            setRefusal({
+                              kind: 'line',
+                              id: l.lineId,
+                              label: `${l.qty} × ${l.productName}`,
+                            });
+                          }}
+                        >
+                          Refuser avec motif
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {view.quarantine.length > 0 && (
+              <ul className="nx-list" id="closing-quarantine" data-closing-quarantine>
+                {view.quarantine.map((q) => (
+                  <li key={q.operationId} className="nx-variance">
+                    <div className="nx-variance__head">
+                      <span>
+                        <span className="nx-orow__title">{OP_TITLE[q.type] ?? q.type}</span>
+                        <span className="nx-orow__sub" style={{ display: 'block' }}>
+                          {plainName(q.authorName ?? '—')} · saisie à {timeText(q.occurredAt)} ·
+                          reçue après la fermeture
+                        </span>
+                      </span>
+                      <Badge tone="pending" icon="alert">
+                        Quarantaine
+                      </Badge>
+                      {view.caps.consolidate && (
+                        <Button
+                          variant="secondary"
+                          icon="x"
+                          onClick={() => {
+                            setNote('');
+                            setRefusal({
+                              kind: 'quarantine',
+                              id: q.operationId,
+                              label: OP_TITLE[q.type] ?? q.type,
+                            });
+                          }}
+                        >
+                          Refuser avec motif
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="nx-subtle">
+              Rien n’est supprimé : la saisie reste au journal avec son auteur, le refus est nommé
+              et motivé.
+            </p>
+          </div>
+        </Card>
+      )}
+      {view.late.length > 0 && (
+        <Card title="Argent arrivé après comptage">
+          <div className="nx-stack" id="closing-late" data-closing-late>
+            {view.late.map((l) => (
+              <div key={l.shiftId} className="nx-variance">
+                <div className="nx-variance__head">
+                  <span>
+                    <span className="nx-orow__title">{l.counterName}</span>
+                    <span className="nx-orow__sub" style={{ display: 'block' }}>
+                      Tiroir clos de {plainName(l.holderName)}
+                    </span>
+                  </span>
+                  <span className="nx-num nx-amber">{fgText(l.amountFg)}</span>
+                </div>
+                {l.holderId === me && l.toShiftId ? (
+                  <Button
+                    block
+                    icon="send"
+                    busy={busy}
+                    onClick={() =>
+                      void run('Remise déclarée', () =>
+                        svc.capture('money.transfer.declare', {
+                          transferId: uuidv7(),
+                          kind: 'cash_handover',
+                          nightId: night.id,
+                          fromShiftId: l.shiftId,
+                          toShiftId: l.toShiftId ?? '',
+                          amountFg: l.amountFg,
+                        }),
+                      ).then(() => load())
+                    }
+                  >
+                    Remettre à {l.toCounterName ?? 'la caisse ouverte'}
+                  </Button>
+                ) : (
+                  <p className="nx-subtle">
+                    {l.toShiftId
+                      ? `${plainName(l.holderName)} remet cet argent à ${l.toCounterName ?? 'la caisse ouverte'} ; il reste à son nom d’ici là.`
+                      : 'Aucune caisse ouverte pour le recevoir : rouvrir un poste à ce comptoir.'}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
       <ConfirmDialog
         open={ask !== null}
-        icon={ask === 'end' ? 'clock' : 'check'}
-        title={ask === 'end' ? 'Terminer le service' : 'Clôture provisoire'}
-        confirmLabel={ask === 'end' ? 'Terminer le service' : 'Clôturer provisoirement'}
+        icon={ask === 'end' ? 'clock' : ask === 'final' ? 'lock' : 'check'}
+        title={
+          ask === 'end'
+            ? 'Terminer le service'
+            : ask === 'final'
+              ? 'Clôture définitive'
+              : 'Clôture provisoire'
+        }
+        confirmLabel={
+          ask === 'end'
+            ? 'Terminer le service'
+            : ask === 'final'
+              ? 'Verrouiller la soirée'
+              : 'Clôturer provisoirement'
+        }
+        confirmDisabled={ask === 'final' && blockers.length > 0}
         busy={busy}
         onCancel={() => setAsk(null)}
         onConfirm={() => {
-          const type = ask === 'end' ? 'night.end_service' : 'night.close_provisional';
-          void run(ask === 'end' ? 'Fin du service envoyée' : 'Clôture provisoire envoyée', () =>
-            svc.capture(type, { nightId: night.id }),
-          ).then((ok) => {
+          const type =
+            ask === 'end'
+              ? 'night.end_service'
+              : ask === 'final'
+                ? 'night.close_final'
+                : 'night.close_provisional';
+          const label =
+            ask === 'end'
+              ? 'Fin du service envoyée'
+              : ask === 'final'
+                ? 'Clôture définitive envoyée'
+                : 'Clôture provisoire envoyée';
+          void run(label, () => svc.capture(type, { nightId: night.id })).then((ok) => {
             if (ok) setAsk(null);
             void load();
           });
@@ -919,12 +1425,85 @@ function Closing() {
             Plus aucune nouvelle commande sur cette soirée. Les saisies faites hors ligne avant
             cette heure restent rattachées à la soirée à leur arrivée.
           </p>
+        ) : ask === 'final' ? (
+          blockers.length ? (
+            <div className="nx-stack">
+              <p>La soirée ne peut pas être verrouillée tant que ces points restent ouverts :</p>
+              <ul className="nx-checks">
+                {blockers.map(([key, v]) => (
+                  <li key={key}>
+                    <Icon name="alertCircle" />
+                    {count(v, BLOCKER[key]?.[0] ?? key, BLOCKER[key]?.[1] ?? key)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p>
+              La soirée est verrouillée et le rapport définitif figé. Une saisie hors ligne arrivée
+              ensuite est mise en quarantaine, jamais perdue. Les écarts non arbitrés (
+              {view.variances.filter((v) => v.status === 'to_review').length}) restent visibles.
+            </p>
+          )
         ) : (
           <p>
             Le rapport provisoire est figé dans une version. Les exceptions ouvertes (
             {checks.filter((c) => !c.ok).length}) restent visibles et traçables.
           </p>
         )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={refusal !== null}
+        icon="x"
+        title={`Refuser · ${refusal?.label ?? ''}`}
+        confirmLabel="Refuser"
+        confirmDisabled={note.trim().length < 3}
+        busy={busy}
+        onCancel={() => setRefusal(null)}
+        onConfirm={sendRefusal}
+      >
+        <TextField
+          label="Motif"
+          value={note}
+          onValue={setNote}
+          hint="Journalisé avec votre nom ; aucun stock ni argent ne bouge."
+        />
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={review !== null}
+        icon={review?.action === 'arbitrate' ? 'check' : 'alertCircle'}
+        title={`${REVIEW[review?.action ?? ''] ?? ''} · ${review?.v.label ?? ''}`}
+        confirmLabel={review?.action === 'arbitrate' ? 'Arbitrer' : 'Envoyer'}
+        confirmDisabled={note.trim().length < 3}
+        busy={busy}
+        onCancel={() => setReview(null)}
+        onConfirm={sendReview}
+      >
+        <div className="nx-stack">
+          {review?.action === 'recount' && (
+            <TextField
+              label="Espèces recomptées (FG)"
+              inputMode="numeric"
+              value={amountText(recount)}
+              onValue={(v) => setRecount(digits(v))}
+              hint="La différence avec le dernier comptage est inscrite au registre ; rien n’est effacé."
+            />
+          )}
+          {review?.action === 'arbitrate' && (
+            <SelectField
+              label="Décision"
+              value={decision}
+              onChange={setDecision}
+              options={DECISIONS}
+            />
+          )}
+          <TextField
+            label="Motif"
+            value={note}
+            onValue={setNote}
+            hint="Journalisé avec votre nom. Aucune dette personnelle n’est créée automatiquement."
+          />
+        </div>
       </ConfirmDialog>
     </div>
   );

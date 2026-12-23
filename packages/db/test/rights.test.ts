@@ -476,9 +476,11 @@ describe('changement de rôle et affectations de stock', () => {
   });
 
   it('un gérant n’agit que sur les emplacements qui lui sont affectés', async () => {
-    const m = new Device(club.id, club.managers[0]!);
-    const own = club.counters.find((c) => c.holder === club.managers[0])!;
-    const other = club.counters.find((c) => c.holder === club.managers[1])!;
+    // Gérant neuf, sans caisse tenue : seule l'affectation compte (tenir une caisse vaut affectation, D74).
+    const mId = await freshMember(admin, club.id, 'manager');
+    const m = new Device(club.id, mId);
+    const own = club.counters[1]!;
+    const other = club.counters[2]!;
     const countAt = (loc: string) =>
       m.op('stock.count', {
         countId: newId(),
@@ -486,28 +488,28 @@ describe('changement de rôle et affectations de stock', () => {
         kind: 'spot',
         lines: [{ productId: club.products[0]!.id, countedQty: 0 }],
       });
+    const assignmentId = newId();
+    await ok(
+      app,
+      owner.op('stock.assign', {
+        assignmentId,
+        memberId: mId,
+        locationId: own.shelfId,
+        validFrom: new Date(Date.now() - 1_000).toISOString(),
+      }),
+    );
     expect((await apply(app, countAt(other.shelfId))).errorCode).toBe('RIGHT_DENIED');
     await ok(app, countAt(own.shelfId));
     const [a] = await sql<{ id: string }>(
       admin,
       'SELECT id FROM club.stock_assignment WHERE club_id = $1 AND member_id = $2 AND location_id = $3',
-      [club.id, club.managers[0], own.shelfId],
+      [club.id, mId, own.shelfId],
     );
     await ok(
       app,
       owner.op('stock.assignment_end', { assignmentId: a!.id, reason: 'Changement de comptoir' }),
     );
     expect((await apply(app, countAt(own.shelfId))).errorCode).toBe('RIGHT_DENIED');
-    // Réaffectation (les autres suites utilisent ce gérant).
-    await ok(
-      app,
-      owner.op('stock.assign', {
-        assignmentId: newId(),
-        memberId: club.managers[0]!,
-        locationId: own.shelfId,
-        validFrom: new Date().toISOString(),
-      }),
-    );
   });
 
   it('seul le patron nomme un gérant principal ; personne ne devient patron par un changement de rôle', async () => {

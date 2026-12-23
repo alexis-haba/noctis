@@ -83,6 +83,27 @@ export const PAYLOADS = {
   'night.planned_end': z.object({ nightId: id, plannedEnd: hhmm }),
   /** D54 : heure de fin prévue par défaut de l'établissement (réglage versionné). */
   'club.planned_end': z.object({ settingId: id, plannedEnd: hhmm }),
+  /** D74 : approvisionnement simple (le gérant prélève et réceptionne) ou à double contrôle (deux personnes). */
+  'club.storeroom_mode': z.object({ settingId: id, mode: z.enum(['simple', 'dual']) }),
+  /** D74 : examen d'un écart : contestation, recomptage journalisé (caisse reçue) ou arbitrage nommé. */
+  'variance.review': z.object({
+    reviewId: id,
+    kind: z.enum(['cash', 'stock']),
+    varianceId: anyId,
+    action: z.enum(['contest', 'recount', 'arbitrate']),
+    note: reason,
+    recountFg: fgAmount.nonnegative().optional(),
+    decision: z.enum(['counting_error', 'accepted_loss', 'staff_follow_up']).optional(),
+  }),
+  /**
+   * Clôture : traitement nommé d'une saisie hors ligne mise en quarantaine. L'opération reste au journal ;
+   * seul le refus motivé est ouvert ici (l'application après coup reste à décider, D76).
+   */
+  'quarantine.resolve': z.object({
+    operationId: id,
+    resolution: z.enum(['rejected_with_reason']),
+    note: reason,
+  }),
   // D32 : exceptionalReason = clôture exceptionnelle par le patron, faute de responsable habilité.
   'night.end_service': z.object({ nightId: id, exceptionalReason: reason.optional() }),
   'night.close_provisional': z.object({ nightId: id, exceptionalReason: reason.optional() }),
@@ -136,8 +157,19 @@ export const PAYLOADS = {
     countId: id,
     locationId: anyId,
     kind: z.enum(['opening', 'closing', 'spot']),
+    /** D74 : comptage du stock transmis à la relève (rattaché à la relève). */
+    handoverId: id.optional(),
     lines: z
-      .array(z.object({ productId: anyId, countedQty: z.number().int().nonnegative() }))
+      .array(
+        z.object({
+          productId: anyId,
+          countedQty: z.number().int().nonnegative(),
+          /** D74 : unités endommagées comprises dans le compté ; elles quittent le disponible. */
+          damagedQty: z.number().int().nonnegative().optional(),
+          /** D74 : justification d'un écart positif ou négatif. */
+          note: z.string().trim().max(200).optional(),
+        }),
+      )
       .min(1)
       .max(500),
   }),

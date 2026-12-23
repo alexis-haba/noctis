@@ -144,5 +144,174 @@
         "ok": true
       }
     ]
+  },
+  {
+    "club": "Club Horizon",
+    "night": "Nuit du 23 au 24 décembre 2026",
+    "status": "closed_final",
+    "counters": [
+      {
+        "counter": "Bar 1",
+        "salesLedger": 195000,
+        "served": 195000,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 115000,
+        "credited": 0,
+        "toCollectServed": 80000
+      },
+      {
+        "counter": "Bar 2",
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
+        "credited": 0,
+        "toCollectServed": 0
+      },
+      {
+        "counter": "Bar 3",
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
+        "credited": 0,
+        "toCollectServed": 0
+      },
+      {
+        "counter": "Bar 4",
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
+        "credited": 0,
+        "toCollectServed": 0
+      },
+      {
+        "counter": "Bar 5",
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
+        "credited": 0,
+        "toCollectServed": 0
+      },
+      {
+        "counter": "Bar 6",
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
+        "credited": 0,
+        "toCollectServed": 0
+      },
+      {
+        "counter": "Bar 7",
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
+        "credited": 0,
+        "toCollectServed": 0
+      },
+      {
+        "counter": "Bar 8",
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
+        "credited": 0,
+        "toCollectServed": 0
+      }
+    ],
+    "payments": [
+      {
+        "method": "cash",
+        "s": 115000
+      }
+    ],
+    "money": {
+      "drawers": 108000,
+      "waiterCash": 0,
+      "transit": 0,
+      "cashVariance": 7000,
+      "receivable": 80000,
+      "offered": 0
+    },
+    "checks": [
+      {
+        "label": "Bar 1 : ventes du registre = boissons remises (lignes)",
+        "left": 195000,
+        "right": 195000,
+        "ok": true
+      },
+      {
+        "label": "Bar 2 : ventes du registre = boissons remises (lignes)",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      },
+      {
+        "label": "Bar 3 : ventes du registre = boissons remises (lignes)",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      },
+      {
+        "label": "Bar 4 : ventes du registre = boissons remises (lignes)",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      },
+      {
+        "label": "Bar 5 : ventes du registre = boissons remises (lignes)",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      },
+      {
+        "label": "Bar 6 : ventes du registre = boissons remises (lignes)",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      },
+      {
+        "label": "Bar 7 : ventes du registre = boissons remises (lignes)",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      },
+      {
+        "label": "Bar 8 : ventes du registre = boissons remises (lignes)",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      },
+      {
+        "label": "Règlements confirmés = réglé sur les lignes",
+        "left": 115000,
+        "right": 115000,
+        "ok": true
+      },
+      {
+        "label": "Espèces réglées = caisses + détenu serveurs + transit + écarts",
+        "left": 115000,
+        "right": 115000,
+        "ok": true
+      },
+      {
+        "label": "Transactions du registre non équilibrées",
+        "left": 0,
+        "right": 0,
+        "ok": true
+      }
+    ]
   }
 ]

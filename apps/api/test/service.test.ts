@@ -74,7 +74,8 @@ describe('vue de service', () => {
       }),
     );
     const s = await snap(w1);
-    expect(s.night).toBeNull();
+    // La soirée précédente (service terminé) reste suivie jusqu'à sa clôture ; aucune n'est en exploitation.
+    expect(s.night?.status ?? null).not.toBe('operating');
     expect(s.caps.openNight).toBe(true);
     expect(s.me.missions).toContain('opening');
     expect((await snap(w2)).caps.openNight).toBe(false);
@@ -227,13 +228,90 @@ describe('vue de service', () => {
     const v = r.body as {
       counters: { id: string; open: boolean; count: unknown }[];
       controls: Record<string, number>;
-      caps: { endService: boolean; closeProvisional: boolean };
+      caps: Record<string, boolean>;
+      blockers: Record<string, number>;
+      variances: unknown[];
+      late: unknown[];
+      orphanLines: unknown[];
+      quarantine: unknown[];
     };
     expect(v.counters.find((c) => c.id === counter.id)).toMatchObject({ open: true, count: null });
     // Une ligne acceptée non remise et une encore en attente bloquent la clôture (contrôle affiché).
     expect(v.controls['linesOpen']).toBeGreaterThan(0);
     expect(v.controls['lateCash']).toBe(0);
-    expect(v.caps).toEqual({ endService: true, closeProvisional: false });
+    // D74 : clôture définitive seulement après la provisoire ; le gérant principal arbitre les écarts.
+    expect(v.caps).toEqual({
+      endService: true,
+      closeProvisional: false,
+      closeFinal: false,
+      arbitrate: true,
+      consolidate: true,
+    });
+    expect(v.blockers['openShifts']).toBeGreaterThan(0);
+    expect(v.blockers['linesOpen']).toBeGreaterThan(0);
+    expect(v.orphanLines).toEqual([]);
+    expect(v.quarantine).toEqual([]);
+    expect(Array.isArray(v.variances) && Array.isArray(v.late)).toBe(true);
+  });
+});
+
+describe('D74 · relève à l’aveugle', () => {
+  it('aucun montant visible avant les deux comptages, puis comptages révélés ; caisse entrante au reçu', async () => {
+    const pc = fx.clubs.prestige;
+    const pgp = await loginToClub(t, 'prestige', pc.headManager);
+    const mgr = await loginToClub(t, 'prestige', pc.managers[0]!);
+    const pOwner = await loginToClub(t, 'prestige', pc.owner);
+    const g = dev(pgp);
+    const running = await t.admin.query<{ id: string }>(
+      "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating'",
+      [pc.id],
+    );
+    for (const r of running.rows) await send(pgp, g.op('night.end_service', { nightId: r.id }));
+    const nightId = newId();
+    await send(pgp, g.op('night.open', { nightId, label: 'Relève', openingMode: 'manager' }));
+    const from = newId();
+    await send(
+      pgp,
+      g.op('shift.open', {
+        shiftId: from,
+        nightId,
+        counterId: pc.counters[0]!.id,
+        holderMemberId: pc.headManager,
+        kind: 'regular',
+      }),
+    );
+    const transferId = newId();
+    await send(
+      pgp,
+      g.op('shift.handover', {
+        handoverId: newId(),
+        fromShiftId: from,
+        toShiftId: newId(),
+        incomingMemberId: mgr.memberId,
+        cashCountId: newId(),
+        countedCashFg: 5_000,
+        transferId,
+        kind: 'normal',
+      }),
+    );
+    for (const who of [mgr, pgp, pOwner]) {
+      const v = await snap(who);
+      expect(v.transfers.find((x) => x.id === transferId)).toMatchObject({
+        blind: true,
+        amountDeclaredFg: 0,
+      });
+      expect(v.handovers?.[0]).toMatchObject({ blind: true, outgoingCountFg: 0 });
+    }
+    await send(mgr, dev(mgr).op('money.transfer.confirm', { transferId, amountReceivedFg: 3_000 }));
+    const after = await snap(mgr);
+    expect(after.handovers?.[0]).toMatchObject({
+      blind: false,
+      expectedFg: 0,
+      outgoingCountFg: 5_000,
+      incomingCountFg: 3_000,
+    });
+    expect(after.myCounter?.drawerFg).toBe(3_000);
+    await send(pgp, g.op('night.end_service', { nightId }));
   });
 });
 

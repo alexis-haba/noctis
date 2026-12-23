@@ -58,6 +58,7 @@ import { PageHead, PendingStrip } from './service-ui.tsx';
 
 interface Config {
   role: string | null;
+  storeroomMode?: 'simple' | 'dual';
   counters: { id: string; name: string; defaultAreaId: string | null; active: boolean }[];
   locations: {
     id: string;
@@ -105,6 +106,7 @@ const CONFIG_OPS = [
   'price.set',
   'catalog.adopt',
   'product.photo',
+  'club.storeroom_mode',
 ] as const;
 const UNIT_LABEL = { bottle: 'Bouteille', can: 'Canette', unit: 'Unité' } as const;
 
@@ -342,6 +344,29 @@ function Places({ cfg, canEdit }: { cfg: Config; canEdit: boolean }) {
             </Card>
           );
         })}
+        <Card title="Approvisionnement">
+          <div className="nx-stack" data-storeroom-mode>
+            <p className="nx-subtle">
+              {cfg.storeroomMode === 'simple'
+                ? 'Mode simple : le gérant affecté prend lui-même au magasin et confirme sa réception.'
+                : 'Double contrôle : celui qui sort du magasin et celui qui réceptionne sont deux personnes distinctes.'}{' '}
+              Chaque mouvement est journalisé ; une même sortie n’est jamais comptée deux fois.
+            </p>
+            {canEdit && (cfg.role === 'owner' || cfg.role === 'partner') && (
+              <SelectField
+                label="Mode de l’établissement"
+                value={cfg.storeroomMode ?? 'dual'}
+                onChange={(mode) =>
+                  void run('club.storeroom_mode', { settingId: uuidv7(), mode }, 'Mode envoyé')
+                }
+                options={[
+                  { value: 'dual', label: 'Double contrôle (deux personnes)' },
+                  { value: 'simple', label: 'Simple (le gérant se sert lui-même)' },
+                ]}
+              />
+            )}
+          </div>
+        </Card>
         <Card title="Magasins">
           {storerooms.length === 0 ? (
             <p className="nx-subtle">Aucun magasin.</p>

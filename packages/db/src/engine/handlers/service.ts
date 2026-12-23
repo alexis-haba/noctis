@@ -316,10 +316,17 @@ export async function lineDecide(
     const line = await lockLine(ctx, d.lineId);
     const n = await ctx.night(line.night_id, { mode: 'followup' });
     nightId = n.id;
-    await ctx.require('s36.accepter_une_commande_recue_par_qr', {
-      nightId: n.id,
-      assigned: (await ctx.heldShift(n.id, line.counter_id)) !== undefined,
-    });
+    const held = (await ctx.heldShift(n.id, line.counter_id)) !== undefined;
+    // D74 (clôture) : ligne arrivée après la fermeture de la caisse de son comptoir ; plus personne ne la tient.
+    // Qui consolide la soirée la refuse avec un motif (aucun stock ne bouge) ; l'accepter reste impossible.
+    if (!d.accept && !held && n.status !== 'operating') {
+      await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+      if (!d.reason?.trim()) fail('VALIDATION', 'Motif obligatoire pour refuser à la clôture');
+    } else
+      await ctx.require('s36.accepter_une_commande_recue_par_qr', {
+        nightId: n.id,
+        assigned: held,
+      });
     if (line.status !== 'pending')
       fail('LINE_STATE', `Ligne déjà décidée (${line.status})`, { lineId: line.id });
     const remaining = openQty(line);

@@ -1,9 +1,9 @@
 {
-  "when": "2026-12-22T16:32:47.700Z",
+  "when": "2026-12-23T09:11:19.854Z",
   "ok": true,
   "steps": [
     "✔ S32 · Un serveur sans mission d’ouverture ne peut pas ouvrir",
-    "✔ 04 · Tableau du frigo avant/après (physique 500, réservé 32) : « Stock du frigo Physique Réservé Libre Avant 500 32 468 Après remise 496 28 468 »",
+    "✔ 04 · Tableau du frigo avant/après (physique 109, réservé 35) : « Stock du frigo Physique Réservé Libre Avant 109 35 74 Après remise 105 31 74 »",
     "✔ 04 · 4 remises sur 6 : 2 sorties du réservé, le libre ne bouge pas, 2 restent réservées",
     "✔ 04 · Annulation d’1 unité réservée : retour au stock libre, 1 encore à remettre",
     "✔ Deux gérants, un groupe · le Bar 1 ne remet pas une ligne du Bar 2 (RIGHT_DENIED)",
@@ -23,7 +23,7 @@
     "✔ S18 · Ancienne ligne à 20000 FG (figée), nouvelle commande au prix VIP 99000 FG",
     "✔ Table VIP · 2 groupes, une facture chacun",
     "✔ D50 · Un second serveur n’ajoute rien sans l’accord du titulaire",
-    "✔ 10 · Contrôles : la saisie tardive est signalée (« 4 lignes encore en attente ou à remettre Remises d’argent comptées Aucun stock en transit 2 caisses ouvertes 1 écart à examiner (-5 000 FG) · reste visible 20 0 »)",
+    "✔ 10 · Contrôles : la saisie tardive est signalée (« 4 lignes encore en attente ou à remettre Décider Remises d’argent comptées Paiements confirmés Aucun stock en transit 2 caisses ouvertes Voir 1 écart à examiner »)",
     "✔ 10 · Fin du service enregistrée (service_ended)",
     "Ouverture par un serveur désigné : test API service.test (« sans soirée »), règle S32.",
     "✔ Aucune erreur JavaScript (0) "

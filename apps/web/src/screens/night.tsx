@@ -80,7 +80,8 @@ function HomeBody() {
   const snap = svc.snap;
   if (!snap) return null;
   const role = snap.me.role;
-  const n = snap.night;
+  // Carte de soirée : seulement pendant le service ; une soirée terminée se suit depuis la clôture.
+  const n = snap.night?.status === 'operating' ? snap.night : null;
   const mineTabs = snap.tabs.filter((t) => t.holderId === snap.me.memberId && t.status === 'open');
   const designated = snap.me.missions.includes('opening');
   return (
@@ -131,9 +132,11 @@ function HomeBody() {
           <ShareRequests className="nx-home__wide" />
           <MyTables />
           <div className="nx-actions nx-home__wide">
-            <Button block size="lg" icon="plus" onClick={() => go('/commande')}>
-              Nouvelle facture
-            </Button>
+            {snap.caps.takeOrders && (
+              <Button block size="lg" icon="plus" onClick={() => go('/commande')}>
+                Nouvelle facture
+              </Button>
+            )}
             <Button variant="secondary" block icon="receipt" onClick={() => go('/commandes')}>
               {count(mineTabs.length, 'facture ouverte', 'factures ouvertes', 'Mes factures')}
             </Button>
@@ -161,7 +164,12 @@ function HomeBody() {
         </>
       )}
 
-      {n && (role === 'manager' || role === 'head_manager') && <CounterEntry />}
+      {n &&
+        (role === 'manager' ||
+          role === 'head_manager' ||
+          (role === 'waiter' && (snap.caps.openTill === true || snap.caps.counter))) && (
+          <CounterEntry />
+        )}
 
       {n && snap.caps.supervise && snap.supervision && <Essentials sup={snap.supervision} />}
 
@@ -195,7 +203,9 @@ function MyTables() {
     .filter((t) => t.holderId === me && t.tableId)
     .map((t) => tableOf.get(t.tableId ?? '')?.areaId)
     .find(Boolean);
-  const [areaId, setArea] = useState<string>(mineArea ?? areas[0]?.id ?? '');
+  // L'espace suit celui des factures du serveur tant qu'il n'en a pas choisi un lui-même.
+  const [picked, setArea] = useState<string | null>(null);
+  const areaId = picked ?? mineArea ?? areas[0]?.id ?? '';
   const tables = snap.tables.filter((t) => t.active && t.areaId === areaId);
   const busy = tables
     .map((t) => ({ t, tabs: open.filter((x) => x.tableId === t.id) }))
@@ -259,7 +269,15 @@ function MyTables() {
                       {x.customerLabel ?? `Facture n° ${String(x.number)}`}{' '}
                       <span className="nx-subtle">· Moi</span>
                     </span>
-                    <span className="nx-num">{fgText(x.billedFg)}</span>
+                    {/* Même montant que « Commandes » : total commandé (servi + en attente), part en attente précisée. */}
+                    <span className="nx-num">
+                      {fgText(x.billedFg + x.pendingFg)}
+                      {x.pendingFg > 0 && (
+                        <small className="nx-subtle" style={{ display: 'block' }}>
+                          dont {fgText(x.pendingFg)} en attente
+                        </small>
+                      )}
+                    </span>
                   </button>
                 ) : (
                   <div key={x.id} className="nx-tablecard__other">
@@ -315,6 +333,8 @@ function CounterEntry() {
     );
   }
   const free = snap.counters.filter((c) => !c.shift);
+  // S32 : caisse provisoire du serveur désigné, jusqu'à l'arrivée d'un gérant.
+  const till = snap.me.role === 'waiter';
   const waiting = svc.pending.some((o) => o.type === 'shift.open');
   async function open(counterId: string) {
     setBusy(true);
@@ -324,9 +344,9 @@ function CounterEntry() {
         nightId: night.id,
         counterId,
         holderMemberId: snap?.me.memberId ?? '',
-        kind: 'regular',
+        kind: till ? 'provisional' : 'regular',
       });
-      toast('pending', 'Ouverture de caisse envoyée');
+      toast('pending', till ? 'Caisse provisoire envoyée' : 'Ouverture de caisse envoyée');
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Saisie impossible');
     } finally {
@@ -334,10 +354,15 @@ function CounterEntry() {
     }
   }
   return (
-    <Card title="Ouvrir ma caisse" action={<Badge tone="pending">À faire</Badge>}>
+    <Card
+      title={till ? 'Caisse provisoire' : 'Ouvrir ma caisse'}
+      action={<Badge tone="pending">À faire</Badge>}
+    >
       <div className="nx-stack">
         <p className="nx-muted">
-          La soirée est ouverte. Ouvrez votre caisse pour recevoir les commandes et encaisser.
+          {till
+            ? 'Votre mission de vente vous permet d’ouvrir une caisse provisoire à un comptoir sans gérant : vos ventes restent à votre nom, et le gérant la reprend à son arrivée en recomptant.'
+            : 'La soirée est ouverte. Ouvrez votre caisse pour recevoir les commandes et encaisser.'}
         </p>
         {free.length === 0 ? (
           <Banner tone="pending" title="Tous les comptoirs sont tenus" />
@@ -350,10 +375,10 @@ function CounterEntry() {
                 size="lg"
                 icon="register"
                 busy={busy}
-                disabled={waiting || !snap.caps.openShift}
+                disabled={waiting || !(till ? snap.caps.openTill : snap.caps.openShift)}
                 onClick={() => void open(c.id)}
               >
-                Ouvrir ma caisse · {c.name}
+                {till ? 'Ouvrir la caisse provisoire' : 'Ouvrir ma caisse'} · {c.name}
               </Button>
             ))}
           </div>
@@ -371,6 +396,8 @@ export function OpenNightScreen() {
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const snap = svc.snap;
+  // Une soirée terminée mais pas encore clôturée n'empêche pas d'ouvrir la suivante.
+  const live = snap?.night?.status === 'operating' ? snap.night : null;
   const date = businessDateForOpening(new Date());
   const role = snap?.me.role ?? null;
   const isWaiter = role === 'waiter';
@@ -437,16 +464,13 @@ export function OpenNightScreen() {
                 </div>
               </div>
             </Card>
-            {snap?.night ? (
+            {live ? (
               <>
                 <Banner tone="confirmed" title="Soirée déjà ouverte">
-                  {plainName(snap.night.openedByName)} l’a ouverte à {timeText(snap.night.openedAt)}
-                  .
+                  {plainName(live.openedByName)} l’a ouverte à {timeText(live.openedAt)}.
                 </Banner>
                 <PlannedEnd
-                  canEdit={['owner', 'partner', 'head_manager', 'manager'].includes(
-                    snap.me.role ?? '',
-                  )}
+                  canEdit={['owner', 'partner', 'head_manager', 'manager'].includes(role ?? '')}
                 />
               </>
             ) : isWaiter ? (
@@ -460,7 +484,7 @@ export function OpenNightScreen() {
             ) : (
               <Banner tone="pending" title="Soirée non ouverte" icon="alertCircle" />
             )}
-            {!snap?.night && canDesignate && (
+            {!live && canDesignate && (
               <Segmented
                 label="Qui ouvre ce soir ?"
                 value={who}
@@ -471,7 +495,7 @@ export function OpenNightScreen() {
                 ]}
               />
             )}
-            {!snap?.night && who === 'designate' && canDesignate ? (
+            {!live && who === 'designate' && canDesignate ? (
               <Card title="Serveur désigné">
                 <div className="nx-stack">
                   {waiters.map((w) => (
@@ -502,7 +526,7 @@ export function OpenNightScreen() {
                 </div>
               </Card>
             ) : (
-              !snap?.night && (
+              !live && (
                 <>
                   <Banner
                     tone="info"

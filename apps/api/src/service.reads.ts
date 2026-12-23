@@ -99,11 +99,15 @@ export async function serviceSnapshot(
       `SELECT n.id, n.label, n.business_date::text, n.status, n.opened_at, m.display_name AS opened_by_name, n.opening_mode,
               n.planned_end_at
          FROM club.night n JOIN club.member m ON m.club_id = n.club_id AND m.id = n.opened_by
-        WHERE n.club_id = $1 AND n.status = 'operating' LIMIT 1`,
+        WHERE n.club_id = $1 AND n.status IN ('operating', 'service_ended', 'closed_provisional')
+        ORDER BY (n.status = 'operating') DESC, n.opened_at DESC LIMIT 1`,
       [clubId],
     );
     const nr = nightRow.rows[0];
     const nightId = nr?.id ?? null;
+    // Après la fin du service, la soirée reste suivie jusqu'à la clôture définitive : remises, encaissements,
+    // remises d'argent et comptages se terminent ; aucune nouvelle commande (refusée aussi par le moteur).
+    const operating = nr?.status === 'operating';
     const missionKinds = missions.rows
       .filter((m) => m.night_id === null || m.night_id === nightId)
       .map((m) => m.kind);
@@ -131,13 +135,13 @@ export async function serviceSnapshot(
     const supervise = role === 'owner' || role === 'partner' || role === 'head_manager';
     const caps: ServiceCaps = {
       openNight:
-        !nightId &&
+        !operating &&
         (await allowed('s31.ouvrir_la_soiree', {
           assigned: true,
           missionCovers: missionKinds.includes('opening'),
         })),
       openShift:
-        nightId !== null &&
+        operating &&
         !mine &&
         (role === 'manager' || role === 'head_manager') &&
         (await allowed('s31.ouvrir_la_soiree', {
@@ -145,12 +149,19 @@ export async function serviceSnapshot(
           missionCovers: missionKinds.includes('opening'),
         })),
       takeOrders:
-        nightId !== null &&
+        operating &&
         (await allowed('s36.presenter_une_commande_par_qr', {
           ownRecord: true,
           assigned: mine !== undefined,
         })),
       counter: mine !== undefined,
+      // S32 : serveur désigné sous mission de vente : peut ouvrir une caisse provisoire.
+      openTill:
+        operating &&
+        !mine &&
+        role === 'waiter' &&
+        missionKinds.includes('provisional_till') &&
+        (await allowed('s32.vendre_avant_la_releve', { missionCovers: true })),
       supervise,
       configure: await allowed('d46.configurer_les_espaces_et_les_tables', {}),
       shareTabs: nightId !== null && (await allowed('s66.demander_un_ajout_chez_un_collegue', {})),
@@ -665,21 +676,27 @@ export async function serviceSnapshot(
           t.declared_by === me ||
           (mine?.shift_id !== null && t.to_shift_id === mine?.shift_id),
       )
-      .map((t) => ({
-        id: t.id,
-        kind: t.kind,
-        declaredBy: t.declared_by,
-        declaredByName: t.declared_by_name,
-        toShiftId: t.to_shift_id,
-        amountDeclaredFg: n(t.amount_declared_fg),
-        amountReceivedFg: t.amount_received_fg === null ? null : n(t.amount_received_fg),
-        varianceFg: t.variance_fg === null ? null : n(t.variance_fg),
-        status: t.status,
-        declaredAt: t.declared_at.toISOString(),
-        receivedAt: iso(t.received_at),
-        receivedByName: t.received_by_name,
-        note: t.note,
-      }));
+      .map((t) => {
+        // D74 : relève à double comptage indépendant : le montant du sortant reste caché à tous tant que
+        // l'entrant n'a pas validé le sien (révélé ensuite, avec les trois écarts).
+        const blind = t.kind === 'shift_handover' && t.status === 'declared';
+        return {
+          id: t.id,
+          kind: t.kind,
+          blind,
+          declaredBy: t.declared_by,
+          declaredByName: t.declared_by_name,
+          toShiftId: t.to_shift_id,
+          amountDeclaredFg: blind ? 0 : n(t.amount_declared_fg),
+          amountReceivedFg: t.amount_received_fg === null ? null : n(t.amount_received_fg),
+          varianceFg: t.variance_fg === null ? null : n(t.variance_fg),
+          status: t.status,
+          declaredAt: t.declared_at.toISOString(),
+          receivedAt: iso(t.received_at),
+          receivedByName: t.received_by_name,
+          note: t.note,
+        };
+      });
     // Planche 08 : emplacements du comptoir tenu, magasins, réceptions en attente (transferts envoyés).
     if (mine) {
       const locs = await c.query<{
@@ -714,7 +731,13 @@ export async function serviceSnapshot(
           ORDER BY t.sent_at`,
         [clubId, here.map((l) => l.id)],
       );
+      const mode = await c.query<{ m: string | null }>(
+        `SELECT (SELECT value->>'mode' FROM club.club_setting WHERE club_id = $1 AND key = 'storeroom_mode'
+            AND valid_from <= $2::timestamptz ORDER BY valid_from DESC, id DESC LIMIT 1) AS m`,
+        [clubId, at],
+      );
       base.counterStock = {
+        storeroomMode: mode.rows[0]?.m === 'simple' ? 'simple' : 'dual',
         locations: here.map((l) => ({ id: l.id, name: l.name, kind: l.kind })),
         storerooms: locs.rows
           .filter((l) => l.kind === 'storeroom')
@@ -766,8 +789,10 @@ export async function serviceSnapshot(
         outgoingName: h.out_name,
         incomingName: h.in_name,
         incomingId: h.incoming_member_id,
-        expectedFg: n(h.expected_cash_fg),
-        outgoingCountFg: n(h.counted_cash_fg),
+        // D74 : résultats révélés seulement après les deux validations.
+        blind: h.status === 'declared',
+        expectedFg: h.status === 'declared' ? 0 : n(h.expected_cash_fg),
+        outgoingCountFg: h.status === 'declared' ? 0 : n(h.counted_cash_fg),
         incomingCountFg: h.received === null ? null : n(h.received),
         status: h.status ?? 'received',
         at: h.declared_at.toISOString(),

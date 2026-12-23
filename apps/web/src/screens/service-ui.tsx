@@ -6,11 +6,14 @@ import { go } from '../lib/router.tsx';
 import { fgText, timeText, useService } from '../lib/service.tsx';
 import { SEND_STATE } from '../lib/view.ts';
 
-const OP_TITLE: Record<string, string> = {
+export const OP_TITLE: Record<string, string> = {
   'night.open': 'Ouverture de la soirée',
   'shift.open': 'Ouverture de votre caisse',
   'shift.handover': 'Relève du comptoir',
   'stock.count': 'Comptage du stock',
+  'variance.review': 'Examen d’un écart',
+  'quarantine.resolve': 'Traitement d’une quarantaine',
+  'club.storeroom_mode': 'Mode d’approvisionnement',
   'stock.receive': 'Réception de stock',
   'tab.transfer': 'Reprise ou déplacement de facture',
   'order.create': 'Commande',
@@ -99,6 +102,13 @@ export function ViewBanner() {
         }
       >
         {svc.error}
+      </Banner>
+    );
+  if (svc.snap?.night && svc.snap.night.status !== 'operating')
+    return (
+      <Banner tone="pending" title="Service terminé" icon="clock">
+        Plus aucune nouvelle commande. Terminez les remises, les encaissements, les remises d’argent
+        et les comptages : la clôture les attend.
       </Banner>
     );
   if (svc.source === 'cache')

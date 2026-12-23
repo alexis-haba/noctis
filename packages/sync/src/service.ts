@@ -170,6 +170,8 @@ export interface CancelRequestView {
 export interface TransferView {
   id: string;
   kind: 'cash_handover' | 'safe_deposit' | 'shift_handover';
+  /** D74 : relève non encore recomptée : montant du sortant caché (0), révélé après les deux validations. */
+  blind?: boolean;
   declaredBy: string;
   declaredByName: string;
   toShiftId: string | null;
@@ -264,6 +266,8 @@ export interface Supervision {
 
 /** Planche 08 : stock du comptoir tenu (emplacements, magasins, réceptions envoyées non confirmées). */
 export interface CounterStock {
+  /** D74 : en mode simple, le gérant affecté réceptionne lui-même ce qu'il a pris au magasin. */
+  storeroomMode?: 'simple' | 'dual';
   locations: { id: string; name: string; kind: string }[];
   storerooms: { id: string; name: string }[];
   incoming: {
@@ -288,6 +292,8 @@ export interface HandoverView {
   outgoingName: string;
   incomingName: string;
   incomingId: string;
+  /** D74 : comptages cachés tant que l'entrant n'a pas validé le sien. */
+  blind: boolean;
   expectedFg: number;
   outgoingCountFg: number;
   incomingCountFg: number | null;
@@ -300,6 +306,8 @@ export interface ServiceCaps {
   openNight: boolean;
   /** Ouvrir un poste à un comptoir (« ouvrir sa caisse »). */
   openShift: boolean;
+  /** S32 : ouvrir une caisse provisoire (serveur désigné sous mission de vente). */
+  openTill?: boolean;
   takeOrders: boolean;
   /** Travailler au comptoir : file, acceptation, remise, vente directe, encaissement, remises d'argent. */
   counter: boolean;

@@ -289,7 +289,8 @@ function Supervision() {
                 <div key={t.id} className="nx-orow" style={{ cursor: 'default' }}>
                   <span>
                     <span className="nx-orow__title">
-                      {plainName(t.declaredByName)} · {fgText(t.amountDeclaredFg)} déclarés
+                      {plainName(t.declaredByName)} ·{' '}
+                      {t.blind ? 'relève à l’aveugle' : `${fgText(t.amountDeclaredFg)} déclarés`}
                     </span>
                     <span className="nx-orow__sub" style={{ display: 'block' }}>
                       {timeText(t.declaredAt)}
@@ -477,7 +478,7 @@ function NightSummary({ snap, onGo }: { snap: ServiceSnapshot; onGo: (t: SupTab)
         t.status === 'to_review'
           ? `Écart de remise · ${fgText(t.varianceFg ?? 0)}`
           : t.status === 'declared'
-            ? `Remise en transit · ${fgText(t.amountDeclaredFg)}`
+            ? `Remise en transit · ${t.blind ? 'relève à l’aveugle' : fgText(t.amountDeclaredFg)}`
             : `Remise reçue · ${fgText(t.amountReceivedFg ?? 0)}`,
       sub: plainName(t.declaredByName),
     })),
