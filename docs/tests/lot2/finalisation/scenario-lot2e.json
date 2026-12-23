@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-23T10:28:38.818Z",
+  "when": "2026-12-23T11:41:25.918Z",
   "ok": true,
   "steps": [
     "✔ S32 · Soirée ouverte depuis l’interface par le serveur désigné",
@@ -18,16 +18,23 @@
     "✔ S66 · Accord retiré avec motif ; les saisies antérieures restent valables",
     "✔ 07 · 1 unité libérée, 1 encore réservée, aucun remboursement",
     "✔ 06 · Écart de −5 000 FG au nom du serveur, à examiner ; la facture reste réglée",
+    "✔ D79 · Entrant absent : caisse confiée par le gérant principal, motif journalisé, argent en transit au sortant",
+    "✔ D79 · Le nouvel entrant recompte à l’aveugle ; sa caisse démarre au montant reçu",
     "✔ Clôture 1 · Fin du service ; saisie hors ligne postérieure reçue → quarantaine",
     "✔ Clôture 1 · Saisie hors ligne antérieure reçue après → rattachée à la soirée",
     "✔ Clôture 2 · Caisse close ; saisie hors ligne antérieure reçue → ligne sans comptoir ouvert",
+    "✔ D77 · Encaissement hors ligne antérieur reçu après le comptage → espèces tardives au tiroir clos",
     "✔ Clôture 3 · Clôture provisoire ; saisie hors ligne reçue ensuite → quarantaine",
-    "✔ Clôture · Chaque contrôle en défaut porte son action (« 1 ligne encore en attente ou à remettre Décider Remises d’argent comptées Paiements confirmés Aucun stock en transit Toutes les caisses comptées 5 écarts à examiner (5 constaté(s)) Examiner Aucune saisie tardive après co »)",
-    "✔ Clôture · L’argent compté qui reste au tiroir clos n’est pas signalé comme tardif",
+    "✔ Clôture · Chaque contrôle en défaut porte son action (« 1 ligne encore en attente ou à remettre Décider Remises d’argent comptées Paiements confirmés Aucun stock en transit Toutes les caisses comptées 5 écarts à examiner (5 constaté(s)) Examiner 10 000 FG arrivés après compta »)",
+    "✔ Clôture · Seules les espèces tardives sont signalées (10 000 FG) ; l’argent compté resté au tiroir ne l’est pas",
+    "✔ D77 · Dépôt au coffre déclaré par le titulaire, compté et confirmé par l’associé ; blocage levé",
     "✔ Clôture 4 · 5 écart(s) arbitré(s) par l’associé, motifs journalisés",
+    "✔ D80 · Remise constatée par le gérant principal, motif journalisé ; le reste dû suit la facture",
     "✔ Clôture 4 · Pendant la résolution, saisie hors ligne antérieure → rattachée (à décider)",
-    "✔ Clôture 4 · 2 impayé(s) qualifié(s) (80000 FG), au nom du serveur titulaire",
+    "✔ Clôture 4 · 3 impayé(s) qualifié(s) (90000 FG), au nom du serveur titulaire",
     "✔ Clôture 5 · Soirée verrouillée, rapport définitif figé",
+    "✔ D75 · Définitive avec 1 écart(s) non arbitré(s), confié(s) à qui verrouille",
+    "✔ D75 · Traitement confié au patron par l’associé ; historique conservé, aucune retenue",
     "✔ Clôture 5 · Saisie hors ligne reçue après la définitive → quarantaine (jamais perdue)",
     "✔ Clôture 5 · Quarantaine traitée depuis l’écran, opération conservée au journal",
     "✔ Clôture 6 · Encaissement hors ligne reçu après la définitive (deux téléphones) → quarantaine",
@@ -94,12 +101,32 @@
       "title": "Planche 06 · Remise d’argent : écart à examiner, client à jour"
     },
     {
+      "file": "D79-01-entrant-absent.png",
+      "title": "Entrant absent : caisse confiée à un autre gérant"
+    },
+    {
+      "file": "D79-02-journal-entrant-absent.png",
+      "title": "Journal des relèves : entrant absent signalé"
+    },
+    {
       "file": "C-01-anomalies-actions.png",
       "title": "Clôture provisoire : anomalies et leurs actions"
     },
     {
+      "file": "D77-01-especes-tardives.png",
+      "title": "Espèces tardives : définitive bloquée, dépôt au coffre"
+    },
+    {
+      "file": "D77-02-reception-coffre.png",
+      "title": "Dépôt au coffre : compté et confirmé par l’associé"
+    },
+    {
       "file": "C-02-arbitrage.png",
       "title": "Arbitrage nommé d’un écart (aucune dette automatique)"
+    },
+    {
+      "file": "D80-01-constater-remise.png",
+      "title": "Ligne tardive réellement servie : constat motivé"
     },
     {
       "file": "C-03-refus-motive.png",
@@ -120,6 +147,18 @@
     {
       "file": "C-04-cloture-definitive.png",
       "title": "Clôture définitive : plus aucun blocage"
+    },
+    {
+      "file": "D82-01-a-traiter.png",
+      "title": "À traiter : soirées nécessitant une intervention"
+    },
+    {
+      "file": "D75-01-confier-traitement.png",
+      "title": "Écart non arbitré : traitement confié"
+    },
+    {
+      "file": "D75-02-dossier-de-suivi.png",
+      "title": "Dossier de suivi : responsable et historique"
     },
     {
       "file": "C-05-quarantaine-apres-definitive.png",

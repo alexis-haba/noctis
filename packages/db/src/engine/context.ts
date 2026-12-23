@@ -187,7 +187,11 @@ export class OpContext {
       facts.assigned === true &&
       (await this.onTill())
     ) {
-      const covers = await this.missionCovers('provisional_till', nightId ? { nightId } : {});
+      // D78 : mission limitée au comptoir de la caisse ; jamais d'arbitrage ni d'autorisation exceptionnelle.
+      const covers = await this.missionCovers('provisional_till', {
+        ...(nightId ? { nightId } : {}),
+        ...(counterId ? { counterId } : {}),
+      });
       const d = await decideFor(this.c, { ...scope, at: this.at }, 's32.vendre_avant_la_releve', {
         missionCovers: covers,
       });

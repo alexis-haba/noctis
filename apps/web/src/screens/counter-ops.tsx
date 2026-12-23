@@ -20,7 +20,7 @@ import {
 } from '@noctis/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { uuidv7 } from '../lib/device.ts';
-import { go } from '../lib/router.tsx';
+import { go, useRoute } from '../lib/router.tsx';
 import { fgText, plainName, timeText, useService } from '../lib/service.tsx';
 import { useSession } from '../lib/session.tsx';
 import { count } from '../lib/text.ts';
@@ -361,6 +361,14 @@ function Handover() {
   const [kind, setKind] = useState<'normal' | 'provisional'>('normal');
   const [reason, setReason] = useState('');
   const [confirm, setConfirm] = useState(false);
+  // D79 : entrant absent : un responsable confie la caisse à un autre gérant (motif obligatoire).
+  const [reroute, setReroute] = useState<{
+    id: string;
+    outgoingId: string;
+    incomingId: string;
+  } | null>(null);
+  const [rerouteTo, setRerouteTo] = useState('');
+  const [rerouteReason, setRerouteReason] = useState('');
   // D74 : contrôle du stock transmis (compté à l'aveugle, endommagé, justification), rattaché à la relève.
   const [withStock, setWithStock] = useState(false);
   const [stock, setStock] = useState<
@@ -658,11 +666,37 @@ function Handover() {
                           ? ' · provisoire'
                           : ''}
                     </p>
-                    {h.blind || gap === null ? (
-                      <p className="nx-subtle">
-                        Comptages révélés après les deux validations : aucun montant n’est montré à
-                        l’entrant avant son propre comptage.
+                    {h.absentNames.length > 0 && (
+                      <p className="nx-subtle" data-handover-absent>
+                        Entrant absent : {h.absentNames.map(plainName).join(', ')} · caisse confiée
+                        à {plainName(h.incomingName)}
                       </p>
+                    )}
+                    {h.blind || gap === null ? (
+                      <>
+                        <p className="nx-subtle">
+                          Comptages révélés après les deux validations : aucun montant n’est montré
+                          à l’entrant avant son propre comptage.
+                        </p>
+                        {supervise && h.blind && h.incomingId !== me && (
+                          <Button
+                            variant="ghost"
+                            icon="userSwap"
+                            data-handover-reroute
+                            onClick={() => {
+                              setReroute({
+                                id: h.id,
+                                outgoingId: h.outgoingId,
+                                incomingId: h.incomingId,
+                              });
+                              setRerouteTo('');
+                              setRerouteReason('');
+                            }}
+                          >
+                            Entrant absent : confier à un autre gérant
+                          </Button>
+                        )}
+                      </>
                     ) : (
                       <dl className="nx-kv" data-handover-gaps>
                         <dt>Attendu</dt>
@@ -690,6 +724,58 @@ function Handover() {
           </ul>
         </Card>
       )}
+      <ConfirmDialog
+        open={reroute !== null}
+        icon="userSwap"
+        title="Entrant absent"
+        confirmLabel="Confier la caisse"
+        busy={busy}
+        confirmDisabled={rerouteTo === '' || rerouteReason.trim().length < 3}
+        onCancel={() => setReroute(null)}
+        onConfirm={() => {
+          if (!reroute) return;
+          void run('Caisse confiée · le nouvel entrant recompte', () =>
+            svc.capture('shift.handover_reroute', {
+              rerouteId: uuidv7(),
+              handoverId: reroute.id,
+              incomingMemberId: rerouteTo,
+              newShiftId: uuidv7(),
+              cashCountId: uuidv7(),
+              transferId: uuidv7(),
+              reason: rerouteReason.trim(),
+            }),
+          ).then((ok) => {
+            if (ok) setReroute(null);
+          });
+        }}
+      >
+        <div className="nx-stack">
+          <p>
+            L’argent compté par le sortant reste en transit à son nom. Le nouvel entrant le recompte
+            à l’aveugle ; le poste inutilisé de l’absent est clos à zéro.
+          </p>
+          <SelectField
+            label="Nouvel entrant"
+            value={rerouteTo}
+            onChange={setRerouteTo}
+            options={[
+              { value: '', label: 'Choisir' },
+              ...candidates
+                .filter(
+                  (s) => s.memberId !== reroute?.outgoingId && s.memberId !== reroute?.incomingId,
+                )
+                .map((s) => ({ value: s.memberId, label: plainName(s.name) })),
+            ]}
+          />
+          <TextField
+            label="Motif"
+            value={rerouteReason}
+            onValue={setRerouteReason}
+            maxLength={200}
+            placeholder="Ex. : entrant absent, injoignable"
+          />
+        </div>
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirm}
         icon="userSwap"
@@ -763,6 +849,9 @@ interface Variance {
   recountHolderId: string | null;
   involved: string[];
   reviews: { action: string; note: string; by: string; at: string; recountFg: number | null }[];
+  assigneeId: string | null;
+  assigneeName: string | null;
+  assignments: { to: string; by: string; at: string; note: string | null }[];
 }
 interface ClosingView {
   night: { id: string; label: string; businessDate: string; status: string } | null;
@@ -802,6 +891,13 @@ interface ClosingView {
     toShiftId: string | null;
     toCounterName: string | null;
   }[];
+  safeId: string | null;
+  safeDeposits: {
+    transferId: string;
+    declaredBy: string;
+    declaredByName: string;
+    amountFg: number;
+  }[];
   lines: { counterId: string; pending: number; accepted: number }[];
   orphanLines: { lineId: string; productName: string; counterName: string; qty: number }[];
   quarantine: {
@@ -822,6 +918,8 @@ interface ClosingView {
     qualifiedFg: number;
     remainingFg: number;
     reason: string | null;
+    creditAuthors: string[];
+    recoveryNames: string[];
   }[];
   blockers: Record<string, number>;
   caps: {
@@ -830,6 +928,7 @@ interface ClosingView {
     closeFinal: boolean;
     arbitrate: boolean;
     consolidate: boolean;
+    collectSafe: boolean;
   };
 }
 
@@ -847,6 +946,7 @@ const BLOCKER: Record<string, [string, string]> = {
   linesOpen: ['ligne en attente ou à remettre', 'lignes en attente ou à remettre'],
   quarantineOpen: ['envoi hors ligne en quarantaine', 'envois hors ligne en quarantaine'],
   unpaidTabs: ['facture non soldée à qualifier', 'factures non soldées à qualifier'],
+  lateCash: ['caisse close avec espèces tardives', 'caisses closes avec espèces tardives'],
 };
 const REVIEW: Record<string, string> = {
   contest: 'Contestation',
@@ -900,14 +1000,23 @@ type Ask = 'end' | 'close' | 'final' | null;
 type Review = { v: Variance; action: 'contest' | 'recount' | 'arbitrate' } | null;
 /** Décision nommée et motivée : refus d'une ligne ou d'une quarantaine, régularisation (D76), impayé (D83). */
 type Refusal = {
-  kind: 'line' | 'quarantine' | 'regularize' | 'unpaid';
+  kind: 'line' | 'observe' | 'quarantine' | 'regularize' | 'unpaid';
   id: string;
   label: string;
   duplicates?: number;
+  /** D80 : quantité constatée remise. */
+  qty?: number;
+  /** D76 : transfert à régulariser avec son montant compté à la réception. */
+  transfer?: boolean;
   amountFg?: number;
 } | null;
 const REFUSAL_UI = {
   line: ['Refuser', 'x', 'Journalisé avec votre nom ; aucun stock ni argent ne bouge.'],
+  observe: [
+    'Constater la remise',
+    'check',
+    'La boisson a réellement été servie : le stock sort du comptoir et le reste dû suit la facture (encaisser ou qualifier en impayé).',
+  ],
   quarantine: ['Refuser', 'x', 'Journalisé avec votre nom ; aucun stock ni argent ne bouge.'],
   regularize: [
     'Régulariser',
@@ -947,9 +1056,15 @@ function Closing() {
   const [decision, setDecision] = useState<Decision>('counting_error');
   const [refusal, setRefusal] = useState<Refusal>(null);
   const [notDup, setNotDup] = useState(false);
+  const [safeCount, setSafeCount] = useState<Record<string, number>>({});
+  const [assign, setAssign] = useState<Variance | null>(null);
+  const [recovery, setRecovery] = useState('');
+  const [regCount, setRegCount] = useState(0);
+  const [assignTo, setAssignTo] = useState('');
+  const nightParam = useRoute().params.get('nuit');
   const load = () =>
     s
-      .call<ClosingView>('/club/closing')
+      .call<ClosingView>(nightParam ? `/club/closing?nightId=${nightParam}` : '/club/closing')
       .then((v) => {
         setView(v);
         setError(null);
@@ -957,7 +1072,7 @@ function Closing() {
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Lecture impossible'));
   useEffect(() => {
     void load();
-  }, [svc.snap]);
+  }, [svc.snap, nightParam]);
   if (error && !view)
     return (
       <Banner tone="error" title="Lecture impossible">
@@ -1077,6 +1192,10 @@ function Closing() {
     },
   ];
   const own = current && current.open && current.holderId === me;
+  // D75 : le traitement d'un écart revient à une personne qui peut arbitrer.
+  const arbiters = (svc.snap?.staff ?? []).filter((m) =>
+    ['owner', 'partner', 'head_manager'].includes(m.role),
+  );
   const blockers = Object.entries(view.blockers).filter(([, v]) => v > 0);
   const sendRefusal = () => {
     if (!refusal) return;
@@ -1087,14 +1206,32 @@ function Closing() {
         ? svc.capture('line.decide', {
             decisions: [{ lineId: refusal.id, accept: false, reason: why }],
           })
-        : k === 'unpaid'
-          ? svc.capture('tab.unpaid', { caseId: uuidv7(), tabId: refusal.id, reason: why })
-          : svc.capture('quarantine.resolve', {
-              operationId: refusal.id,
-              resolution: k === 'regularize' ? 'applied_as_exception' : 'rejected_with_reason',
-              note: why,
-              ...(k === 'regularize' && refusal.duplicates ? { notDuplicate: true } : {}),
-            }),
+        : k === 'observe'
+          ? svc.capture('line.serve', {
+              items: [
+                {
+                  lineId: refusal.id,
+                  acceptQty: refusal.qty ?? 1,
+                  deliverQty: refusal.qty ?? 1,
+                  deliveryId: uuidv7(),
+                  observedReason: why,
+                },
+              ],
+            })
+          : k === 'unpaid'
+            ? svc.capture('tab.unpaid', {
+                caseId: uuidv7(),
+                tabId: refusal.id,
+                reason: why,
+                ...(recovery ? { recoveryMemberId: recovery } : {}),
+              })
+            : svc.capture('quarantine.resolve', {
+                operationId: refusal.id,
+                resolution: k === 'regularize' ? 'applied_as_exception' : 'rejected_with_reason',
+                note: why,
+                ...(k === 'regularize' && refusal.duplicates ? { notDuplicate: true } : {}),
+                ...(k === 'regularize' && refusal.transfer ? { amountReceivedFg: regCount } : {}),
+              }),
     ).then((ok) => {
       if (ok) setRefusal(null);
       void load();
@@ -1288,6 +1425,23 @@ function Closing() {
                   </Badge>
                 </div>
                 {v.explanation && <p className="nx-subtle">{decisionText(v.explanation)}</p>}
+                {open && v.assigneeName && (
+                  <p className="nx-subtle" data-assignee>
+                    Traitement confié à {plainName(v.assigneeName)}
+                    {v.assigneeId === me ? ' (vous)' : ''}
+                  </p>
+                )}
+                {v.assignments.length > 1 && (
+                  <ul className="nx-hjournal">
+                    {v.assignments.map((a) => (
+                      <li key={`${a.to}-${a.at}`}>
+                        <strong>Confié</strong> à {plainName(a.to)} par {plainName(a.by)} ·{' '}
+                        {timeText(a.at)}
+                        {a.note ? ` — ${a.note}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {v.reviews.length > 0 && (
                   <ul className="nx-hjournal">
                     {v.reviews.map((r) => (
@@ -1324,6 +1478,19 @@ function Closing() {
                         }}
                       >
                         Recompter
+                      </Button>
+                    )}
+                    {view.caps.arbitrate && arbiters.length > 0 && (
+                      <Button
+                        variant="secondary"
+                        icon="userSwap"
+                        onClick={() => {
+                          setNote('');
+                          setAssignTo(arbiters[0]?.memberId ?? '');
+                          setAssign(v);
+                        }}
+                      >
+                        Confier le traitement
                       </Button>
                     )}
                     {view.caps.arbitrate && v.responsibleId !== me && (
@@ -1376,6 +1543,24 @@ function Closing() {
                           Refuser avec motif
                         </Button>
                       )}
+                      {view.caps.consolidate && (
+                        <Button
+                          variant="ghost"
+                          icon="check"
+                          data-orphan-observe
+                          onClick={() => {
+                            setNote('');
+                            setRefusal({
+                              kind: 'observe',
+                              id: l.lineId,
+                              label: `${l.qty} × ${l.productName}`,
+                              qty: l.qty,
+                            });
+                          }}
+                        >
+                          Constater la remise
+                        </Button>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -1408,7 +1593,9 @@ function Closing() {
                               id: q.operationId,
                               label: OP_TITLE[q.type] ?? q.type,
                               duplicates: q.possibleDuplicates,
+                              transfer: q.type === 'money.transfer.declare',
                             });
+                            setRegCount(0);
                           }}
                         >
                           Régulariser
@@ -1464,6 +1651,19 @@ function Closing() {
                           Motif : {u.reason}
                         </span>
                       )}
+                      {u.qualifiedFg > 0 && (
+                        <span
+                          className="nx-orow__sub"
+                          style={{ display: 'block' }}
+                          data-unpaid-roles
+                        >
+                          Commandes prises par{' '}
+                          {u.creditAuthors.map((x) => plainName(x)).join(', ') || '—'} ·
+                          recouvrement :{' '}
+                          {u.recoveryNames.map((x) => plainName(x)).join(', ') || '—'} · aucune
+                          dette personnelle
+                        </span>
+                      )}
                     </span>
                     <Badge
                       tone={u.dueFg > 0 ? 'pending' : u.remainingFg > 0 ? 'violet' : 'confirmed'}
@@ -1512,7 +1712,7 @@ function Closing() {
           </div>
         </Card>
       )}
-      {view.late.length > 0 && (
+      {(view.late.length > 0 || view.safeDeposits.length > 0) && (
         <Card title="Argent arrivé après comptage">
           <div className="nx-stack" id="closing-late" data-closing-late>
             {view.late.map((l) => (
@@ -1526,6 +1726,28 @@ function Closing() {
                   </span>
                   <span className="nx-num nx-amber">{fgText(l.amountFg)}</span>
                 </div>
+                {l.holderId === me && view.safeId && (
+                  <Button
+                    block
+                    variant="secondary"
+                    icon="lock"
+                    busy={busy}
+                    onClick={() =>
+                      void run('Dépôt au coffre déclaré', () =>
+                        svc.capture('money.transfer.declare', {
+                          transferId: uuidv7(),
+                          kind: 'safe_deposit',
+                          nightId: night.id,
+                          fromShiftId: l.shiftId,
+                          toMoneyAccountId: view.safeId ?? '',
+                          amountFg: l.amountFg,
+                        }),
+                      ).then(() => load())
+                    }
+                  >
+                    Déposer au coffre
+                  </Button>
+                )}
                 {l.holderId === me && l.toShiftId ? (
                   <Button
                     block
@@ -1550,8 +1772,47 @@ function Closing() {
                   <p className="nx-subtle">
                     {l.toShiftId
                       ? `${plainName(l.holderName)} remet cet argent à ${l.toCounterName ?? 'la caisse ouverte'} ; il reste à son nom d’ici là.`
-                      : 'Aucune caisse ouverte pour le recevoir : rouvrir un poste à ce comptoir.'}
+                      : `Aucune caisse ouverte : ${plainName(l.holderName)} le dépose au coffre, compté par le gérant principal.`}
                   </p>
+                )}
+              </div>
+            ))}
+            {view.safeDeposits.map((d) => (
+              <div key={d.transferId} className="nx-variance" data-safe-deposit>
+                <div className="nx-variance__head">
+                  <span>
+                    <span className="nx-orow__title">Dépôt au coffre</span>
+                    <span className="nx-orow__sub" style={{ display: 'block' }}>
+                      Déclaré par {plainName(d.declaredByName)} · en transit à son nom
+                    </span>
+                  </span>
+                  <span className="nx-num nx-amber">{fgText(d.amountFg)}</span>
+                </div>
+                {view.caps.collectSafe && d.declaredBy !== me && (
+                  <div className="nx-stack nx-stack--sm">
+                    <TextField
+                      label="Montant compté (FG)"
+                      inputMode="numeric"
+                      value={amountText(safeCount[d.transferId] ?? 0)}
+                      onValue={(v) => setSafeCount({ ...safeCount, [d.transferId]: digits(v) })}
+                      hint="Compté à l’aveugle ; un écart est inscrit à examiner, jamais corrigé en silence."
+                    />
+                    <Button
+                      block
+                      icon="check"
+                      busy={busy}
+                      onClick={() =>
+                        void run('Réception confirmée', () =>
+                          svc.capture('money.transfer.confirm', {
+                            transferId: d.transferId,
+                            amountReceivedFg: safeCount[d.transferId] ?? 0,
+                          }),
+                        ).then(() => load())
+                      }
+                    >
+                      Confirmer la réception au coffre
+                    </Button>
+                  </div>
                 )}
               </div>
             ))}
@@ -1643,11 +1904,33 @@ function Closing() {
         onConfirm={sendRefusal}
       >
         <div className="nx-stack">
+          {refusal?.kind === 'unpaid' && (
+            <SelectField
+              label="Responsable du recouvrement"
+              value={recovery}
+              onChange={setRecovery}
+              options={[
+                { value: '', label: 'Moi-même' },
+                ...(svc.snap?.staff ?? [])
+                  .filter((m) => m.memberId !== me)
+                  .map((m) => ({ value: m.memberId, label: plainName(m.name) })),
+              ]}
+            />
+          )}
           {refusal?.kind === 'regularize' && !!refusal.duplicates && (
             <Banner tone="pending" title="Doublon possible">
               {count(refusal.duplicates, 'saisie déjà appliquée', 'saisies déjà appliquées')} du
               même auteur, au même contenu. Vérifiez avant de régulariser.
             </Banner>
+          )}
+          {refusal?.kind === 'regularize' && refusal.transfer && (
+            <TextField
+              label="Montant compté à la réception (FG)"
+              inputMode="numeric"
+              value={amountText(regCount)}
+              onValue={(v) => setRegCount(digits(v))}
+              hint="Comptez à l’aveugle ; un écart avec le montant déclaré reste à examiner."
+            />
           )}
           <TextField
             label="Motif"
@@ -1662,6 +1945,45 @@ function Closing() {
               label="J’ai vérifié : ce n’est pas un doublon"
             />
           )}
+        </div>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={assign !== null}
+        icon="userSwap"
+        title={`Confier le traitement · ${assign?.label ?? ''}`}
+        confirmLabel="Confier"
+        confirmDisabled={!assignTo}
+        busy={busy}
+        onCancel={() => setAssign(null)}
+        onConfirm={() => {
+          if (!assign) return;
+          void run('Traitement confié', () =>
+            svc.capture('variance.assign', {
+              assignmentId: uuidv7(),
+              kind: assign.kind,
+              varianceId: assign.id,
+              memberId: assignTo,
+              ...(note.trim().length >= 3 ? { note: note.trim() } : {}),
+            }),
+          ).then((ok) => {
+            if (ok) setAssign(null);
+            void load();
+          });
+        }}
+      >
+        <div className="nx-stack">
+          <SelectField
+            label="Responsable du traitement"
+            value={assignTo}
+            onChange={setAssignTo}
+            options={arbiters.map((m) => ({ value: m.memberId, label: plainName(m.name) }))}
+          />
+          <TextField
+            label="Note (facultative)"
+            value={note}
+            onValue={setNote}
+            hint="L’historique garde chaque affectation ; aucune retenue automatique."
+          />
         </div>
       </ConfirmDialog>
       <ConfirmDialog

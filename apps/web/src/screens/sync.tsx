@@ -86,6 +86,8 @@ const OP_LABEL: Record<string, string> = {
   'stock.receive': 'Réception de stock',
   'tab.transfer': 'Reprise ou déplacement de facture',
   'tab.unpaid': 'Qualification d’un impayé',
+  'variance.assign': 'Traitement d’un écart confié',
+  'shift.handover_reroute': 'Relève confiée à un autre entrant',
   'night.close_provisional': 'Clôture provisoire',
   'night.end_service': 'Fin du service',
   'order.create': 'Commande',

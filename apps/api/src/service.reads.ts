@@ -81,8 +81,12 @@ export async function serviceSnapshot(
       'SELECT display_name FROM club.member WHERE club_id = $1 AND id = $2',
       [clubId, me],
     );
-    const missions = await c.query<{ kind: string; night_id: string | null }>(
-      `SELECT kind, night_id FROM club.mission WHERE club_id = $1 AND member_id = $2 AND valid @> $3::timestamptz
+    const missions = await c.query<{
+      kind: string;
+      night_id: string | null;
+      counter_id: string | null;
+    }>(
+      `SELECT kind, night_id, counter_id FROM club.mission WHERE club_id = $1 AND member_id = $2 AND valid @> $3::timestamptz
          AND (ended_at IS NULL OR ended_at > $3::timestamptz)`,
       [clubId, me, at],
     );
@@ -111,6 +115,13 @@ export async function serviceSnapshot(
     const missionKinds = missions.rows
       .filter((m) => m.night_id === null || m.night_id === nightId)
       .map((m) => m.kind);
+    // D78 : comptoirs où la mission de caisse provisoire permet d'ouvrir une caisse.
+    const tillCounterIds = missions.rows
+      .filter(
+        (m) => m.kind === 'provisional_till' && (m.night_id === null || m.night_id === nightId),
+      )
+      .map((m) => m.counter_id)
+      .filter((x): x is string => x !== null);
 
     // ------------------------------------------------------------------ capacités (masquage seulement)
     const scope = { clubId, memberId: me, at, ...(nightId ? { nightId } : {}) };
@@ -290,7 +301,13 @@ export async function serviceSnapshot(
     const base: ServiceSnapshot = {
       stamp,
       serverTime: at,
-      me: { memberId: me, name: meRow.rows[0]?.display_name ?? '', role, missions: missionKinds },
+      me: {
+        memberId: me,
+        name: meRow.rows[0]?.display_name ?? '',
+        role,
+        missions: missionKinds,
+        tillCounterIds,
+      },
       caps,
       night: null,
       myShift: mine?.shift_id ? { id: mine.shift_id, counterId: mine.id } : null,
@@ -677,7 +694,7 @@ export async function serviceSnapshot(
          JOIN club.member a ON a.club_id = t.club_id AND a.id = t.declared_by
          JOIN club.ledger_account acc ON acc.club_id = t.club_id AND acc.id = t.to_account_id
          LEFT JOIN club.member r ON r.club_id = t.club_id AND r.id = t.received_by
-        WHERE t.club_id = $1 AND t.night_id = $2 ORDER BY t.declared_at`,
+        WHERE t.club_id = $1 AND t.night_id = $2 AND t.status <> 'rerouted' ORDER BY t.declared_at`,
       [clubId, nightId],
     );
     base.transfers = transfers.rows
@@ -781,14 +798,24 @@ export async function serviceSnapshot(
         declared_at: Date;
         received: string | null;
         status: string | null;
+        absent_names: string[];
+        out_id: string;
       }>(
+        // D79 : la dernière reprise (entrant absent) fait foi pour l'entrant et le transfert à recompter.
         `SELECT h.id, h.counter_id, h.kind, h.reason, h.expected_cash_fg, h.counted_cash_fg,
-                o.display_name AS out_name, i.display_name AS in_name, h.incoming_member_id, h.declared_at,
-                t.amount_received_fg AS received, t.status
+                o.display_name AS out_name, h.outgoing_member_id AS out_id, i.display_name AS in_name, i.id AS incoming_member_id, h.declared_at,
+                t.amount_received_fg AS received, t.status,
+                coalesce((SELECT array_agg(am.display_name ORDER BY rr.created_at) FROM club.handover_reroute rr
+                            JOIN club.member am ON am.club_id = rr.club_id AND am.id = rr.absent_member_id
+                           WHERE rr.club_id = h.club_id AND rr.handover_id = h.id), '{}') AS absent_names
            FROM club.shift_handover h
+           LEFT JOIN LATERAL (SELECT rr.incoming_member_id, rr.new_transfer_id FROM club.handover_reroute rr
+                               WHERE rr.club_id = h.club_id AND rr.handover_id = h.id
+                               ORDER BY rr.created_at DESC, rr.id DESC LIMIT 1) r ON true
            JOIN club.member o ON o.club_id = h.club_id AND o.id = h.outgoing_member_id
-           JOIN club.member i ON i.club_id = h.club_id AND i.id = h.incoming_member_id
-           LEFT JOIN club.money_transfer t ON t.club_id = h.club_id AND t.id = h.transfer_id
+           JOIN club.member i ON i.club_id = h.club_id AND i.id = coalesce(r.incoming_member_id, h.incoming_member_id)
+           LEFT JOIN club.money_transfer t ON t.club_id = h.club_id
+                 AND t.id = CASE WHEN r.incoming_member_id IS NULL THEN h.transfer_id ELSE r.new_transfer_id END
           WHERE h.club_id = $1 AND h.night_id = $2 ORDER BY h.declared_at`,
         [clubId, nightId],
       );
@@ -798,6 +825,7 @@ export async function serviceSnapshot(
         kind: h.kind,
         reason: h.reason,
         outgoingName: h.out_name,
+        outgoingId: h.out_id,
         incomingName: h.in_name,
         incomingId: h.incoming_member_id,
         // D74 : résultats révélés seulement après les deux validations.
@@ -807,6 +835,7 @@ export async function serviceSnapshot(
         incomingCountFg: h.received === null ? null : n(h.received),
         status: h.status ?? 'received',
         at: h.declared_at.toISOString(),
+        absentNames: h.absent_names,
       }));
     }
     const pays = await c.query<{

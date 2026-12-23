@@ -12,6 +12,8 @@ import {
 import type pg from 'pg';
 import { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
+import { assignOpenVariances } from './followup.ts';
+import { moneyTransferConfirm } from './money.ts';
 import { writeReport } from './night.ts';
 import type { HandlerResult } from './types.ts';
 
@@ -112,10 +114,31 @@ export async function tabUnpaid(ctx: OpContext, p: Payload<'tab.unpaid'>): Promi
   const due =
     (await unqualifiedDue(ctx, n.id, p.tabId))[0] ??
     fail('ALREADY_DONE', 'Rien à qualifier : facture soldée ou déjà qualifiée');
+  // Auteurs réels du crédit : qui a pris les commandes restées dues (peut différer du titulaire : reprise, ajout
+  // partagé). Responsable du recouvrement : désigné, par défaut qui qualifie. Aucun n'en devient débiteur.
+  const authors = (
+    await ctx.q<{ m: string }>(
+      `SELECT DISTINCT o.waiter_member_id AS m
+         FROM club.order_line l JOIN club.service_order o ON o.club_id = l.club_id AND o.id = l.order_id
+        WHERE l.club_id = $1 AND l.tab_id = $2 AND l.status IN ('accepted', 'delivered')
+          AND (l.qty - l.cancelled_qty - l.refused_qty) * (l.unit_price_fg - l.unit_discount_fg)
+              - l.paid_fg - l.credited_fg > 0`,
+      [ctx.clubId, p.tabId],
+    )
+  ).map((r) => r.m);
+  const recovery = p.recoveryMemberId ?? ctx.actor;
+  if (p.recoveryMemberId) {
+    const active = await ctx.q<{ role: string | null }>('SELECT club.role_at($1, $2, $3) AS role', [
+      ctx.clubId,
+      recovery,
+      ctx.at,
+    ]);
+    if (!active[0]?.role) fail('VALIDATION', 'Responsable du recouvrement inconnu ou inactif');
+  }
   await ctx.c.query(
     `INSERT INTO club.unpaid_case (club_id, id, night_id, tab_id, amount_fg, responsible_member_id, reason,
-       declared_by, declared_at, operation_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+       declared_by, declared_at, operation_id, credit_author_ids, recovery_member_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
     [
       ctx.clubId,
       p.caseId,
@@ -127,10 +150,21 @@ export async function tabUnpaid(ctx: OpContext, p: Payload<'tab.unpaid'>): Promi
       ctx.actor,
       ctx.at,
       ctx.env.id,
+      authors,
+      recovery,
     ],
   );
   await ctx.audit('tab.unpaid', 'tab', p.tabId, { amountFg: due.dueFg }, p.reason);
-  return { nightId: n.id, result: { caseId: p.caseId, amountFg: due.dueFg } };
+  return {
+    nightId: n.id,
+    result: {
+      caseId: p.caseId,
+      amountFg: due.dueFg,
+      holder: t.holder_member_id,
+      creditAuthors: authors,
+      recoveryMemberId: recovery,
+    },
+  };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,6 +175,10 @@ const KEEP = new Set([
   'saleFormatId',
   'productId',
   'tableId',
+  // Facture existante : une autre facture n'est jamais un doublon (une nouvelle facture reçoit un identifiant neuf
+  // sur chaque téléphone : neutralisée, sa table compte).
+  'tabId',
+  'lineId',
   'locationId',
   'fromLocationId',
   'toLocationId',
@@ -153,7 +191,14 @@ export function contentShape(value: unknown, key = ''): unknown {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([k, v]) => [k, contentShape(v, k)]),
+        .map(([k, v]) => [
+          k,
+          (k === 'tabId' && (value as { isNew?: unknown }).isNew === true) ||
+          // Ligne créée par la saisie (commande) : identifiant neuf ; ligne existante (paiement) : référence gardée.
+          (k === 'lineId' && 'saleFormatId' in value)
+            ? '*'
+            : contentShape(v, k),
+        ]),
     );
   if (typeof value === 'string' && UUID.test(value) && !KEEP.has(key)) return '*';
   return value;
@@ -258,6 +303,11 @@ export async function quarantineResolve(
           duplicates: dups,
         },
       );
+    const isTransfer = exception && q.type === 'money.transfer.declare';
+    if (isTransfer && p.amountReceivedFg === undefined)
+      fail('VALIDATION', 'Transfert : montant compté à la réception requis');
+    if (!isTransfer && p.amountReceivedFg !== undefined)
+      fail('VALIDATION', 'Montant compté réservé à la régularisation d’un transfert');
     const parsed = PAYLOADS[q.type as keyof typeof PAYLOADS].safeParse(q.payload);
     if (!parsed.success) fail('VALIDATION', 'Contenu de la saisie invalide');
     const env: OperationEnvelope = {
@@ -280,6 +330,22 @@ export async function quarantineResolve(
     sub.delayed = false;
     const handler = handlers[q.type] ?? fail('VALIDATION', 'Type de saisie inconnu');
     const out = await handler(sub, parsed.data as never);
+    // D76 : la remise réellement faite ne reste pas en transit sur une soirée verrouillée : la personne qui
+    // régularise confirme la réception au compte, jamais l'émetteur ; un écart entre au dossier de suivi (D75).
+    let received: Record<string, unknown> | null = null;
+    if (isTransfer && nightId) {
+      ctx.regularizing = nightId;
+      const transferId = (parsed.data as Payload<'money.transfer.declare'>).transferId;
+      received = (
+        await moneyTransferConfirm(ctx, {
+          transferId,
+          amountReceivedFg: p.amountReceivedFg ?? 0,
+          note: p.note,
+        })
+      ).result;
+      ctx.regularizing = null;
+      await assignOpenVariances(ctx, nightId);
+    }
     if (!exception || !nightId) {
       regularized = { result: out.result };
     } else {
@@ -296,11 +362,12 @@ export async function quarantineResolve(
           occurredAt: env.occurredAt,
           decidedBy: ctx.actor,
           note: p.note,
+          ...(received ? { received } : {}),
           duplicatesChecked: dups,
           finalReportHash: finalReport[0]?.figures_hash ?? null,
         },
       });
-      regularized = { result: out.result, report };
+      regularized = { result: out.result, ...(received ? { received } : {}), report };
     }
   }
   await ctx.c.query(

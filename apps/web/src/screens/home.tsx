@@ -32,6 +32,7 @@ import { ClubsCard, CreateClubCard } from './settings.tsx';
 import { useMaintenance } from '../lib/maintenance.ts';
 import { MaintenanceBanner, SubscriptionBanner } from './access.tsx';
 import { ApprovalsBanner } from './approvals.tsx';
+import { useInterventionsCount } from './interventions.tsx';
 import { MaintenanceCard } from './platform-maintenance.tsx';
 import { CategoriesCard, MarketsCard } from './platform-markets.tsx';
 import { HeroBanner, TopBar } from './shell.tsx';
@@ -59,6 +60,8 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
   const stock: NavEntry = { href: '#/comptoir/stock', label: 'Stock', icon: 'box' };
   const handover: NavEntry = { href: '#/comptoir/releve', label: 'Relève', icon: 'userSwap' };
   const closing: NavEntry = { href: '#/cloture', label: 'Clôture', icon: 'checkCircle' };
+  // D82 : soirées nécessitant une intervention (gérant principal, patron).
+  const todo: NavEntry = { href: '#/interventions', label: 'À traiter', icon: 'alertCircle' };
   const settings: NavEntry = { href: '#/reglages', label: 'Réglages', icon: 'settings' };
   const team: NavEntry = { href: '#/equipe', label: 'Équipe', icon: 'users' };
   const sends: NavEntry = { href: '#/envois', label: 'Envois', icon: 'cloudUp' };
@@ -98,7 +101,7 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
       return {
         groups: [
           { title: 'Exploitation', items: [board, counter, stock, floor, sup] },
-          { title: 'Fin de service', items: [handover, closing] },
+          { title: 'Fin de service', items: [handover, closing, todo] },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
         ],
@@ -108,7 +111,7 @@ function navFor(role: string | null, till = false): { groups: NavGroup[]; phone:
     case 'partner':
       return {
         groups: [
-          { title: 'Exploitation', items: [board, synth, floor, closing] },
+          { title: 'Exploitation', items: [board, synth, floor, closing, todo] },
           { title: 'Équipe', items: [team, accords] },
           others([settings]),
         ],
@@ -148,12 +151,17 @@ export function AppShell({
   const deciding = (svc.snap?.approvals ?? []).filter(
     (a) => a.approverId === svc.snap?.me.memberId && a.status === 'pending',
   ).length;
+  const todoCount = useInterventionsCount(
+    !s.platform && (role === 'head_manager' || role === 'owner' || role === 'partner'),
+  );
   const counted = (e: NavEntry) =>
-    e.href === '#/envois' && waiting
-      ? { ...e, count: waiting }
-      : e.href === '#/accords' && deciding
-        ? { ...e, count: deciding }
-        : e;
+    e.href === '#/interventions' && todoCount
+      ? { ...e, count: todoCount }
+      : e.href === '#/envois' && waiting
+        ? { ...e, count: waiting }
+        : e.href === '#/accords' && deciding
+          ? { ...e, count: deciding }
+          : e;
   const plan = navFor(s.platform ? null : role, svc.snap?.caps.counter === true);
   const platform: NavEntry[] = [
     { href: '#/plateforme', label: 'Établissements', icon: 'building' },

@@ -107,8 +107,8 @@ export async function tabShareRecord(
 ): Promise<HandlerResult> {
   const t = await tabRow(ctx, p.tabId, true);
   const n = await ctx.night(t.night_id);
-  if (!MANAGERS.has((await ctx.role()) ?? ''))
-    fail('RIGHT_DENIED', 'Seul un gérant consigne l’accord des deux serveurs');
+  // D85 : ligne dédiée de la matrice (gérants et gérants principaux, ajustable par le patron).
+  await ctx.require('s66.consigner_laccord_de_deux_serveurs', { nightId: n.id });
   if (t.status !== 'open') fail('LINE_STATE', 'Facture fermée');
   if (t.holder_member_id === p.requestedBy)
     fail('VALIDATION', 'Le demandeur est déjà titulaire de cette facture');
@@ -181,8 +181,22 @@ export async function tabShareWithdraw(
   if (!concerned && !MANAGERS.has((await ctx.role()) ?? ''))
     fail('RIGHT_DENIED', 'Seuls le titulaire, le demandeur ou un gérant retirent l’accord');
   if (s.status !== 'accepted') fail('ALREADY_DONE', 'Aucun accord en cours');
-  // Un retrait n'a pas d'effet rétroactif : il ne précède jamais l'accord.
-  const at = new Date(Math.max(new Date(ctx.at).getTime(), s.decided_at.getTime() + 1));
+  // Un retrait n'a pas d'effet rétroactif : il ne précède jamais l'accord, ni une commande du demandeur déjà
+  // acceptée de bonne foi sur cette facture (retrait saisi hors ligne, reçu après elle).
+  const lastOrder = (
+    await ctx.q<{ at: Date | null }>(
+      `SELECT max(o.occurred_at) AS at FROM club.service_order o
+        WHERE o.club_id = $1 AND o.tab_id = $2 AND o.waiter_member_id = $3`,
+      [ctx.clubId, s.tab_id, s.requested_by],
+    )
+  )[0]?.at;
+  const at = new Date(
+    Math.max(
+      new Date(ctx.at).getTime(),
+      s.decided_at.getTime() + 1,
+      lastOrder ? lastOrder.getTime() + 1 : 0,
+    ),
+  );
   await ctx.c.query(
     `UPDATE club.tab_share SET status = 'withdrawn', withdrawn_by = $3, withdrawn_at = $4, withdraw_reason = $5
       WHERE club_id = $1 AND id = $2`,

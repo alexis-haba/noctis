@@ -455,9 +455,24 @@ export async function lineServe(ctx: OpContext, p: Payload<'line.serve'>): Promi
     const n = await ctx.night(line.night_id, { mode: 'followup' });
     nightId = n.id;
     const assigned = (await ctx.heldShift(n.id, line.counter_id)) !== undefined;
-    await ctx.require('s36.accepter_une_commande_recue_par_qr', { nightId: n.id, assigned });
-    if (it.deliverQty > 0)
-      await ctx.require('s65.confirmer_la_remise_physique', { nightId: n.id, assigned });
+    // D80 : ligne arrivée après la fermeture de la caisse de son comptoir, mais réellement remise : qui
+    // consolide la soirée constate la remise, motif à l'appui. Le stock sort du comptoir (un manque devient un
+    // écart à examiner) et le reste dû suit la facture (encaissement ou impayé qualifié, D83).
+    const observed = it.observedReason !== undefined;
+    if (observed) {
+      if (assigned || n.status === 'operating')
+        fail(
+          'VALIDATION',
+          'Constat réservé à une ligne dont la caisse est fermée, après la fin de service',
+        );
+      await ctx.require('s41.consolider_et_verrouiller_la_soiree', { nightId: n.id });
+      if (it.deliverQty !== it.acceptQty || it.acceptQty === 0)
+        fail('VALIDATION', 'Constat : seule la quantité réellement remise est acceptée');
+    } else {
+      await ctx.require('s36.accepter_une_commande_recue_par_qr', { nightId: n.id, assigned });
+      if (it.deliverQty > 0)
+        await ctx.require('s65.confirmer_la_remise_physique', { nightId: n.id, assigned });
+    }
     if (line.status !== 'pending')
       fail('LINE_STATE', `Ligne déjà décidée (${line.status})`, { lineId: line.id });
     const remaining = openQty(line);
@@ -475,7 +490,7 @@ export async function lineServe(ctx: OpContext, p: Payload<'line.serve'>): Promi
       out.push({ lineId: line.id, acceptedQty: 0, deliveredQty: 0, refusedQty: rest, costFg: 0 });
       continue;
     }
-    const entries = await reserve(ctx, line, it.acceptQty, ctx.env.capturedOffline);
+    const entries = await reserve(ctx, line, it.acceptQty, ctx.env.capturedOffline || observed);
     await ctx.ledger.post(
       'stock_reserve',
       {
@@ -486,6 +501,14 @@ export async function lineServe(ctx: OpContext, p: Payload<'line.serve'>): Promi
       },
       entries,
     );
+    if (observed)
+      await ctx.audit(
+        'line.observed_delivery',
+        'order_line',
+        line.id,
+        { qty: it.deliverQty },
+        it.observedReason,
+      );
     await ctx.c.query(
       `UPDATE club.order_line SET status = 'accepted', decided_by = $3, decided_at = $4, reserved_qty = $5,
          refused_qty = $6, refuse_reason = $7 WHERE club_id = $1 AND id = $2`,

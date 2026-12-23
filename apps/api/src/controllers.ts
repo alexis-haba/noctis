@@ -55,6 +55,7 @@ import { RecoveryService } from './recovery.ts';
 import { serviceSnapshot, serviceStamp } from './service.reads.ts';
 import { closingView } from './closing.reads.ts';
 import { contributionsView } from './contributions.reads.ts';
+import { interventionsView } from './interventions.reads.ts';
 import { nextWake } from './wake.ts';
 import {
   auditClub,
@@ -616,9 +617,24 @@ export class ClubController {
    */
   /** Planche 10 : clôture provisoire (dernière soirée non verrouillée, même après la fin du service). */
   @Get('closing')
-  async closing(@Auth() auth: AuthContext) {
+  async closing(@Auth() auth: AuthContext, @Query('nightId') nightId?: string) {
+    const id = nightId === undefined ? undefined : uuid.safeParse(nightId);
+    if (id && !id.success) throw notFound();
     const ctx = await this.clubs.context(auth);
-    return closingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString());
+    return closingView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString(), id?.data);
+  }
+
+  /** D82 : soirées nécessitant une intervention (paginées). */
+  @Get('interventions')
+  async interventions(
+    @Auth() auth: AuthContext,
+    @Query('page') page?: string,
+    @Query('size') size?: string,
+  ) {
+    const p = Math.max(1, Math.min(10_000, Number.parseInt(page ?? '1', 10) || 1));
+    const s = Math.max(1, Math.min(100, Number.parseInt(size ?? '20', 10) || 20));
+    const ctx = await this.clubs.context(auth);
+    return interventionsView(this.clubs.pool, ctx, new Date(this.clubs.now()).toISOString(), p, s);
   }
 
   /** S67 (Lot 2) : contributions individuelles de la soirée (dernière, ou ?nightId=). */

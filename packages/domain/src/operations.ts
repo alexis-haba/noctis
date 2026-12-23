@@ -106,9 +106,25 @@ export const PAYLOADS = {
     note: reason,
     /** Doublon possible détecté : la régularisation exige que la personne confirme qu'il n'en est pas un. */
     notDuplicate: z.boolean().optional(),
+    /** D76 : transfert déclaré reçu après la clôture : montant compté par la personne qui régularise la réception. */
+    amountReceivedFg: fgAmount.nonnegative().optional(),
   }),
   /** D83 : reste dû d'une facture servie qualifié en impayé à suivre (motif, nommé) ; la créance reste au registre. */
-  'tab.unpaid': z.object({ caseId: id, tabId: id, reason }),
+  'tab.unpaid': z.object({
+    caseId: id,
+    tabId: id,
+    reason,
+    /** Responsable du recouvrement (par défaut, qui qualifie) ; jamais une dette personnelle. */
+    recoveryMemberId: anyId.optional(),
+  }),
+  /** D75 : responsable du traitement d'un écart non arbitré (dossier de suivi). */
+  'variance.assign': z.object({
+    assignmentId: id,
+    kind: z.enum(['cash', 'stock']),
+    varianceId: anyId,
+    memberId: anyId,
+    note: reason.optional(),
+  }),
   // D32 : exceptionalReason = clôture exceptionnelle par le patron, faute de responsable habilité.
   'night.end_service': z.object({ nightId: id, exceptionalReason: reason.optional() }),
   'night.close_provisional': z.object({ nightId: id, exceptionalReason: reason.optional() }),
@@ -138,6 +154,16 @@ export const PAYLOADS = {
     transferId: id,
     kind: z.enum(['normal', 'provisional', 'forced']),
     reason: reason.optional(),
+  }),
+  /** D79 : entrant absent d'une relève à l'aveugle : un responsable confie la caisse à un autre gérant. */
+  'shift.handover_reroute': z.object({
+    rerouteId: id,
+    handoverId: id,
+    incomingMemberId: anyId,
+    newShiftId: id,
+    cashCountId: id,
+    transferId: id,
+    reason,
   }),
   'stock.receive': z.object({
     receiptId: id,
@@ -223,6 +249,8 @@ export const PAYLOADS = {
             deliverQty: z.number().int().min(0).max(10_000),
             deliveryId: id.optional(),
             restReason: reason.optional(),
+            /** D80 : remise réellement faite d'une ligne arrivée après la fermeture de sa caisse (constat motivé). */
+            observedReason: reason.optional(),
           })
           .refine((i) => i.deliverQty <= i.acceptQty, 'Remise supérieure à l’acceptation')
           .refine(
@@ -659,6 +687,8 @@ export const REGULARIZABLE_TYPES: readonly OperationType[] = [
   'sale.direct',
   'expense.record',
   'credit.grant',
+  // D76 : régularisé avec sa réception comptée (jamais laissé en transit sur une soirée verrouillée).
+  'money.transfer.declare',
 ];
 
 export const ERROR_CODES = [

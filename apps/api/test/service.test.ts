@@ -246,6 +246,7 @@ describe('vue de service', () => {
       closeFinal: false,
       arbitrate: true,
       consolidate: true,
+      collectSafe: true,
     });
     expect(v.blockers['openShifts']).toBeGreaterThan(0);
     expect(v.blockers['linesOpen']).toBeGreaterThan(0);
@@ -254,6 +255,49 @@ describe('vue de service', () => {
     expect(Array.isArray(v.variances) && Array.isArray(v.late)).toBe(true);
     // D83 : le reste dû est compté (encaisser ou qualifier) ; pas encore bloquant tant que le service court.
     expect(typeof v.blockers['unpaidTabs']).toBe('number');
+  });
+
+  it('D82 : soirées à traiter (paginées, réservées) ; clôture d’une soirée choisie', async () => {
+    expect((await call(t, 'GET', '/club/interventions', { token: w1.accessToken })).status).toBe(
+      403,
+    );
+    // Taille bornée à 100 (pagination).
+    expect(
+      (
+        (await call(t, 'GET', '/club/interventions?size=500', { token: gp.accessToken })).body as {
+          size: number;
+        }
+      ).size,
+    ).toBe(100);
+    for (const s of [gp, owner]) {
+      const r = await call(t, 'GET', '/club/interventions?page=1&size=5', { token: s.accessToken });
+      expect(r.status).toBe(200);
+      const b = r.body as {
+        total: number;
+        page: number;
+        size: number;
+        nights: { id: string; status: string }[];
+      };
+      expect(b).toMatchObject({ page: 1, size: 5 });
+      expect(b.nights.length).toBeLessThanOrEqual(5);
+      expect(b.total).toBeGreaterThanOrEqual(b.nights.length);
+      for (const x of b.nights) expect(x.status).not.toBe('operating');
+    }
+    const cur = (await call(t, 'GET', '/club/closing', { token: gp.accessToken })).body as {
+      night: { id: string };
+    };
+    const chosen = await call(t, 'GET', `/club/closing?nightId=${cur.night.id}`, {
+      token: gp.accessToken,
+    });
+    expect((chosen.body as { night: { id: string } }).night.id).toBe(cur.night.id);
+    expect(
+      (await call(t, 'GET', '/club/closing?nightId=abc', { token: gp.accessToken })).status,
+    ).toBe(404);
+    // Soirée inconnue ou d'un autre établissement (RLS) : aucune soirée présentée.
+    const other = await call(t, 'GET', `/club/closing?nightId=${newId()}`, {
+      token: gp.accessToken,
+    });
+    expect((other.body as { night: unknown }).night).toBeNull();
   });
 
   it('S67 (Lot 2) : contributions par auteur, total exact ; le serveur ne voit que sa part', async () => {

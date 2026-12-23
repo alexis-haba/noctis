@@ -9,6 +9,8 @@ import {
 import type { OpContext } from '../context.ts';
 import { fail } from '../errors.ts';
 import { unqualifiedDue } from './after-close.ts';
+import { lateCashOf } from '../late-cash.ts';
+import { assignOpenVariances } from './followup.ts';
 import { expireRescue } from './rescue.ts';
 import type { HandlerResult } from './types.ts';
 
@@ -307,9 +309,13 @@ export async function nightCloseFinal(
   );
   // D83 : aucun reste dû sans qualification (payé, crédit client autorisé ou impayé à suivre).
   blockers['unpaid_tabs'] = (await unqualifiedDue(ctx, n.id)).length;
+  // D77 : espèces arrivées après la clôture d'un tiroir, ni remises à une caisse ouverte ni déposées au coffre.
+  blockers['late_cash'] = (await lateCashOf(ctx.c, ctx.clubId, n.id)).length;
   if (Object.values(blockers).some((v) => v > 0))
     fail('CLOSING_BLOCKED', 'Clôture définitive bloquée', blockers);
   const report = await writeReport(ctx, n.id, 'final');
+  // D75 : chaque écart encore à examiner entre au dossier de suivi, au nom de qui verrouille.
+  await assignOpenVariances(ctx, n.id);
   await ctx.c.query(
     `UPDATE club.night SET status = 'closed_final', final_closed_at = $3, final_closed_by = $4 WHERE club_id = $1 AND id = $2`,
     [ctx.clubId, n.id, ctx.at, ctx.actor],
@@ -331,8 +337,8 @@ export async function shiftOpen(
     const m = await ctx.q<{ id: string }>(
       `SELECT id FROM club.mission WHERE club_id = $1 AND member_id = $2 AND kind = 'provisional_till'
          AND valid @> $3::timestamptz AND (ended_at IS NULL OR ended_at > $3::timestamptz)
-         AND (night_id IS NULL OR night_id = $4) ORDER BY id DESC LIMIT 1`,
-      [ctx.clubId, ctx.actor, ctx.at, n.id],
+         AND (night_id IS NULL OR night_id = $4) AND (counter_id IS NULL OR counter_id = $5) ORDER BY id DESC LIMIT 1`,
+      [ctx.clubId, ctx.actor, ctx.at, n.id, p.counterId],
     );
     await ctx.require('s32.vendre_avant_la_releve', {
       nightId: n.id,
@@ -623,5 +629,191 @@ export async function shiftHandover(
       varianceFg: closed.varianceFg,
       transferId,
     },
+  };
+}
+
+/**
+ * D79 : l'entrant d'une relève à l'aveugle ne se présente pas. Un responsable (relève de comptoir sans en être
+ * le titulaire, motif obligatoire) confie la caisse à un autre gérant. Le poste de l'absent, resté inutilisé,
+ * est clos à zéro ; l'argent compté par le sortant reste en transit à son nom (D6) et attend le recomptage à
+ * l'aveugle du nouvel entrant (D74) : le transfert initial passe « rerouted », un nouveau le remplace.
+ */
+export async function shiftHandoverReroute(
+  ctx: OpContext,
+  p: Payload<'shift.handover_reroute'>,
+): Promise<HandlerResult> {
+  const h =
+    (
+      await ctx.q<{
+        night_id: string;
+        counter_id: string;
+        from_shift_id: string;
+        to_shift_id: string;
+        outgoing_member_id: string;
+        incoming_member_id: string;
+        transfer_id: string | null;
+      }>(
+        `SELECT night_id, counter_id, from_shift_id, to_shift_id, outgoing_member_id, incoming_member_id, transfer_id
+           FROM club.shift_handover WHERE club_id = $1 AND id = $2`,
+        [ctx.clubId, p.handoverId],
+      )
+    )[0] ?? fail('NOT_FOUND', 'Relève introuvable');
+  // La dernière reprise fait foi : l'entrant absent peut être celui d'une reprise précédente.
+  const last = (
+    await ctx.q<{
+      new_shift_id: string;
+      incoming_member_id: string;
+      new_transfer_id: string | null;
+    }>(
+      `SELECT new_shift_id, incoming_member_id, new_transfer_id FROM club.handover_reroute
+        WHERE club_id = $1 AND handover_id = $2 ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [ctx.clubId, p.handoverId],
+    )
+  )[0];
+  const absentShift = last?.new_shift_id ?? h.to_shift_id;
+  const absent = last?.incoming_member_id ?? h.incoming_member_id;
+  const transferId = last ? last.new_transfer_id : h.transfer_id;
+  const n = await ctx.night(h.night_id);
+  if (n.status !== 'operating') fail('NIGHT_NOT_OPERATING', 'Soirée non ouverte');
+  await ctx.require('s12.passer_un_comptoir_a_un_collegue', {
+    nightId: n.id,
+    counterId: h.counter_id,
+    assigned: false,
+  });
+  if (ctx.actor === absent) fail('VALIDATION', 'L’entrant présent fait lui-même son recomptage');
+  if (p.incomingMemberId === absent || p.incomingMemberId === h.outgoing_member_id)
+    fail('VALIDATION', 'Le nouvel entrant doit être un autre gérant que le sortant et l’absent');
+  const t = transferId
+    ? await ctx.one<{
+        status: string;
+        from_account_id: string;
+        transit_account_id: string;
+        amount_declared_fg: number;
+        declared_by: string;
+        declared_at: Date;
+        declare_tx_id: string;
+        operation_id: string;
+      }>(
+        `SELECT status, from_account_id, transit_account_id, amount_declared_fg, declared_by, declared_at, declare_tx_id,
+                operation_id FROM club.money_transfer WHERE club_id = $1 AND id = $2 FOR UPDATE`,
+        [ctx.clubId, transferId],
+        'Transfert',
+      )
+    : null;
+  if (t && t.status !== 'declared') fail('ALREADY_DONE', 'L’entrant a déjà recompté la caisse');
+  const s = await ctx.one<{ closed_at: Date | null; opened_at: Date }>(
+    'SELECT closed_at, opened_at FROM club.shift WHERE club_id = $1 AND id = $2 FOR UPDATE',
+    [ctx.clubId, absentShift],
+    'Poste',
+  );
+  if (s.closed_at) fail('ALREADY_DONE', 'Poste de l’entrant déjà clos');
+  // Absent : aucune écriture sur sa caisse, aucune saisie de sa part depuis la relève.
+  const acted = await ctx.q(
+    `SELECT 1 FROM club.ledger_entry e JOIN club.ledger_account a ON a.club_id = e.club_id AND a.id = e.account_id
+      WHERE e.club_id = $1 AND a.kind = 'drawer' AND a.shift_id = $2
+     UNION ALL
+     SELECT 1 FROM club.operation o WHERE o.club_id = $1 AND o.member_id = $3 AND o.status = 'applied'
+        AND o.occurred_at >= $4::timestamptz
+     LIMIT 1`,
+    [ctx.clubId, absentShift, absent, s.opened_at],
+  );
+  if (acted.length)
+    fail(
+      'VALIDATION',
+      'L’entrant a déjà agi sur ce comptoir : relève forcée à faire depuis son poste',
+    );
+  await ctx.require(
+    's41.cloturer_son_comptoir',
+    { nightId: n.id, counterId: h.counter_id, assigned: true },
+    p.incomingMemberId,
+  );
+  const busy = await ctx.q(
+    'SELECT 1 FROM club.shift WHERE club_id = $1 AND night_id = $2 AND holder_member_id = $3 AND closed_at IS NULL',
+    [ctx.clubId, n.id, p.incomingMemberId],
+  );
+  if (busy.length) fail('VALIDATION', 'Le nouvel entrant tient déjà un comptoir ouvert');
+  // Poste de l'absent clos à zéro (compté par le responsable : rien n'y est entré).
+  await countAndClose(
+    ctx,
+    { id: absentShift, night_id: n.id, holder_member_id: absent },
+    p.cashCountId,
+    0,
+  );
+  await ctx.c.query(
+    `INSERT INTO club.shift (club_id, id, night_id, counter_id, holder_member_id, kind, opened_at,
+       previous_shift_id, operation_id, handover_type, handover_reason)
+     VALUES ($1, $2, $3, $4, $5, 'regular', $6, $7, $8, 'forced', $9)`,
+    [
+      ctx.clubId,
+      p.newShiftId,
+      n.id,
+      h.counter_id,
+      p.incomingMemberId,
+      ctx.at,
+      absentShift,
+      ctx.env.id,
+      p.reason,
+    ],
+  );
+  let newTransfer: string | null = null;
+  if (t && transferId) {
+    // L'argent ne bouge pas : il reste en transit au nom du sortant ; seule sa destination change.
+    await ctx.c.query(
+      `UPDATE club.money_transfer SET status = 'rerouted', note = $3, received_by = $4, received_at = $5
+        WHERE club_id = $1 AND id = $2`,
+      [ctx.clubId, transferId, p.reason, ctx.actor, ctx.at],
+    );
+    const to = await ctx.ledger.account('drawer', { shift: p.newShiftId });
+    await ctx.c.query(
+      `INSERT INTO club.money_transfer (club_id, id, night_id, kind, from_account_id, to_account_id, transit_account_id,
+         amount_declared_fg, declared_by, declared_at, declare_tx_id, operation_id)
+       VALUES ($1, $2, $3, 'shift_handover', $4, $5, $6, $7, $8, $9, $10, $11)`,
+      [
+        ctx.clubId,
+        p.transferId,
+        n.id,
+        t.from_account_id,
+        to,
+        t.transit_account_id,
+        t.amount_declared_fg,
+        t.declared_by,
+        t.declared_at,
+        t.declare_tx_id,
+        t.operation_id,
+      ],
+    );
+    newTransfer = p.transferId;
+  }
+  await ctx.c.query(
+    `INSERT INTO club.handover_reroute (club_id, id, night_id, handover_id, absent_member_id, absent_shift_id,
+       incoming_member_id, new_shift_id, old_transfer_id, new_transfer_id, reason, decided_by, decided_at, operation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+    [
+      ctx.clubId,
+      p.rerouteId,
+      n.id,
+      p.handoverId,
+      absent,
+      absentShift,
+      p.incomingMemberId,
+      p.newShiftId,
+      transferId,
+      newTransfer,
+      p.reason,
+      ctx.actor,
+      ctx.at,
+      ctx.env.id,
+    ],
+  );
+  await ctx.audit(
+    'shift.handover_reroute',
+    'shift_handover',
+    p.handoverId,
+    { absent, incoming: p.incomingMemberId, newShiftId: p.newShiftId },
+    p.reason,
+  );
+  return {
+    nightId: n.id,
+    result: { newShiftId: p.newShiftId, transferId: newTransfer, absentMemberId: absent },
   };
 }

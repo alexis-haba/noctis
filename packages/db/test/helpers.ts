@@ -74,16 +74,21 @@ export async function openNight(
   admin: pg.Pool,
   club: FxClub,
   label = 'Soirée de test',
+  /** Ouverture datée dans le passé (coupures longues) : soirée et postes saisis à cette heure. */
+  at?: Date,
 ): Promise<Night> {
+  const when = at ? { at, offline: true } : {};
   const gp = new Device(club.id, club.headManager);
   const running = await sql<{ id: string }>(
     admin,
     "SELECT id FROM club.night WHERE club_id = $1 AND status = 'operating'",
     [club.id],
   );
-  for (const r of running) await ok(app, gp.op('night.end_service', { nightId: r.id }));
+  // Appareil distinct pour terminer la soirée précédente : une ouverture antidatée ne recule pas son horloge.
+  const closer = new Device(club.id, club.headManager);
+  for (const r of running) await ok(app, closer.op('night.end_service', { nightId: r.id }));
   const nightId = newId();
-  await ok(app, gp.op('night.open', { nightId, label, openingMode: 'manager' }));
+  await ok(app, gp.op('night.open', { nightId, label, openingMode: 'manager' }, when));
   const shifts = new Map<string, string>();
   const managerDevices = new Map<string, Device>();
   for (const ct of club.counters) {
@@ -91,13 +96,17 @@ export async function openNight(
     const shiftId = newId();
     await ok(
       app,
-      dev.op('shift.open', {
-        shiftId,
-        nightId,
-        counterId: ct.id,
-        holderMemberId: ct.holder,
-        kind: 'regular',
-      }),
+      dev.op(
+        'shift.open',
+        {
+          shiftId,
+          nightId,
+          counterId: ct.id,
+          holderMemberId: ct.holder,
+          kind: 'regular',
+        },
+        when,
+      ),
     );
     shifts.set(ct.id, shiftId);
     managerDevices.set(ct.id, dev);

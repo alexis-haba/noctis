@@ -53,6 +53,7 @@ import {
   clubPlannedEndSet,
   shiftClose,
   shiftHandover,
+  shiftHandoverReroute,
   shiftOpen,
 } from './handlers/night.ts';
 import {
@@ -102,6 +103,7 @@ import type { HandlerResult } from './handlers/types.ts';
 type Handler = (ctx: OpContext, payload: never) => Promise<HandlerResult>;
 
 import { quarantineResolve, tabUnpaid } from './handlers/after-close.ts';
+import { varianceAssign } from './handlers/followup.ts';
 
 const HANDLERS: Record<OperationType, Handler> = {
   'night.open': nightOpen,
@@ -113,9 +115,11 @@ const HANDLERS: Record<OperationType, Handler> = {
   'shift.open': shiftOpen,
   'shift.close': shiftClose,
   'shift.handover': shiftHandover,
+  'shift.handover_reroute': shiftHandoverReroute,
   'variance.review': varianceReview,
   'quarantine.resolve': (ctx, p) => quarantineResolve(ctx, p, HANDLERS),
   'tab.unpaid': tabUnpaid,
+  'variance.assign': varianceAssign,
   'club.storeroom_mode': clubStoreroomMode,
   'stock.receive': stockReceive,
   'stock.transfer.send': stockTransferSend,

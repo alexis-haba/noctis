@@ -2,7 +2,15 @@
 // après la fin du service (la vue de service ne porte que la soirée en exploitation) : comptoirs, comptages
 // de caisse (attendu, compté, écart), contrôles et exceptions. Lecture seule ; les écritures passent par
 // night.end_service, shift.close et night.close_provisional (applyOperation).
-import { decideFor, roleAt, duplicatesIn, unqualifiedDueOf, withClub } from '@noctis/db';
+import {
+  decideFor,
+  duplicatesIn,
+  lateCashOf,
+  roleAt,
+  unqualifiedDueOf,
+  withClub,
+  type LateCash,
+} from '@noctis/db';
 import { REGULARIZABLE_TYPES, type OperationType } from '@noctis/domain';
 import type pg from 'pg';
 import type { ClubContext } from './club.service.ts';
@@ -52,6 +60,10 @@ export interface ClosingView {
     recountHolderId: string | null;
     involved: string[];
     reviews: { action: string; note: string; by: string; at: string; recountFg: number | null }[];
+    /** D75 : responsable du traitement (dernière affectation) et historique des affectations. */
+    assigneeId: string | null;
+    assigneeName: string | null;
+    assignments: { to: string; by: string; at: string; note: string | null }[];
   }[];
   /** Argent arrivé après comptage dans un tiroir clos : son ancien titulaire le remet. */
   late: {
@@ -63,6 +75,15 @@ export interface ClosingView {
     /** Caisse ouverte qui recevra l'argent (même comptoir d'abord), sinon null. */
     toShiftId: string | null;
     toCounterName: string | null;
+  }[];
+  /** D77 : coffre de l'établissement (dépôt des espèces tardives quand aucune caisse ne les reçoit). */
+  safeId: string | null;
+  /** Dépôts au coffre déclarés, à compter et confirmer par le gérant principal (jamais par l'émetteur). */
+  safeDeposits: {
+    transferId: string;
+    declaredBy: string;
+    declaredByName: string;
+    amountFg: number;
   }[];
   /** Lignes encore ouvertes, par comptoir (en attente de décision, acceptées non remises). */
   lines: { counterId: string; pending: number; accepted: number }[];
@@ -91,6 +112,9 @@ export interface ClosingView {
     /** Reste dû réel : 0 quand un impayé qualifié a été recouvré depuis (régularisation). */
     remainingFg: number;
     reason: string | null;
+    /** D83 : auteurs réels du crédit et responsable(s) du recouvrement (distincts du titulaire). */
+    creditAuthors: string[];
+    recoveryNames: string[];
   }[];
   /** Clôture définitive : blocages restants (aucun ne se lève sans action tracée). */
   blockers: Record<string, number>;
@@ -101,6 +125,8 @@ export interface ClosingView {
     arbitrate: boolean;
     /** Refus motivé des saisies arrivées après fermeture (gérant principal, s41). */
     consolidate: boolean;
+    /** D77 : compter et confirmer un dépôt au coffre (s23). */
+    collectSafe: boolean;
   };
 }
 
@@ -110,6 +136,7 @@ export async function closingView(
   pool: pg.Pool,
   ctx: ClubContext,
   at: string,
+  nightId?: string,
 ): Promise<ClosingView> {
   return withClub(pool, ctx.clubId, async (c) => {
     const clubId = ctx.clubId;
@@ -121,13 +148,15 @@ export async function closingView(
       await c.query<{ id: string; label: string; business_date: string; status: string }>(
         `SELECT id, label, business_date::text, status FROM club.night
           WHERE club_id = $1
-            AND (status <> 'closed_final'
+            -- D82 : soirée choisie dans la liste des interventions ; sinon la plus récente à clôturer.
+            AND ($2::uuid IS NULL OR id = $2)
+            AND ($2::uuid IS NOT NULL OR status <> 'closed_final'
                  -- Soirée verrouillée gardée à l'écran tant qu'une saisie arrivée après reste en quarantaine.
                  OR EXISTS (SELECT 1 FROM club.quarantine_item q
                               JOIN club.operation o ON o.club_id = q.club_id AND o.id = q.operation_id
                              WHERE q.club_id = night.club_id AND o.night_id = night.id AND q.status = 'open'))
           ORDER BY opened_at DESC LIMIT 1`,
-        [clubId],
+        [clubId, nightId ?? null],
       )
     ).rows[0];
     const empty = {
@@ -151,6 +180,8 @@ export async function closingView(
         orphanLines: [],
         quarantine: [],
         unpaid: [],
+        safeId: null,
+        safeDeposits: [],
         blockers: {},
         caps: {
           endService: false,
@@ -158,6 +189,7 @@ export async function closingView(
           closeFinal: false,
           arbitrate: false,
           consolidate: false,
+          collectSafe: false,
         },
       };
     // Dernier poste de chaque comptoir de la soirée et son dernier comptage (relève ou clôture).
@@ -190,40 +222,42 @@ export async function closingView(
     );
     const k = (
       await c.query<Record<keyof typeof empty, string>>(
-        `WITH late AS (
-           -- Saisie hors ligne arrivée après le comptage : reste dans le tiroir clos, à remettre (jamais fondue).
-           -- Le tiroir clos garde l'argent compté ; seul l'excédent sur ce comptage est tardif.
-           SELECT * FROM (
-             SELECT b.balance - CASE WHEN EXISTS (SELECT 1 FROM club.shift_handover h WHERE h.club_id = s.club_id AND h.from_shift_id = s.id) THEN 0
-                ELSE coalesce((SELECT cc.counted_fg FROM club.cash_count cc WHERE cc.club_id = s.club_id AND cc.shift_id = s.id
-                                ORDER BY cc.counted_at DESC LIMIT 1), 0) END AS balance
-               FROM club.account_balance b
-               JOIN club.ledger_account a ON a.club_id = b.club_id AND a.id = b.account_id
-               JOIN club.shift s ON s.club_id = a.club_id AND s.id = a.shift_id
-              WHERE b.club_id = $1 AND s.night_id = $2 AND a.kind = 'drawer' AND s.closed_at IS NOT NULL) x
-            WHERE balance <> 0)
-         SELECT
+        `SELECT
            (SELECT count(*) FROM club.order_line WHERE club_id = $1 AND night_id = $2 AND status IN ('pending', 'accepted')) AS "linesOpen",
            (SELECT count(*) FROM club.money_transfer WHERE club_id = $1 AND night_id = $2 AND status = 'declared') AS "transfersInTransit",
            (SELECT count(*) FROM club.stock_transfer WHERE club_id = $1 AND night_id = $2 AND status = 'sent') AS "stockInTransit",
            (SELECT count(*) FROM club.payment WHERE club_id = $1 AND night_id = $2 AND status = 'declared') AS "paymentsToConfirm",
            (SELECT count(*) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2 AND status = 'to_review')
              + (SELECT count(*) FROM club.stock_variance WHERE club_id = $1 AND night_id = $2 AND status = 'to_review') AS variances,
-           (SELECT coalesce(sum(amount_fg), 0) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2 AND status = 'to_review') AS "variancesFg",
-           (SELECT count(*) FROM late) AS "lateCash",
-           (SELECT coalesce(sum(balance), 0) FROM late) AS "lateCashFg"`,
+           (SELECT coalesce(sum(amount_fg), 0) FROM club.cash_variance WHERE club_id = $1 AND night_id = $2 AND status = 'to_review') AS "variancesFg"`,
         [clubId, night.id],
       )
     ).rows[0];
     const scope = { clubId, memberId: ctx.memberId, at, nightId: night.id };
     const can = async (key: string) => (await decideFor(c, scope, key, {})).allowed;
     const lock = await can('s41.consolider_et_verrouiller_la_soiree');
+    const collectSafe = await can('s23.collecter_les_especes_disponibles');
+    // D77 : même calcul que le moteur (ordre de réception, sorties après clôture déduites).
+    const lateCash = await lateCashOf(c, clubId, night.id);
     // Reste dû non qualifié (calcul du moteur) et impayés déjà qualifiés : un seul tableau, par facture.
     const due = await unqualifiedDueOf(c, clubId, night.id);
     const cases = (
-      await c.query<{ tab_id: string; s: number; reason: string }>(
-        `SELECT tab_id, sum(amount_fg)::bigint AS s, string_agg(reason, ' · ' ORDER BY declared_at) AS reason
-           FROM club.unpaid_case WHERE club_id = $1 AND night_id = $2 GROUP BY tab_id`,
+      await c.query<{
+        tab_id: string;
+        s: number;
+        reason: string;
+        authors: string[] | null;
+        recovery: string[] | null;
+      }>(
+        `SELECT u.tab_id, sum(u.amount_fg)::bigint AS s, string_agg(u.reason, ' · ' ORDER BY u.declared_at) AS reason,
+                (SELECT array_agg(DISTINCT m.display_name) FROM club.unpaid_case x
+                   CROSS JOIN LATERAL unnest(x.credit_author_ids) a(id)
+                   JOIN club.member m ON m.club_id = x.club_id AND m.id = a.id
+                  WHERE x.club_id = u.club_id AND x.tab_id = u.tab_id) AS authors,
+                array_agg(DISTINCT r.display_name) FILTER (WHERE r.id IS NOT NULL) AS recovery
+           FROM club.unpaid_case u
+           LEFT JOIN club.member r ON r.club_id = u.club_id AND r.id = u.recovery_member_id
+          WHERE u.club_id = $1 AND u.night_id = $2 GROUP BY u.club_id, u.tab_id`,
         [clubId, night.id],
       )
     ).rows;
@@ -247,6 +281,8 @@ export async function closingView(
         remainingFg: due.find((d) => d.tabId === t.id)?.remainingFg ?? 0,
         qualifiedFg: n(k?.s ?? 0),
         reason: k?.reason ?? null,
+        creditAuthors: k?.authors ?? [],
+        recoveryNames: k?.recovery ?? [],
       };
     });
     return {
@@ -282,8 +318,8 @@ export async function closingView(
         paymentsToConfirm: n(k?.paymentsToConfirm ?? 0),
         variances: n(k?.variances ?? 0),
         variancesFg: n(k?.variancesFg ?? 0),
-        lateCash: n(k?.lateCash ?? 0),
-        lateCashFg: n(k?.lateCashFg ?? 0),
+        lateCash: lateCash.length,
+        lateCashFg: lateCash.reduce((a, l) => a + l.amountFg, 0),
       },
       variances: (await variancesOf(c, clubId, night.id)).filter(
         (v) =>
@@ -291,45 +327,27 @@ export async function closingView(
           v.involved.includes(ctx.memberId) ||
           v.recountHolderId === ctx.memberId,
       ),
-      late: (
-        await c.query<{
-          shift_id: string;
-          counter_name: string;
-          holder_id: string;
-          holder_name: string;
-          s: string;
-          to_shift: string | null;
-          to_counter: string | null;
-        }>(
-          `SELECT s.id AS shift_id, ct.name AS counter_name, s.holder_member_id AS holder_id, m.display_name AS holder_name,
-                  b.balance - CASE WHEN EXISTS (SELECT 1 FROM club.shift_handover h WHERE h.club_id = s.club_id AND h.from_shift_id = s.id) THEN 0
-                ELSE coalesce((SELECT cc.counted_fg FROM club.cash_count cc WHERE cc.club_id = s.club_id AND cc.shift_id = s.id
-                                ORDER BY cc.counted_at DESC LIMIT 1), 0) END AS s, o.id AS to_shift, oc.name AS to_counter
-             FROM club.shift s
-             JOIN club.counter ct ON ct.club_id = s.club_id AND ct.id = s.counter_id
-             JOIN club.member m ON m.club_id = s.club_id AND m.id = s.holder_member_id
-             JOIN club.ledger_account a ON a.club_id = s.club_id AND a.shift_id = s.id AND a.kind = 'drawer'
-             JOIN club.account_balance b ON b.club_id = a.club_id AND b.account_id = a.id
-             LEFT JOIN LATERAL (
-                  SELECT x.id, x.counter_id FROM club.shift x
-                   WHERE x.club_id = s.club_id AND x.night_id = s.night_id AND x.closed_at IS NULL
-                   ORDER BY (x.counter_id = s.counter_id) DESC, x.opened_at LIMIT 1) o ON true
-             LEFT JOIN club.counter oc ON oc.club_id = s.club_id AND oc.id = o.counter_id
-            WHERE s.club_id = $1 AND s.night_id = $2 AND s.closed_at IS NOT NULL
-              AND b.balance <> CASE WHEN EXISTS (SELECT 1 FROM club.shift_handover h WHERE h.club_id = s.club_id AND h.from_shift_id = s.id) THEN 0
-                ELSE coalesce((SELECT cc.counted_fg FROM club.cash_count cc WHERE cc.club_id = s.club_id AND cc.shift_id = s.id
-                                ORDER BY cc.counted_at DESC LIMIT 1), 0) END
-            ORDER BY ct.name`,
+      late: await lateRows(c, clubId, night.id, lateCash),
+      safeId:
+        (
+          await c.query<{ id: string }>(
+            "SELECT id FROM club.money_account WHERE club_id = $1 AND kind = 'safe' AND active ORDER BY label LIMIT 1",
+            [clubId],
+          )
+        ).rows[0]?.id ?? null,
+      safeDeposits: (
+        await c.query<{ id: string; declared_by: string; name: string; amount: number }>(
+          `SELECT t.id, t.declared_by, m.display_name AS name, t.amount_declared_fg AS amount
+             FROM club.money_transfer t JOIN club.member m ON m.club_id = t.club_id AND m.id = t.declared_by
+            WHERE t.club_id = $1 AND t.night_id = $2 AND t.kind = 'safe_deposit' AND t.status = 'declared'
+            ORDER BY t.declared_at`,
           [clubId, night.id],
         )
       ).rows.map((r) => ({
-        shiftId: r.shift_id,
-        counterName: r.counter_name,
-        holderId: r.holder_id,
-        holderName: r.holder_name,
-        amountFg: n(r.s),
-        toShiftId: r.to_shift,
-        toCounterName: r.to_counter,
+        transferId: r.id,
+        declaredBy: r.declared_by,
+        declaredByName: r.name,
+        amountFg: r.amount,
       })),
       lines: (
         await c.query<{ counter_id: string; pending: string; accepted: string }>(
@@ -423,7 +441,10 @@ export async function closingView(
           ).rows[0] ?? {},
         )
           .map(([key, v]): [string, number] => [key, n(v)])
-          .concat([['unpaidTabs', unpaid.filter((u) => u.dueFg > 0).length] as [string, number]]),
+          .concat([
+            ['unpaidTabs', unpaid.filter((u) => u.dueFg > 0).length] as [string, number],
+            ['lateCash', lateCash.length] as [string, number],
+          ]),
       ),
       caps: {
         endService: night.status === 'operating' && lock,
@@ -432,6 +453,7 @@ export async function closingView(
         closeFinal: night.status === 'closed_provisional' && lock,
         arbitrate: lock || role === 'owner' || role === 'partner',
         consolidate: lock,
+        collectSafe,
       },
     };
   });
@@ -488,26 +510,90 @@ async function variancesOf(c: pg.PoolClient, clubId: string, nightId: string) {
       WHERE r.club_id = $1 AND r.variance_id = ANY($2::uuid[]) ORDER BY r.reviewed_at, r.id`,
     [clubId, rows.rows.map((r) => r.id)],
   );
-  return rows.rows.map((r) => ({
-    id: r.id,
-    kind: r.kind,
-    amount: n(r.amount),
-    unit: r.kind === 'cash' ? ('FG' as const) : ('unités' as const),
-    label: r.label,
-    responsibleId: r.responsible_id,
-    responsibleName: r.responsible_name,
-    status: r.status,
-    explanation: r.explanation,
-    recountHolderId: r.recount_holder,
-    involved: r.involved ?? [],
-    reviews: reviews.rows
-      .filter((x) => x.variance_id === r.id)
-      .map((x) => ({
-        action: x.action,
-        note: x.note,
-        by: x.by,
+  const assigns = await c.query<{
+    variance_id: string;
+    to_id: string;
+    to_name: string;
+    by_name: string;
+    at: Date;
+    note: string | null;
+  }>(
+    `SELECT a.variance_id, a.assignee_member_id AS to_id, t.display_name AS to_name, b.display_name AS by_name,
+            a.assigned_at AS at, a.note
+       FROM club.variance_assignment a
+       JOIN club.member t ON t.club_id = a.club_id AND t.id = a.assignee_member_id
+       JOIN club.member b ON b.club_id = a.club_id AND b.id = a.assigned_by
+      WHERE a.club_id = $1 AND a.variance_id = ANY($2::uuid[]) ORDER BY a.created_at, a.id`,
+    [clubId, rows.rows.map((r) => r.id)],
+  );
+  return rows.rows.map((r) => {
+    const mine = assigns.rows.filter((x) => x.variance_id === r.id);
+    const last = mine.at(-1);
+    return {
+      assigneeId: last?.to_id ?? null,
+      assigneeName: last?.to_name ?? null,
+      assignments: mine.map((x) => ({
+        to: x.to_name,
+        by: x.by_name,
         at: x.at.toISOString(),
-        recountFg: x.recount_fg === null ? null : n(x.recount_fg),
+        note: x.note,
       })),
-  }));
+      id: r.id,
+      kind: r.kind,
+      amount: n(r.amount),
+      unit: r.kind === 'cash' ? ('FG' as const) : ('unités' as const),
+      label: r.label,
+      responsibleId: r.responsible_id,
+      responsibleName: r.responsible_name,
+      status: r.status,
+      explanation: r.explanation,
+      recountHolderId: r.recount_holder,
+      involved: r.involved ?? [],
+      reviews: reviews.rows
+        .filter((x) => x.variance_id === r.id)
+        .map((x) => ({
+          action: x.action,
+          note: x.note,
+          by: x.by,
+          at: x.at.toISOString(),
+          recountFg: x.recount_fg === null ? null : n(x.recount_fg),
+        })),
+    };
+  });
+}
+
+/** Argent tardif par tiroir clos, avec la caisse ouverte qui peut le recevoir (même comptoir d'abord). */
+async function lateRows(c: pg.PoolClient, clubId: string, nightId: string, late: LateCash[]) {
+  if (late.length === 0) return [];
+  const r = await c.query<{
+    shift_id: string;
+    counter_name: string;
+    holder_name: string;
+    to_shift: string | null;
+    to_counter: string | null;
+  }>(
+    `SELECT s.id AS shift_id, ct.name AS counter_name, m.display_name AS holder_name, o.id AS to_shift, oc.name AS to_counter
+       FROM club.shift s
+       JOIN club.counter ct ON ct.club_id = s.club_id AND ct.id = s.counter_id
+       JOIN club.member m ON m.club_id = s.club_id AND m.id = s.holder_member_id
+       LEFT JOIN LATERAL (
+            SELECT x.id, x.counter_id FROM club.shift x
+             WHERE x.club_id = s.club_id AND x.night_id = s.night_id AND x.closed_at IS NULL
+             ORDER BY (x.counter_id = s.counter_id) DESC, x.opened_at LIMIT 1) o ON true
+       LEFT JOIN club.counter oc ON oc.club_id = s.club_id AND oc.id = o.counter_id
+      WHERE s.club_id = $1 AND s.night_id = $2 AND s.id = ANY($3::uuid[]) ORDER BY ct.name`,
+    [clubId, nightId, late.map((l) => l.shiftId)],
+  );
+  return r.rows.map((x) => {
+    const l = late.find((y) => y.shiftId === x.shift_id);
+    return {
+      shiftId: x.shift_id,
+      counterName: x.counter_name,
+      holderId: l?.holderId ?? '',
+      holderName: x.holder_name,
+      amountFg: l?.amountFg ?? 0,
+      toShiftId: x.to_shift,
+      toCounterName: x.to_counter,
+    };
+  });
 }

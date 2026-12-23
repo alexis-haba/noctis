@@ -17,6 +17,8 @@ export const OP_TITLE: Record<string, string> = {
   'stock.receive': 'Réception de stock',
   'tab.transfer': 'Reprise ou déplacement de facture',
   'tab.unpaid': 'Qualification d’un impayé',
+  'variance.assign': 'Traitement d’un écart confié',
+  'shift.handover_reroute': 'Relève confiée à un autre entrant',
   'order.create': 'Commande',
   'sale.direct': 'Vente directe',
   'line.decide': 'Décision',

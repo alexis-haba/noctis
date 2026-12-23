@@ -35,13 +35,20 @@ export async function clubStoreroomMode(
   return { nightId: null, result: { mode: p.mode } };
 }
 
-/** D74 : tenir la caisse d'un comptoir vaut affectation à ses rayons et frigos, le temps du poste. */
+/**
+ * D74, D81 : tenir la caisse d'un comptoir vaut affectation à ses rayons et frigos, le temps du poste ;
+ * jamais au magasin central (sans comptoir) ni aux autres comptoirs. Un retrait explicite prime : une
+ * affectation à cet emplacement terminée pendant le poste l'emporte jusqu'à la fin de ce poste.
+ */
 async function holdsLocation(ctx: OpContext, locationId: string): Promise<boolean> {
   const r = await ctx.q(
     `SELECT 1 FROM club.stock_location l
        JOIN club.shift s ON s.club_id = l.club_id AND s.counter_id = l.counter_id
       WHERE l.club_id = $1 AND l.id = $2 AND s.holder_member_id = $3
-        AND s.opened_at <= $4::timestamptz AND (s.closed_at IS NULL OR s.closed_at >= $4::timestamptz)`,
+        AND s.opened_at <= $4::timestamptz AND (s.closed_at IS NULL OR s.closed_at >= $4::timestamptz)
+        AND NOT EXISTS (SELECT 1 FROM club.stock_assignment a
+                         WHERE a.club_id = l.club_id AND a.member_id = $3 AND a.location_id = l.id
+                           AND a.ended_at IS NOT NULL AND a.ended_at > s.opened_at AND a.ended_at <= $4::timestamptz)`,
     [ctx.clubId, locationId, ctx.actor, ctx.at],
   );
   return r.length > 0;

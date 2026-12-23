@@ -175,6 +175,11 @@ L'interface utilise uniquement le **terme officiel**. Le code utilise la traduct
 | Favori (du comptoir, personnel), produit fréquent (D60) | Raccourci | `favorite_list` (portée `counter` ou `member`), `frequent` |
 | Devenir du produit annulé (D58) | Sort | `outcome` |
 | Maintenance programmée (D64) | Panne, coupure | `maintenance_window` |
+| Impayé qualifié, responsable du recouvrement (D83) | Dette du serveur | `unpaid_case`, `recovery_member_id`, `credit_author_ids` |
+| Dossier de suivi d’un écart, traitement confié (D75) | Dossier clos | `variance_assignment`, `variance.assign` |
+| Entrant absent, caisse confiée à un autre gérant (D79) | Relève annulée | `handover_reroute`, transfert `rerouted` |
+| Constat de remise d’une ligne orpheline (D80) | Validation forcée | `observedReason` (`line.serve`) |
+| Espèces tardives (D77) | Argent perdu | `late_cash` |
 
 **États affichés :** Confirmé · En attente · Hors ligne. Pour un envoi : Sur ce téléphone → Envoyée → Reçue → À vérifier.
 

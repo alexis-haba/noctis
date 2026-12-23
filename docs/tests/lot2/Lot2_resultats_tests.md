@@ -6,12 +6,24 @@
 |---|---|---|---|
 | `packages/domain` | 10 | 76 | Tous réussis (dont tests par propriétés) |
 | `packages/sync` | 3 | 17 | Tous réussis |
-| `packages/db` (PostgreSQL réel, RLS) | 26 | 168 | Tous réussis |
-| `apps/api` | 14 | 106 | Tous réussis |
+| `packages/db` (PostgreSQL réel, RLS) | 29 | 194 | Tous réussis |
+| `apps/api` | 14 | 107 | Tous réussis |
 | `apps/web` | 2 | 5 | Tous réussis |
-| **Total** | **55** | **372** | **Tous réussis** |
+| **Total** | **58** | **399** | **Tous réussis** |
 
-## Ajouts de cette livraison
+## Finalisation du Lot 2 (D75 à D85 validées)
+
+| Test | Ce qu'il prouve |
+|---|---|
+| `db:lot2-finalisation` | D77 : espèces tardives, provisoire permise, définitive bloquée jusqu'au dépôt au coffre confirmé par une autre personne. D83 : titulaire, auteurs du crédit et responsable du recouvrement distincts ; ni dette du personnel ni double comptage. D75 : écart confié à qui verrouille, réaffectation contrôlée, arbitrage après verrouillage. D76 : dépôt reçu après la définitive régularisé avec sa réception comptée. D79 : entrant absent. D80 : constat d'une remise tardive. D81 : stock du seul comptoir tenu, retrait explicite prioritaire. |
+| `db:lot2-outage` | Règle des 60 s : coupures de 5 min, 30 min et 3 h ; commandes légitimes appliquées ; accords, retraits et synchronisations dans plusieurs ordres (12 cas). |
+| `db:lot2-pro-payment` | Encaissement global Pro : accord exigé, une caisse reçoit le total, renvoi idempotent, double paiement et paiement simultané refusés, ligne refusée non encaissable, reversement par le serveur, caisse à caisse refusé (Lot 7.1), écart, Standard refusé. |
+| `db:lot2-s32` | D78 : mission limitée au comptoir, ni clôture de soirée ni crédit, pas d'auto-confirmation. |
+| `api:service` | D82 : « À traiter » réservé et paginé ; clôture d'une soirée choisie ; soirée inconnue non présentée. |
+
+Scénario `pnpm demo:lot2e` : réussi, 32 captures (nouvelles : D75-01/02, D77-01/02, D79-01/02, D80-01, D82-01). Rapprochement régénéré après le dernier scénario : tous les contrôles justes (dépôts au coffre inclus).
+
+## Ajouts de la livraison précédente
 
 | Test | Ce qu'il prouve |
 |---|---|

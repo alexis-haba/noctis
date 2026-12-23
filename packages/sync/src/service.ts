@@ -295,6 +295,7 @@ export interface HandoverView {
   kind: 'normal' | 'provisional' | 'forced';
   reason: string | null;
   outgoingName: string;
+  outgoingId: string;
   incomingName: string;
   incomingId: string;
   /** D74 : comptages cachés tant que l'entrant n'a pas validé le sien. */
@@ -304,6 +305,8 @@ export interface HandoverView {
   incomingCountFg: number | null;
   status: string;
   at: string;
+  /** D79 : entrants absents successifs (la caisse a été confiée à l'entrant actuel). */
+  absentNames: string[];
 }
 
 export interface ServiceCaps {
@@ -325,7 +328,14 @@ export interface ServiceCaps {
 export interface ServiceSnapshot {
   stamp: string;
   serverTime: string;
-  me: { memberId: string; name: string; role: Role | null; missions: string[] };
+  me: {
+    memberId: string;
+    name: string;
+    role: Role | null;
+    missions: string[];
+    /** D78 : comptoirs couverts par la mission de caisse provisoire. */
+    tillCounterIds?: string[];
+  };
   caps: ServiceCaps;
   night: ServiceNight | null;
   myShift: { id: string; counterId: string } | null;

@@ -332,9 +332,11 @@ function CounterEntry() {
       </Card>
     );
   }
-  const free = snap.counters.filter((c) => !c.shift);
-  // S32 : caisse provisoire du serveur désigné, jusqu'à l'arrivée d'un gérant.
+  // S32 : caisse provisoire du serveur désigné, jusqu'à l'arrivée d'un gérant ; D78 : au seul comptoir de sa mission.
   const till = snap.me.role === 'waiter';
+  const free = snap.counters.filter(
+    (c) => !c.shift && (!till || (snap.me.tillCounterIds ?? []).includes(c.id)),
+  );
   const waiting = svc.pending.some((o) => o.type === 'shift.open');
   async function open(counterId: string) {
     setBusy(true);

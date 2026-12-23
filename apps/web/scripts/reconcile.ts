@@ -115,6 +115,8 @@ for (const n of nights.rows) {
     drawers: kindSum('drawer'),
     waiterCash: kindSum('waiter_cash'),
     transit: kindSum('transit'),
+    // D77 : espèces déposées au coffre pendant la soirée (remise confirmée).
+    safe: kindSum('safe'),
     cashVariance: kindSum('cash_variance'),
     receivable: kindSum('tab_receivable'),
     offered: kindSum('offered'),
@@ -128,11 +130,11 @@ for (const n of nights.rows) {
       ),
     ),
     check('Règlements confirmés = réglé sur les lignes', payTotal, tot('paid')),
-    // Espèces : tout règlement en espèces est dans une caisse, chez un serveur, en transit, ou en écart.
+    // Espèces : tout règlement en espèces est dans une caisse, chez un serveur, en transit, au coffre ou en écart.
     check(
-      'Espèces réglées = caisses + détenu serveurs + transit + écarts',
+      'Espèces réglées = caisses + détenu serveurs + transit + coffre + écarts',
       num(pays.rows.find((r) => r.method === 'cash')?.s),
-      money.drawers + money.waiterCash + money.transit + money.cashVariance,
+      money.drawers + money.waiterCash + money.transit + money.safe + money.cashVariance,
     ),
     check('Transactions du registre non équilibrées', num(unbalanced.rows[0]?.n), 0),
   ];
@@ -151,7 +153,7 @@ for (const n of nights.rows) {
   for (const c of counters)
     md += `| ${c.counter} | ${fgText(c.salesLedger)} | ${fgText(c.served)} | ${fgText(c.toCollectServed)} | ${fgText(c.reserved)} | ${fgText(c.pending)} | ${fgText(c.paid)} | ${fgText(c.credited)} |\n`;
   md += `| **Établissement** | **${fgText(tot('salesLedger'))}** | **${fgText(tot('served'))}** | **${fgText(tot('toCollectServed'))}** | ${fgText(tot('reserved'))} | ${fgText(tot('pending'))} | ${fgText(tot('paid'))} | ${fgText(tot('credited'))} |\n`;
-  md += `\nArgent : caisses ${fgText(money.drawers)} · détenu par les serveurs ${fgText(money.waiterCash)} · en transit ${fgText(money.transit)} (distinct du détenu) · écarts ${fgText(money.cashVariance)} · règlements ${pays.rows.map((r) => `${r.method} ${fgText(num(r.s))}`).join(', ') || 'aucun'}.\n\n`;
+  md += `\nArgent : caisses ${fgText(money.drawers)} · détenu par les serveurs ${fgText(money.waiterCash)} · en transit ${fgText(money.transit)} (distinct du détenu) · coffre ${fgText(money.safe)} · écarts ${fgText(money.cashVariance)} · règlements ${pays.rows.map((r) => `${r.method} ${fgText(num(r.s))}`).join(', ') || 'aucun'}.\n\n`;
   for (const c of checks)
     md += `- ${c.ok ? '✅' : '❌'} ${c.label} : ${fgText(c.left)} / ${fgText(c.right)}\n`;
 }

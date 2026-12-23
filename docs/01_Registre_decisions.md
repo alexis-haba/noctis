@@ -86,14 +86,17 @@ Sources : `NOCTIS_Projet_complet/NOCTIS/` (cahier v1 S01–S80, docs 01–07, pe
 | D72 | Indicateurs d'argent : servi, accepté non remis, en attente et encaissé jamais mélangés ; rapprochement indépendant | ✅ | 2026-12-22 |
 | D73 | Neuf catégories conservées, sous-catégories facultatives et configurables (Martini selon le produit exact) | ✅ | 2026-12-22 |
 | D74 | Relève : double comptage indépendant révélé après les deux validations, trois écarts, examen (contestation, recomptage, arbitrage), stock transmis, approvisionnement simple ou à double contrôle | ✅ (avec ajustements) | 2026-12-23 |
-| D75 | Écart non arbitré : ne bloque pas la clôture définitive, reste visible et arbitrable | 🟡 à confirmer | 2026-12-23 |
-| D76 | Quarantaine : seul le refus motivé et nommé est ouvert ; l'application après coup reste à décider | 🟡 à confirmer | 2026-12-23 |
-| D77 | Argent arrivé après comptage sans caisse ouverte pour le recevoir : ne bloque pas aujourd'hui la définitive | 🟡 à décider | 2026-12-23 |
-| D78 | Caisse provisoire (S32) : gestes couverts par la mission de vente | 🟡 à confirmer | 2026-12-23 |
-| D79 | Relève à l'aveugle : montant du sortant masqué pour tous, supervision comprise, jusqu'au recomptage | 🟡 à confirmer | 2026-12-23 |
-| D80 | Ligne arrivée après la fermeture de la caisse de son comptoir : refus motivé par qui consolide la soirée | 🟡 à confirmer | 2026-12-23 |
-| D81 | Tenir la caisse d'un comptoir vaut affectation à ses emplacements, le temps du poste | 🟡 à confirmer | 2026-12-23 |
-| D82 | Écran de clôture : une seule soirée à la fois (la plus récente non verrouillée, ou verrouillée avec quarantaine) | 🟡 à décider | 2026-12-23 |
+| D75 | Écart non arbitré : définitive permise, dossier de suivi (responsable, historique, statut, signalement), aucune retenue automatique | ✅ | 2026-12-23 |
+| D76 | Quarantaine : refus motivé, rejeu ou régularisation nommée, sans doublon ; transfert régularisé avec sa réception comptée ; rapport initial préservé | ✅ | 2026-12-23 |
+| D77 | Espèces tardives : définitive bloquée jusqu'à remise confirmée ou dépôt au coffre confirmé ; provisoire permise | ✅ | 2026-12-23 |
+| D78 | Caisse provisoire : mission explicite limitée au comptoir ; ni arbitrage, ni autorisation exceptionnelle, ni auto-confirmation ; fin à la reprise | ✅ | 2026-12-23 |
+| D79 | Relève à l'aveugle pour tous jusqu'aux deux validations ; entrant absent : caisse confiée à un autre gérant, argent en transit au sortant | ✅ | 2026-12-23 |
+| D80 | Ligne arrivée après la fermeture de sa caisse : refus motivé, ou constat motivé de la remise réelle | ✅ | 2026-12-23 |
+| D81 | Caisse tenue : affectation au seul stock de son comptoir, le temps du poste ; un retrait explicite prime | ✅ | 2026-12-23 |
+| D82 | Liste paginée « À traiter » des soirées nécessitant une intervention ; rapports au Lot 3 | ✅ | 2026-12-23 |
+| D83 | Impayé qualifié : titulaire, auteurs du crédit et responsable du recouvrement distincts ; jamais dette du serveur ; recouvrement au Lot 3 | ✅ | 2026-12-23 |
+| D84 | Contributions individuelles au Lot 2 ; mécanismes avancés au Lot 7.10 Pro | ✅ | 2026-12-23 |
+| D85 | Accord consigné par un témoin habilité (ligne de matrice dédiée) et retrait sans effet rétroactif | ✅ | 2026-12-23 |
 
 ---
 
@@ -778,53 +781,88 @@ Propositions, à valider par le fondateur. Détail, motifs et risques : [09_Anal
   - **Clôture** : chaque anomalie affichée mène à son action de résolution.
 - **Exemple chiffré (test `lot2-d74`)** : attendu 60 000, sortant 55 000, entrant 52 000 → écart initial −5 000, entre comptages −3 000, global −8 000 ; caisse de l'entrant 52 000 ; recomptage à 54 000 → +2 000 inscrit, caisse 54 000 ; arbitrage « erreur de comptage » par le gérant principal ; dette du personnel 0.
 
-### D75 · Écart non arbitré et clôture définitive 🟡
-Constat : la clôture définitive se bloque sur les postes ouverts, l'argent et le stock en transit, les paiements à confirmer, les lignes ouvertes et la quarantaine (D28). Un écart non arbitré **ne la bloque pas** : il reste visible, au nom de son titulaire, et reste arbitrable après le verrouillage. **Recommandation** : garder ce comportement (l'arbitrage peut demander un entretien le lendemain).
+### D75 · Écart non arbitré et clôture définitive ✅ (validée avec ajustements le 23/12/2026)
+- La clôture définitive est **permise** avec des écarts non arbitrés : ils restent au nom de leur titulaire, visibles et arbitrables après le verrouillage. **Aucune retenue automatique** (D8).
+- **Dossier de suivi** (`club.variance_assignment`, inaltérable) : à la définitive, chaque écart non arbitré est confié à qui verrouille (responsable du traitement). Le patron, ou un gérant principal habilité (s41), peut le confier (`variance.assign`, motif facultatif) à une personne qui peut arbitrer (patron, associé, gérant principal). La dernière affectation fait foi ; l'historique reste complet. Statut : « À examiner » jusqu'à l'arbitrage (D74).
+- **Notification** : le badge et la liste « À traiter » (D82) signalent aux personnes autorisées les soirées qui gardent un écart, avec le nombre d'écarts qui leur sont confiés.
+- Tests : `lot2-finalisation` (affectation à la définitive, réaffectation refusée à un gérant et vers un serveur, arbitrage après verrouillage, dette du personnel 0).
 
-### D76 · Traitement de la quarantaine 🟡
-Mis en œuvre (demande du fondateur, 23/12/2026) ; à valider. Une saisie hors ligne mise en quarantaine reste au journal, avec son auteur. Le gérant principal (s41) ou le patron la traite depuis l'écran de clôture, y compris après la définitive :
-- **refus motivé** : nommé, sans aucun mouvement ;
+### D76 · Traitement de la quarantaine ✅ (validée avec ajustements le 23/12/2026)
+Une saisie hors ligne mise en quarantaine reste au journal, avec son auteur. Le gérant principal (s41) la traite depuis l'écran de clôture, y compris après la définitive. Toute décision est **autorisée, motivée, nommée, journalisée** et protégée contre les doublons :
+- **refus motivé** : aucun mouvement ;
 - **rejeu**, quand la cause du blocage est levée (par exemple un accord arrivé après la commande, D85) : droits, états et montants revérifiés à l'heure de la saisie, au nom de son auteur ;
-- **régularisation** d'une saisie légitime reçue après la clôture définitive. Elle n'est permise que pour des faits déjà accomplis : argent reçu, paiement confirmé, boisson remise ou servie, vente directe, dépense, crédit accordé. Elle est refusée pour une commande, une caisse ou un transfert, qui ouvriraient un état à suivre sur une soirée verrouillée. Effets :
+- **régularisation** d'une saisie légitime reçue après la clôture définitive, pour un fait déjà accompli : argent reçu, paiement confirmé, boisson remise ou servie, vente directe, dépense, crédit accordé et **remise d'argent réellement faite** ;
   - la saisie est rejouée au nom et à l'heure de son auteur ;
-  - le **rapport définitif initial n'est jamais réécrit** : un **rapport complémentaire** versionné le cite (empreinte), avec la saisie, l'auteur, le décideur et le motif.
-- **Doublons** : une saisie de même auteur, de même type et de même contenu, déjà appliquée ou régularisée sur la soirée, est signalée « Doublon possible ». La régularisation exige alors une vérification explicite ; sinon on la refuse avec motif.
+  - **transfert** (remise à une caisse, dépôt au coffre) : il ne peut plus rester en transit sur une soirée verrouillée. La personne qui régularise compte et confirme la réception (montant compté obligatoire). Elle n'est jamais l'émetteur. Un écart entre « À examiner » et au dossier de suivi (D75) ;
+  - une commande ou une ouverture de caisse reste non régularisable : elle ouvrirait un état à suivre ;
+  - le **rapport définitif initial n'est jamais réécrit** : un rapport complémentaire versionné le cite (empreinte), avec la saisie, l'auteur, le décideur, le motif et la réception comptée.
+- **Doublons** : une saisie de même auteur, de même type et de même contenu déjà appliquée sur la soirée est signalée « Doublon possible » ; la régularisation exige une vérification explicite. Une saisie déjà traitée ne l'est jamais deux fois (ALREADY_DONE).
 - La décision nommée remplace le second contrôle « à la réception » des saisies anciennes (RIGHTS_CHANGED) ; le contrôle à l'heure de saisie demeure.
 
-Tests : `lot2-after-close` (régularisation, doublon, rapport intact) et `lot2-s66` (rejeu). Scénario lot2e C-05 à C-07.
+Tests : `lot2-after-close`, `lot2-s66` (rejeu), `lot2-finalisation` (dépôt au coffre reçu après la définitive : montant compté exigé, patron refusé, écart −500 à examiner et confié, rapport initial unique). Scénario lot2e C-05 à C-07.
 
-### D77 · Argent arrivé après comptage sans caisse ouverte 🟡
-Constat : l'argent reçu dans un tiroir déjà compté reste au nom de son ancien titulaire, qui le remet à une caisse ouverte (`fromShiftId`). Si toutes les caisses sont closes, rien ne bloque aujourd'hui la définitive. **Recommandation** : bloquer la définitive tant que cet argent n'est ni remis ni déposé au coffre (dépôt prévu au Lot 3).
+### D77 · Espèces tardives et clôture définitive ✅ (validée le 23/12/2026)
+- Espèces tardives : saisie capturée avant la clôture d'un tiroir et reçue après elle. L'argent reste dans l'ancien tiroir, au nom de son titulaire (D74).
+- La **clôture provisoire** reste permise. La **définitive est bloquée** (blocage `late_cash`) tant que cet argent n'est ni remis et confirmé, ni déposé au coffre et confirmé.
+- Remise possible :
+  - à une **caisse ouverte** (`cash_handover`, `fromShiftId`), confirmée par son titulaire ;
+  - ou **au coffre**, par l'ancien titulaire. Le gérant principal ou le patron (s23) compte et confirme la réception. L'émetteur ne confirme jamais sa propre remise.
+- Tests : `lot2-finalisation`.
 
-### D78 · Gestes couverts par la caisse provisoire (S32) 🟡
-Avec sa mission de vente, le serveur désigné, à sa caisse provisoire : accepte et remet, vend directement, encaisse et confirme les dépôts, compte et clôture sa caisse, compte le stock qu'il transmet à la relève. Le gérant qui reprend recompte à l'aveugle ; la mission prend fin à la reprise. **À confirmer.**
+### D78 · Caisse provisoire (S32) ✅ (validée le 23/12/2026)
+- Mission temporaire explicite (`provisional_till`), distincte de l'ouverture et **limitée au comptoir** qu'elle nomme : pas de caisse provisoire, de vente ni d'encaissement ailleurs.
+- Gestes couverts : accepter et remettre, vendre directement, encaisser, confirmer les dépôts, compter et clôturer sa caisse, compter le stock transmis à la relève.
+- Interdits : arbitrage, clôture de la soirée, autorisations financières exceptionnelles (crédit, offert, dérogation), confirmation de ses propres remises.
+- Les droits temporaires **expirent à la reprise** par un gérant (recomptage à l'aveugle) ; les ventes restent à leur auteur.
+- Tests : `lot2-s32`.
 
-### D79 · Supervision pendant une relève à l'aveugle 🟡
-Le montant du sortant est masqué pour tous (gérant principal et patron compris) jusqu'au recomptage de l'entrant, pour qu'aucun montant ne circule vers lui. **Recommandation** : garder.
+### D79 · Relève à l'aveugle et entrant absent ✅ (validée le 23/12/2026)
+- Double comptage à l'aveugle **pour tous les rôles**, supervision comprise, jusqu'aux deux validations (D74).
+- **Entrant absent** (`shift.handover_reroute`, migration 0041) : tant que l'entrant n'a ni recompté ni agi, le gérant principal ou le patron (s12, relève forcée), motif obligatoire, confie la caisse à un autre gérant, qui n'est ni le sortant ni l'absent ;
+  - le poste inutilisé de l'absent est clos à zéro ;
+  - l'argent compté par le sortant **reste en transit à son nom** ;
+  - le transfert initial passe « Reporté » (`rerouted`) et un nouveau transfert attend le recomptage à l'aveugle du nouvel entrant ;
+  - rien n'est effacé : le journal des relèves affiche « Entrant absent » ;
+  - le sortant ne décide pas lui-même de ce report.
+- Tests : `lot2-finalisation`.
 
-### D80 · Ligne arrivée après la fermeture de la caisse de son comptoir 🟡
-Plus personne ne tient le comptoir : le gérant principal (qui consolide) la **refuse avec motif**, sans mouvement de stock ; l'accepter reste impossible. **À confirmer.**
+### D80 · Ligne arrivée après la fermeture de la caisse de son comptoir ✅ (validée le 23/12/2026)
+- Non servie : le gérant principal (s41) la **refuse avec motif**, sans mouvement.
+- **Réellement remise** : le gérant principal **constate la remise** (`line.serve` avec `observedReason`), quantité remise seulement. Le stock sort du rayon du comptoir ; un manque devient un écart de stock à examiner. Le reste dû suit la facture : encaissement, ou impayé qualifié (D83).
+- Réservé après la fin de service, quand plus personne ne tient la caisse.
+- Tests : `lot2-finalisation`.
 
-### D81 · Tenir une caisse vaut affectation au stock du comptoir 🟡
-Pendant son poste, le titulaire d'une caisse compte et réceptionne le stock des emplacements de ce comptoir, même sans affectation explicite (cas de l'entrant d'une relève). **À confirmer**, notamment si le patron retire une affectation en cours de poste.
+### D81 · Caisse tenue et stock du comptoir ✅ (validée le 23/12/2026)
+- Tenir la caisse d'un comptoir vaut affectation aux rayons et frigos **de ce comptoir**, le temps du poste, pour les seuls gestes du poste (compter, réceptionner, approvisionnement simple).
+- Ni magasin central, ni autre comptoir, sauf affectation explicite.
+- **Un retrait explicite prime** : une affectation à cet emplacement terminée pendant le poste, ou une restriction de permission, l'emporte jusqu'à la fin du poste.
+- Les opérations antérieures légitimes sont conservées.
+- Tests : `lot2-finalisation` (entrant d'une relève sans affectation).
 
-### D82 · Soirées multiples à clôturer 🟡
-L'écran de clôture présente la soirée la plus récente non verrouillée (ou verrouillée avec une quarantaine ouverte). Une soirée plus ancienne restée non clôturée n'y est plus visible dès qu'une nouvelle est ouverte. **À décider** : liste des soirées à clôturer (proposé au Lot 3 avec les rapports).
+### D82 · Soirées nécessitant une intervention ✅ (validée le 23/12/2026)
+- Écran **« À traiter »** (gérant principal, patron, associé) : liste paginée des soirées à reprendre. Il comprend :
+  - les fins de service et clôtures provisoires ;
+  - les écarts non arbitrés (montant, nombre confié à moi) ;
+  - les quarantaines ouvertes ;
+  - les impayés au reste dû ;
+  - les espèces tardives.
+- Chaque ligne ouvre la clôture de cette soirée (`/club/closing?nightId=`). Une soirée d'un autre établissement n'est jamais présentée.
+- Les rapports détaillés restent au Lot 3.
+- Tests : API `service` (accès, pagination, soirée choisie).
 
-### D83 · Aucun reste dû sans qualification à la clôture définitive 🟡
-Constat (Club Horizon, soirée lot2e) : 80 000 FG restaient dus après la définitive, sur deux factures servies et non soldées :
-- facture n°1 : 3 Guinness, 60 000 FG, serveur titulaire ;
-- facture n°3 : 1 Guinness, 20 000 FG, serveur désigné, après une annulation partielle.
+### D83 · Impayé qualifié à la clôture définitive ✅ (validée avec ajustements le 23/12/2026)
+- La définitive est bloquée tant qu'une facture garde un reste dû non qualifié.
+- L'écran de clôture propose **Encaisser** ou **Qualifier en impayé** (s41, motif obligatoire).
+- L'impayé (`club.unpaid_case`, inaltérable) distingue :
+  - le **titulaire** de la facture ;
+  - les **auteurs réels du crédit** (qui ont pris les commandes restées dues) ;
+  - le **responsable du recouvrement** (qui qualifie, par défaut, ou une personne nommée).
+- Un impayé client ne devient **jamais** une dette personnelle du serveur. La créance reste au registre. Le chiffre d'affaires n'est **pas compté deux fois** (ventes inchangées par la qualification).
+- Un paiement reçu ensuite et régularisé (D76) solde la ligne.
+- **Lot 3** : recouvrement total ou partiel, historique, justificatifs, soldes et abandons de créance autorisés.
+- Tests : `lot2-t02`, `lot2-finalisation`.
 
-Rien ne bloquait la définitive. Règle mise en œuvre :
-- la définitive est **bloquée** tant qu'une facture garde un reste dû non qualifié (blocage « facture non soldée à qualifier ») ;
-- l'écran de clôture liste chaque facture (numéro, titulaire, reste dû) avec deux actions : **Encaisser**, ou **Qualifier en impayé** (s41, motif obligatoire) ;
-- l'impayé (`club.unpaid_case`, inaltérable) est **à suivre**, au nom du serveur titulaire, sans aucune retenue automatique (D8). La créance reste au registre ;
-- un paiement reçu ensuite, et régularisé (D76), solde la ligne : l'impayé apparaît alors « recouvré ».
-
-**À décider** : le recouvrement après clôture (sur une soirée suivante, ou par le patron) et le suivi des impayés dans les rapports (Lot 3).
-
-### D84 · Partage des performances : périmètre du Lot 2 🟡
+### D84 · Partage des performances : périmètre du Lot 2 ✅ (validée le 23/12/2026, conformément au registre)
 Mis en œuvre selon la consigne du fondateur. Au Lot 2 :
 - chaque vente remise est créditée **une seule fois** à **qui a pris la commande** (`contributions`, dans le domaine). Cela vaut après une reprise de facture, un ajout chez un collègue avec accord, une relève de comptoir ou une remise partielle ;
 - les remises physiques restent au nom de qui les a faites, et l'argent au nom de qui l'a reçu ;
@@ -835,10 +873,9 @@ Mis en œuvre selon la consigne du fondateur. Au Lot 2 :
 
 Réservés au Lot 7.10 Pro : partage paramétrable (70/30), classements avancés, défis, objectifs, primes et analyses de progression.
 
-### D85 · Accord consigné hors ligne et retrait d'un accord (S66) 🟡
-Mis en œuvre ; à valider :
-- **Accord consigné** : réseau coupé, un gérant (gérant principal ou gérant) consigne l'accord donné devant lui par le titulaire et le demandeur (`tab.share_record`, motif). Le titulaire reste l'auteur de l'accord ; le gérant en est le témoin nommé. Aucun des deux serveurs ne consigne son propre accord.
+### D85 · Accord consigné hors ligne et retrait d'un accord (S66) ✅ (validée le 23/12/2026)
+- **Accord consigné** : réseau coupé, un gérant habilité consigne l'accord donné devant lui par le titulaire et le demandeur (`tab.share_record`, motif). Le titulaire reste l'auteur de l'accord ; le gérant en est le témoin nommé. **Aucun participant n'est son propre témoin.**
+- Droit : ligne indépendante de la matrice **« Consigner l'accord de deux serveurs »** (`s66.consigner_laccord_de_deux_serveurs`, fiche D85). Elle est autorisée par défaut au gérant principal et au gérant, pour toutes les formules.
 - **Ordre d'arrivée** : une commande capturée après l'accord, mais reçue avant lui, part en quarantaine. Le gérant principal la **rejoue** ensuite (D76).
-- **Retrait** (`tab.share_withdraw`, motif) : par le titulaire, le demandeur ou un gérant. Les saisies capturées avant le retrait restent valables ; celles d'après sont refusées. Au-delà de 60 s entre saisie et réception, elles partent « À vérifier » (règle du point C). Une nouvelle demande reste possible.
-
-**À confirmer** : le droit de consigner est fixé ici au rôle de gérant. La matrice des permissions n'a pas de ligne pour ce geste : faut-il l'y ajouter ?
+- **Retrait** (`tab.share_withdraw`, motif) : par le titulaire, le demandeur ou un gérant. Il ne vaut que pour l'avenir : il prend effet après la dernière commande déjà reçue du demandeur sur la facture. Les saisies capturées avant restent valables ; celles d'après sont refusées.
+- **Règle des 60 s vérifiée** : une coupure prolongée ne met pas en quarantaine les commandes légitimes. Les droits sont revérifiés à la réception, et un accord ou un poste toujours valides le restent. Testé avec des coupures de 5 min, 30 min et 3 h, avec accords, retraits et synchronisations dans plusieurs ordres (`lot2-outage`, 12 cas).

@@ -1815,6 +1815,21 @@
     "conditions": "Même si la table a déjà d’autres factures ouvertes."
   },
   {
+    "key": "s66.consigner_laccord_de_deux_serveurs",
+    "fiche": "D85",
+    "domain": "Factures",
+    "action": "Consigner l’accord de deux serveurs",
+    "roles": {
+      "super_admin": "Non",
+      "owner": "Non",
+      "head_manager": "Oui",
+      "manager": "Oui",
+      "waiter": "Non"
+    },
+    "plan": "Toutes",
+    "conditions": "Hors ligne, accord donné devant le gérant par le titulaire et le demandeur (D85). Aucun participant n’est son propre témoin."
+  },
+  {
     "key": "s67.definir_le_partage_des_performances",
     "fiche": "S67",
     "domain": "Factures",

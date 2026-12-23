@@ -1,83 +1,84 @@
 [
   {
     "club": "Prestige Club",
-    "night": "Soirée vitrine",
-    "status": "operating",
+    "night": "Fin de service",
+    "status": "service_ended",
     "counters": [
       {
         "counter": "Bar 1",
-        "salesLedger": 3415000,
-        "served": 3415000,
+        "salesLedger": 100000,
+        "served": 100000,
         "reserved": 0,
-        "pending": 60000,
-        "paid": 1970000,
+        "pending": 144000,
+        "paid": 20000,
         "credited": 0,
-        "toCollectServed": 1445000
+        "toCollectServed": 80000
       },
       {
         "counter": "Bar 2",
-        "salesLedger": 389000,
-        "served": 389000,
-        "reserved": 0,
-        "pending": 40000,
-        "paid": 289000,
+        "salesLedger": 180000,
+        "served": 180000,
+        "reserved": 20000,
+        "pending": 0,
+        "paid": 100000,
         "credited": 0,
-        "toCollectServed": 100000
+        "toCollectServed": 80000
       },
       {
         "counter": "Bar 3",
-        "salesLedger": 90000,
-        "served": 90000,
-        "reserved": 7065000,
-        "pending": 60000,
-        "paid": 25000,
+        "salesLedger": 0,
+        "served": 0,
+        "reserved": 0,
+        "pending": 0,
+        "paid": 0,
         "credited": 0,
-        "toCollectServed": 65000
+        "toCollectServed": 0
       }
     ],
     "payments": [
       {
         "method": "cash",
-        "s": 2284000
+        "s": 120000
       }
     ],
     "money": {
-      "drawers": 2189000,
-      "waiterCash": 0,
-      "transit": 85000,
-      "cashVariance": 10000,
-      "receivable": 1610000,
+      "drawers": 95000,
+      "waiterCash": 20000,
+      "transit": 0,
+      "safe": 0,
+      "cashVariance": 5000,
+      "receivable": 160000,
       "offered": 0
     },
     "checks": [
       {
         "label": "Bar 1 : ventes du registre = boissons remises (lignes)",
-        "left": 3415000,
-        "right": 3415000,
+        "left": 100000,
+        "right": 100000,
         "ok": true
       },
       {
         "label": "Bar 2 : ventes du registre = boissons remises (lignes)",
-        "left": 389000,
-        "right": 389000,
+        "left": 180000,
+        "right": 180000,
         "ok": true
       },
       {
         "label": "Bar 3 : ventes du registre = boissons remises (lignes)",
-        "left": 90000,
-        "right": 90000,
+        "left": 0,
+        "right": 0,
         "ok": true
       },
       {
         "label": "Règlements confirmés = réglé sur les lignes",
-        "left": 2284000,
-        "right": 2284000,
+        "left": 120000,
+        "right": 120000,
         "ok": true
       },
       {
-        "label": "Espèces réglées = caisses + détenu serveurs + transit + écarts",
-        "left": 2284000,
-        "right": 2284000,
+        "label": "Espèces réglées = caisses + détenu serveurs + transit + coffre + écarts",
+        "left": 120000,
+        "right": 120000,
         "ok": true
       },
       {
@@ -114,6 +115,7 @@
       "drawers": 155000,
       "waiterCash": 0,
       "transit": 0,
+      "safe": 0,
       "cashVariance": 5000,
       "receivable": 0,
       "offered": 0
@@ -132,7 +134,7 @@
         "ok": true
       },
       {
-        "label": "Espèces réglées = caisses + détenu serveurs + transit + écarts",
+        "label": "Espèces réglées = caisses + détenu serveurs + transit + coffre + écarts",
         "left": 160000,
         "right": 160000,
         "ok": true
@@ -152,21 +154,21 @@
     "counters": [
       {
         "counter": "Bar 1",
-        "salesLedger": 195000,
-        "served": 195000,
+        "salesLedger": 215000,
+        "served": 215000,
         "reserved": 0,
         "pending": 0,
-        "paid": 115000,
+        "paid": 145000,
         "credited": 0,
-        "toCollectServed": 80000
+        "toCollectServed": 70000
       },
       {
         "counter": "Bar 2",
-        "salesLedger": 0,
-        "served": 0,
+        "salesLedger": 20000,
+        "served": 20000,
         "reserved": 0,
         "pending": 0,
-        "paid": 0,
+        "paid": 20000,
         "credited": 0,
         "toCollectServed": 0
       },
@@ -234,28 +236,29 @@
     "payments": [
       {
         "method": "cash",
-        "s": 115000
+        "s": 165000
       }
     ],
     "money": {
-      "drawers": 108000,
-      "waiterCash": 0,
+      "drawers": 128000,
+      "waiterCash": 20000,
       "transit": 0,
+      "safe": 10000,
       "cashVariance": 7000,
-      "receivable": 80000,
+      "receivable": 70000,
       "offered": 0
     },
     "checks": [
       {
         "label": "Bar 1 : ventes du registre = boissons remises (lignes)",
-        "left": 195000,
-        "right": 195000,
+        "left": 215000,
+        "right": 215000,
         "ok": true
       },
       {
         "label": "Bar 2 : ventes du registre = boissons remises (lignes)",
-        "left": 0,
-        "right": 0,
+        "left": 20000,
+        "right": 20000,
         "ok": true
       },
       {
@@ -296,14 +299,14 @@
       },
       {
         "label": "Règlements confirmés = réglé sur les lignes",
-        "left": 115000,
-        "right": 115000,
+        "left": 165000,
+        "right": 165000,
         "ok": true
       },
       {
-        "label": "Espèces réglées = caisses + détenu serveurs + transit + écarts",
-        "left": 115000,
-        "right": 115000,
+        "label": "Espèces réglées = caisses + détenu serveurs + transit + coffre + écarts",
+        "left": 165000,
+        "right": 165000,
         "ok": true
       },
       {

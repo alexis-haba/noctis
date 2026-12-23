@@ -185,6 +185,9 @@ export async function missionAssign(
   }
   if (p.kind === 'replacement' && !p.replacesMemberId)
     fail('VALIDATION', 'Personne remplacée requise');
+  // D78 : la caisse provisoire est une mission explicite, limitée au comptoir concerné.
+  if (p.kind === 'provisional_till' && !p.counterId)
+    fail('VALIDATION', 'Caisse provisoire : comptoir requis');
   await ctx.c.query(
     `INSERT INTO club.mission (club_id, id, member_id, kind, night_id, counter_id, replaces_member_id, valid,
        designated_by, reason, operation_id)

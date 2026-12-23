@@ -14,6 +14,7 @@ const colleague = new Device(club.id, club.waiters[3]!);
 const managerId = club.managers[0]!;
 const manager = new Device(club.id, managerId);
 const eau = product(club, 'eau');
+const other = club.counters[1]!;
 
 beforeAll(async () => {
   const running = await sql<{ id: string }>(
@@ -29,11 +30,12 @@ afterAll(close);
 describe('S32 · caisse provisoire du serveur désigné', () => {
   it('ouvre, vend, remet ; reprise par le gérant : comptages distincts, mission terminée, ventes à son auteur', async () => {
     const now = Date.now();
-    const mission = (kind: string) =>
+    const mission = (kind: string, counterId?: string) =>
       owner.op('mission.assign', {
         missionId: newId(),
         memberId: designatedId,
         kind,
+        ...(counterId ? { counterId } : {}),
         validFrom: new Date(now - 60_000).toISOString(),
         validTo: new Date(now + 6 * 3600_000).toISOString(),
         reason: 'Ouverture avant l’arrivée du gérant',
@@ -55,7 +57,14 @@ describe('S32 · caisse provisoire du serveur désigné', () => {
     const openTill = designated.op('shift.open', tillPayload);
     // Sans mission de vente distincte : pas de caisse provisoire (contrôle n° 5).
     expect((await apply(app, openTill)).errorCode).toBe('RIGHT_DENIED');
-    await ok(app, mission('provisional_till'));
+    // D78 : mission explicite, limitée au comptoir concerné.
+    await ok(app, mission('provisional_till', counter.id));
+    const elsewhere = designated.op('shift.open', {
+      ...tillPayload,
+      shiftId: newId(),
+      counterId: other.id,
+    });
+    expect((await apply(app, elsewhere)).errorCode).toBe('RIGHT_DENIED');
     await ok(app, designated.op('shift.open', tillPayload));
     await ok(
       app,
@@ -106,6 +115,30 @@ describe('S32 · caisse provisoire du serveur désigné', () => {
         allocations: [{ lineId, amountFg: 2 * eau.priceFg }],
       }),
     );
+    // D78 : rien hors de son comptoir, ni arbitrage, ni autorisation financière exceptionnelle.
+    const denied = [
+      designated.op('sale.direct', {
+        orderId: newId(),
+        nightId,
+        counterId: other.id,
+        paymentId: newId(),
+        method: 'cash',
+        lines: [{ lineId: newId(), saleFormatId: eau.formatId, qty: 1 }],
+      }),
+      designated.op('night.close_provisional', { nightId }),
+    ];
+    for (const op of denied) expect((await apply(app, op)).status).toBe('rejected');
+    const credit = await apply(
+      app,
+      designated.op('credit.grant', {
+        creditId: newId(),
+        tabId,
+        customerName: 'Client de test',
+        authorization: { mode: 'own', by: designatedId },
+        allocations: [{ lineId, amountFg: eau.priceFg }],
+      }),
+    );
+    expect(credit.errorCode).toBe('RIGHT_DENIED');
     const drawer = await balanceOf(admin, club.id, 'drawer', { shift_id: till });
     expect(drawer).toBe(3 * eau.priceFg);
     const sales = () =>
@@ -151,6 +184,15 @@ describe('S32 · caisse provisoire du serveur désigné', () => {
       'SELECT transfer_id FROM club.shift_handover WHERE club_id = $1 AND from_shift_id = $2',
       [club.id, till],
     );
+    // D78 : jamais d'auto-confirmation de sa propre remise.
+    const selfConfirm = await apply(
+      app,
+      designated.op('money.transfer.confirm', {
+        transferId: h[0]!.transfer_id,
+        amountReceivedFg: drawer,
+      }),
+    );
+    expect(selfConfirm.errorCode).toBe('SAME_PERSON');
     await ok(
       app,
       manager.op('money.transfer.confirm', {

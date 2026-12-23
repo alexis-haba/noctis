@@ -5,7 +5,8 @@
 //  planches 06 (remise d'argent avec écart) et 07 (demande d'annulation) ;
 //  clôture de bout en bout : fin du service, clôture de la caisse, clôture provisoire, examen des écarts
 //  (arbitrage par l'associé), refus motivés des saisies tardives, clôture définitive ; une saisie hors ligne
-//  arrive après chaque étape.
+//  arrive après chaque étape. Finalisation : entrant absent (D79), espèces tardives déposées au coffre (D77),
+//  constat d'une remise tardive (D80), liste « À traiter » (D82) et traitement confié d'un écart (D75).
 // Prérequis : pnpm demo:setup, API et aperçu web démarrés. Usage : node apps/web/scripts/scenario-lot2e.ts
 import { applyOperation, appUrl, buildFixtures, createPool, Device, newId } from '@noctis/db';
 import type { OperationEnvelope } from '@noctis/domain';
@@ -89,6 +90,8 @@ for (const kind of ['opening', 'provisional_till'])
       missionId: newId(),
       memberId: designatedId,
       kind,
+      // D78 : caisse provisoire limitée au comptoir concerné.
+      ...(kind === 'provisional_till' ? { counterId: bar1.id } : {}),
       validFrom: new Date(now - 60_000).toISOString(),
       validTo: new Date(now + 8 * 3600_000).toISOString(),
       reason: 'Ouverture avant l’arrivée du gérant',
@@ -566,6 +569,130 @@ try {
   );
   check(true, '06 · Écart de −5 000 FG au nom du serveur, à examiner ; la facture reste réglée');
 
+  // ---------------------------------------------------------------- D79 : entrant absent d'une relève
+  {
+    const open = new Set(
+      (
+        await k.db.query<{ c: string }>(
+          'SELECT counter_id AS c FROM club.shift WHERE club_id = $1 AND night_id = $2 AND closed_at IS NULL',
+          [fx.id, nightId],
+        )
+      ).rows.map((r) => r.c),
+    );
+    const ct = fx.counters.find((c) => c.id !== bar1.id && !open.has(c.id));
+    const free = (
+      await k.db.query<{ id: string }>(
+        `SELECT m.id FROM club.member m
+          WHERE m.club_id = $1 AND club.role_at(m.club_id, m.id, now()) = 'manager'
+            AND NOT EXISTS (SELECT 1 FROM club.shift s WHERE s.club_id = m.club_id AND s.holder_member_id = m.id
+                              AND s.closed_at IS NULL)
+          ORDER BY m.id LIMIT 3`,
+        [fx.id],
+      )
+    ).rows.map((r) => r.id);
+    const [outId, absentId, nextId] = free;
+    if (ct && outId && absentId && nextId) {
+      const outDev = new Device(fx.id, outId);
+      const nextDev = new Device(fx.id, nextId);
+      const s1 = newId();
+      await must(
+        outDev.op('shift.open', {
+          shiftId: s1,
+          nightId,
+          counterId: ct.id,
+          holderMemberId: outId,
+          kind: 'regular',
+        }),
+      );
+      await must(
+        gpDev.op('stock.receive', {
+          receiptId: newId(),
+          locationId: ct.shelfId,
+          lines: [{ productId: guinness.id, qty: 5, unitCostFg: guinness.unitCostFg }],
+        }),
+      );
+      await must(
+        outDev.op('sale.direct', {
+          orderId: newId(),
+          nightId,
+          counterId: ct.id,
+          paymentId: newId(),
+          method: 'cash',
+          lines: [{ lineId: newId(), saleFormatId: guinness.formatId, qty: 1 }],
+        }),
+      );
+      const cashOut = await drawerOf(s1);
+      const handoverId = newId();
+      await must(
+        outDev.op('shift.handover', {
+          handoverId,
+          fromShiftId: s1,
+          toShiftId: newId(),
+          incomingMemberId: absentId,
+          cashCountId: newId(),
+          countedCashFg: cashOut,
+          transferId: newId(),
+          kind: 'normal',
+        }),
+      );
+      await nav(gp, '/accueil');
+      await nav(gp, '/comptoir/releve');
+      const absentBtn = gp.locator('[data-handover-reroute]').first();
+      await absentBtn.waitFor({ timeout: T });
+      await absentBtn.click();
+      await dialog(gp).getByLabel('Nouvel entrant').selectOption(nextId);
+      await dialog(gp).getByLabel('Motif').fill('Entrant absent, injoignable');
+      await shot(
+        gp,
+        'D79-01-entrant-absent',
+        'Entrant absent : caisse confiée à un autre gérant',
+        false,
+      );
+      await dialog(gp).getByRole('button', { name: 'Confier la caisse' }).click();
+      const rr = await until(
+        () =>
+          one<{ new_shift_id: string; new_transfer_id: string }>(
+            'SELECT new_shift_id, new_transfer_id FROM club.handover_reroute WHERE club_id = $1 AND handover_id = $2',
+            [fx.id, handoverId],
+          ),
+        (r) => r !== undefined,
+      );
+      check(
+        rr !== undefined,
+        'D79 · Entrant absent : caisse confiée par le gérant principal, motif journalisé, argent en transit au sortant',
+      );
+      await nav(gp, '/accueil');
+      await nav(gp, '/comptoir/releve');
+      await gp.locator('[data-handover-absent]').first().waitFor({ timeout: T });
+      await gp.locator('[data-handover-absent]').first().scrollIntoViewIfNeeded();
+      await shot(
+        gp,
+        'D79-02-journal-entrant-absent',
+        'Journal des relèves : entrant absent signalé',
+        false,
+      );
+      if (rr) {
+        await must(
+          nextDev.op('money.transfer.confirm', {
+            transferId: rr.new_transfer_id,
+            amountReceivedFg: cashOut,
+          }),
+        );
+        check(
+          (await drawerOf(rr.new_shift_id)) === cashOut,
+          'D79 · Le nouvel entrant recompte à l’aveugle ; sa caisse démarre au montant reçu',
+        );
+        await must(
+          nextDev.op('shift.close', {
+            shiftId: rr.new_shift_id,
+            cashCountId: newId(),
+            countedCashFg: cashOut,
+          }),
+        );
+      }
+    } else check(false, 'D79 · Trois gérants libres et un comptoir libre requis');
+  }
+
   // ---------------------------------------------------------------- clôture de bout en bout
   const beforeEnd = new Date(Date.now() - 30_000);
   const late = (i: number, at: Date) =>
@@ -604,6 +731,28 @@ try {
       decisions: [{ lineId: earlyLine, accept: false, reason: 'Service terminé' }],
     }),
   );
+  // D77 : encaissement saisi hors ligne par le gérant principal avant le comptage de sa caisse, reçu après.
+  const dueLine = await one<{ line_id: string; tab_id: string }>(
+    `SELECT l.id AS line_id, l.tab_id FROM club.order_line l
+      WHERE l.club_id = $1 AND l.night_id = $2 AND l.counter_id = $3 AND l.tab_id IS NOT NULL
+        AND l.status IN ('delivered', 'served')
+        AND (l.qty - l.cancelled_qty - l.refused_qty) * (l.unit_price_fg - l.unit_discount_fg) - l.paid_fg - l.credited_fg >= 10000
+      ORDER BY l.id LIMIT 1`,
+    [fx.id, nightId, bar1.id],
+  );
+  const latePay = dueLine
+    ? new Device(fx.id, fx.headManager).op(
+        'payment.record',
+        {
+          paymentId: newId(),
+          tabId: dueLine.tab_id,
+          method: 'cash',
+          amountFg: 10_000,
+          allocations: [{ lineId: dueLine.line_id, amountFg: 10_000 }],
+        },
+        { at: new Date(), offline: true },
+      )
+    : null;
   // Caisse du gérant principal comptée depuis l'écran de clôture (1 000 FG de trop : écart à examiner).
   await nav(gp, '/accueil');
   await nav(gp, '/cloture');
@@ -620,6 +769,11 @@ try {
   check(
     lb.status === 'applied',
     'Clôture 2 · Caisse close ; saisie hors ligne antérieure reçue → ligne sans comptoir ouvert',
+  );
+  const lp = latePay ? await tryOp(latePay) : null;
+  check(
+    lp?.status === 'applied',
+    'D77 · Encaissement hors ligne antérieur reçu après le comptage → espèces tardives au tiroir clos',
   );
   await nav(gp, '/accueil');
   await nav(gp, '/cloture');
@@ -644,10 +798,65 @@ try {
     `Clôture · Chaque contrôle en défaut porte son action (« ${checks.slice(0, 220)} »)`,
   );
   check(
-    !checks.includes('arrivés après comptage'),
-    'Clôture · L’argent compté qui reste au tiroir clos n’est pas signalé comme tardif',
+    /10[\s\u202f\u00a0]000 FG arrivés après comptage \(1 caisse close\)/.test(checks),
+    'Clôture · Seules les espèces tardives sont signalées (10 000 FG) ; l’argent compté resté au tiroir ne l’est pas',
   );
   await shot(gp, 'C-01-anomalies-actions', 'Clôture provisoire : anomalies et leurs actions', true);
+  // D77 : la définitive attend le dépôt au coffre des espèces tardives, compté par une autre personne.
+  await gp.locator('[data-closing-late]').scrollIntoViewIfNeeded();
+  await shot(
+    gp,
+    'D77-01-especes-tardives',
+    'Espèces tardives : définitive bloquée, dépôt au coffre',
+    false,
+  );
+  await gp.getByRole('button', { name: 'Déposer au coffre' }).first().click();
+  const dep = await until(
+    () =>
+      one<{ id: string; a: number }>(
+        `SELECT id, amount_declared_fg AS a FROM club.money_transfer
+          WHERE club_id = $1 AND night_id = $2 AND kind = 'safe_deposit' AND status = 'declared'`,
+        [fx.id, nightId],
+      ),
+    (r) => r !== undefined,
+  );
+  // L'associé n'exerce que les droits délégués par le patron (S02) : collecte des espèces déléguée, nommément.
+  await must(
+    ownerDev.op('permission.adjust', {
+      adjustmentId: newId(),
+      memberId: need(fx.partners[0], 'associé'),
+      permissionKey: 's23.collecter_les_especes_disponibles',
+      effect: 'grant',
+      validFrom: new Date(Date.now() - 1000).toISOString(),
+      validTo: new Date(Date.now() + 8 * 3600_000).toISOString(),
+      reason: 'Collecte du coffre confiée à l’associé ce soir',
+    }),
+  );
+  await nav(partner, '/accueil');
+  await nav(partner, '/cloture');
+  const safeCard = partner.locator('[data-safe-deposit]').first();
+  await safeCard.waitFor({ timeout: T });
+  await safeCard.getByLabel('Montant compté (FG)').fill(String(dep?.a ?? 0));
+  await safeCard.scrollIntoViewIfNeeded();
+  await shot(
+    partner,
+    'D77-02-reception-coffre',
+    'Dépôt au coffre : compté et confirmé par l’associé',
+    false,
+  );
+  await safeCard.getByRole('button', { name: 'Confirmer la réception au coffre' }).click();
+  const safeRecv = await until(
+    () =>
+      one<{ s: string }>(
+        'SELECT status AS s FROM club.money_transfer WHERE club_id = $1 AND id = $2',
+        [fx.id, dep?.id ?? ''],
+      ),
+    (r) => r?.s === 'received',
+  );
+  check(
+    safeRecv?.s === 'received',
+    'D77 · Dépôt au coffre déclaré par le titulaire, compté et confirmé par l’associé ; blocage levé',
+  );
   // Le gérant principal ne tranche pas son propre écart : l'associé arbitre.
   await nav(partner, '/cloture');
   await partner.locator('[data-closing-variances]').waitFor({ timeout: T });
@@ -657,7 +866,12 @@ try {
       .locator('[data-closing-variances]')
       .getByRole('button', { name: 'Arbitrer' })
       .first();
-    if ((await btn.count()) === 0) break;
+    const left = await partner
+      .locator('[data-closing-variances]')
+      .getByRole('button', { name: 'Arbitrer' })
+      .count();
+    // D75 : un écart reste non arbitré, confié au dossier de suivi à la définitive.
+    if (left === 0 || (arbitrated > 0 && left <= 1)) break;
     await btn.click();
     const d = dialog(partner);
     await d.getByLabel('Décision').selectOption(i === 0 ? 'counting_error' : 'staff_follow_up');
@@ -690,6 +904,36 @@ try {
     arbitrated > 0,
     `Clôture 4 · ${String(arbitrated)} écart(s) arbitré(s) par l’associé, motifs journalisés`,
   );
+  // D80 : une ligne arrivée après la fermeture de sa caisse, réellement servie : constat motivé.
+  await nav(gp, '/accueil');
+  await nav(gp, '/cloture');
+  await gp.locator('[data-closing-checks]').waitFor({ timeout: T });
+  const observe = gp.locator('[data-orphan-observe]').first();
+  if ((await observe.count()) > 0) {
+    await observe.click();
+    await dialog(gp)
+      .getByLabel('Motif')
+      .fill('Servie au bar avant la fermeture, confirmée par le serveur');
+    await shot(
+      gp,
+      'D80-01-constater-remise',
+      'Ligne tardive réellement servie : constat motivé',
+      false,
+    );
+    await dialog(gp).getByRole('button', { name: 'Constater la remise' }).click();
+    const obs = await until(
+      () =>
+        one<{ n: number }>(
+          "SELECT count(*)::int AS n FROM club.audit_event WHERE club_id = $1 AND action = 'line.observed_delivery'",
+          [fx.id],
+        ),
+      (r) => (r?.n ?? 0) > 0,
+    );
+    check(
+      (obs?.n ?? 0) > 0,
+      'D80 · Remise constatée par le gérant principal, motif journalisé ; le reste dû suit la facture',
+    );
+  } else check(false, 'D80 · Aucune ligne tardive à constater');
   // Refus motivés : ligne arrivée sans comptoir ouvert, saisies en quarantaine.
   for (let i = 0; i < 6; i++) {
     await nav(gp, '/accueil');
@@ -775,6 +1019,47 @@ try {
   check(
     (await nightStatus(nightId)) === 'closed_final',
     'Clôture 5 · Soirée verrouillée, rapport définitif figé',
+  );
+  // D82 : soirées à traiter ; D75 : l'écart non arbitré est confié, avec son historique, toujours arbitrable.
+  await nav(gp, '/interventions');
+  await gp.locator('[data-interventions]').waitFor({ timeout: T });
+  await shot(gp, 'D82-01-a-traiter', 'À traiter : soirées nécessitant une intervention', false);
+  const assigned = await one<{ n: number }>(
+    'SELECT count(*)::int AS n FROM club.variance_assignment WHERE club_id = $1 AND night_id = $2',
+    [fx.id, nightId],
+  );
+  check(
+    (assigned?.n ?? 0) > 0,
+    `D75 · Définitive avec ${String(assigned?.n ?? 0)} écart(s) non arbitré(s), confié(s) à qui verrouille`,
+  );
+  await nav(partner, '/accueil');
+  await nav(partner, `/cloture?nuit=${nightId}`);
+  await partner.getByText('Traitement confié à').first().waitFor({ timeout: T });
+  const confide = partner.getByRole('button', { name: 'Confier le traitement' }).first();
+  await confide.waitFor({ timeout: T });
+  await confide.click();
+  await dialog(partner).getByLabel('Responsable du traitement').selectOption(fx.owner);
+  await dialog(partner).getByLabel('Note (facultative)').fill('Entretien avec la caissière demain');
+  await shot(partner, 'D75-01-confier-traitement', 'Écart non arbitré : traitement confié', false);
+  await dialog(partner).getByRole('button', { name: 'Confier' }).click();
+  const reassigned = await until(
+    () =>
+      one<{ n: number }>(
+        'SELECT count(*)::int AS n FROM club.variance_assignment WHERE club_id = $1 AND night_id = $2',
+        [fx.id, nightId],
+      ),
+    (r) => (r?.n ?? 0) > (assigned?.n ?? 0),
+  );
+  check(
+    (reassigned?.n ?? 0) > (assigned?.n ?? 0),
+    'D75 · Traitement confié au patron par l’associé ; historique conservé, aucune retenue',
+  );
+  await partner.locator('[data-closing-variances]').scrollIntoViewIfNeeded();
+  await shot(
+    partner,
+    'D75-02-dossier-de-suivi',
+    'Dossier de suivi : responsable et historique',
+    false,
   );
   const q5 = await tryOp(late(12, beforeEnd));
   check(

@@ -97,6 +97,11 @@ describe('D56 · accepter et remettre', () => {
 
   it('recette : 12 commandées, 8 disponibles → stock insuffisant annoncé avec la quantité disponible', async () => {
     await leaveStock(1, 'skol', 8);
+    // Réservations laissées par d'autres tests au même rayon : inchangées par ce scénario.
+    const reservedBefore = await balanceOf(admin, club.id, 'stock_reserved', {
+      location_id: club.counters[1]!.shelfId,
+      product_id: product(club, 'skol').id,
+    });
     const w = new Device(club.id, club.waiters[2]!);
     const o = await quickOrder(app, n, w, { productKey: 'skol', qty: 12, counterIndex: 1 });
     const m = n.managerDevices.get(o.counterId)!;
@@ -144,13 +149,16 @@ describe('D56 · accepter et remettre', () => {
     });
     const counter = club.counters[1]!;
     const skol = product(club, 'skol');
-    for (const kind of ['stock_free', 'stock_reserved'])
+    for (const [kind, left] of [
+      ['stock_free', 0],
+      ['stock_reserved', reservedBefore],
+    ] as const)
       expect(
         await balanceOf(admin, club.id, kind, {
           location_id: counter.shelfId,
           product_id: skol.id,
         }),
-      ).toBe(0);
+      ).toBe(left);
     // La facture ne porte que les 8 servies.
     const [due] = await sql<{ s: number }>(
       admin,

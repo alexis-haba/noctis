@@ -1,6 +1,6 @@
-# Lot 2 · Décisions D75 à D85 à valider
+# Lot 2 · Décisions D75 à D85 (validées le 23/12/2026)
 
-Détail complet dans [docs/01_Registre_decisions.md](../../01_Registre_decisions.md). État au 23/12/2026 : toutes 🟡, en attente de validation du fondateur.
+Détail complet dans [docs/01_Registre_decisions.md](../../01_Registre_decisions.md). Toutes ✅ le 23/12/2026, avec les ajustements du fondateur (voir le registre). Ce tableau garde la proposition initiale.
 
 | Décision | Intitulé exact | Règle mise en œuvre | Conséquences métier | Exceptions | Recommandation |
 |---|---|---|---|---|---|

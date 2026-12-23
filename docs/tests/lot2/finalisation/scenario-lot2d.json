@@ -1,9 +1,9 @@
 {
-  "when": "2026-12-23T10:24:10.622Z",
+  "when": "2026-12-23T11:28:51.465Z",
   "ok": true,
   "steps": [
     "✔ S32 · Un serveur sans mission d’ouverture ne peut pas ouvrir",
-    "✔ 04 · Tableau du frigo avant/après (physique 111, réservé 37) : « Stock du frigo Physique Réservé Libre Avant 111 37 74 Après remise 107 33 74 »",
+    "✔ 04 · Tableau du frigo avant/après (physique 112, réservé 38) : « Stock du frigo Physique Réservé Libre Avant 112 38 74 Après remise 108 34 74 »",
     "✔ 04 · 4 remises sur 6 : 2 sorties du réservé, le libre ne bouge pas, 2 restent réservées",
     "✔ 04 · Annulation d’1 unité réservée : retour au stock libre, 1 encore à remettre",
     "✔ Deux gérants, un groupe · le Bar 1 ne remet pas une ligne du Bar 2 (RIGHT_DENIED)",
